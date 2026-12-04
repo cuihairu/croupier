@@ -1,7 +1,9 @@
-/** FormPresentationEditor 覆盖：Schema 空字段兜底与提示、布局下拉切换、
- * 字段组件换选/可见/禁用开关（含非目标字段保位）、多语言标签与占位编辑
- * 合并、SortableList 重排传播、readonly 下拖拽手柄隐藏与布局选择器禁用
- * （Form disabled 上下文）。 */
+/** FormPresentationEditor coverage: the schema empty-fields fallback and
+ * notice, the layout dropdown switch, the per-field widget re-selection and
+ * visible/disabled switches (non-target fields keep their positions),
+ * multilingual label and placeholder edit merging, SortableList reorder
+ * propagation, and readonly hiding the drag handle and disabling the layout
+ * selector (the Form disabled context). */
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import FormPresentationEditor from '../FormPresentationEditor';
@@ -25,8 +27,8 @@ jest.mock('@umijs/max', () => ({
   }),
 }));
 
-// SortableList 替身：渲染条目 + 「重排」按钮（点击即倒序回调），
-// 覆盖编辑器 onReorder → onChange 传播分支（真实实现另有专测）
+// SortableList stand-in: renders items + a reorder button (clicking calls back reversed),
+// covering the editor's onReorder -> onChange propagation branches (the real implementation has its own tests)
 jest.mock('@/components/SortableList', () => {
   const R = require('react') as typeof import('react');
   interface StubProps {
@@ -60,7 +62,7 @@ jest.mock('@/components/SortableList', () => {
   };
 });
 
-/** 打开 Select 下拉并点击匹配文案的选项（限定当前可见下拉，避免残留干扰） */
+/** Open a Select dropdown and click the option matching the copy (scoped to the currently visible dropdown to avoid stale interference) */
 const pickOption = async (combobox: HTMLElement, label: string): Promise<void> => {
   fireEvent.mouseDown(combobox);
   const option = await waitForOption(label);
@@ -122,7 +124,7 @@ describe('FormPresentationEditor：空字段与布局', () => {
     const onChange =
       jest.fn<(value: { jsonSchema: Record<string, unknown>; layout?: string }) => void>();
     render(<FormPresentationEditor value={{ jsonSchema: {} }} onChange={onChange} />);
-    // layout 缺省 → value.layout || 'vertical'
+    // layout missing -> value.layout || 'vertical'
     expect(await screen.findByText('纵向')).toBeInTheDocument();
     await pickOption(screen.getByRole('combobox'), '横向');
     expect(onChange).toHaveBeenLastCalledWith({ jsonSchema: {}, layout: 'horizontal' });
@@ -140,15 +142,15 @@ describe('FormPresentationEditor：字段编辑', () => {
     expect(await screen.findByText('name')).toBeInTheDocument();
 
     const cardA = cardOf('name');
-    // 标题内组件选择 + 标签/占位两个 LocalizedTextEditor 的语言选择
+    // the in-title widget select + the language pickers of the label/placeholder LocalizedTextEditors
     expect(within(cardA).getAllByRole('combobox')).toHaveLength(3);
     expect(cardA.querySelector('.anticon-holder')).toBeTruthy();
     const switchesA = within(cardA).getAllByRole('switch');
     expect(switchesA[0]).toBeChecked(); // visible: true
-    expect(switchesA[1]).not.toBeChecked(); // disabled 缺省
+    expect(switchesA[1]).not.toBeChecked(); // disabled missing
 
     const cardB = cardOf('age');
-    // widget 缺省 → 组件下拉显示占位「组件」
+    // widget missing -> the widget dropdown shows the widget placeholder copy
     expect(within(cardB).getByText('组件')).toBeInTheDocument();
     const switchesB = within(cardB).getAllByRole('switch');
     expect(switchesB[0]).not.toBeChecked(); // visible: false
@@ -183,12 +185,12 @@ describe('FormPresentationEditor：字段编辑', () => {
     );
     await screen.findByText('name');
     const switches = within(cardOf('name')).getAllByRole('switch');
-    fireEvent.click(switches[0]); // 可见：true → false
+    fireEvent.click(switches[0]); // visible: true -> false
     expect(onChange).toHaveBeenLastCalledWith({
       jsonSchema: {},
       fields: [{ ...fieldA, visible: false }, fieldB],
     });
-    fireEvent.click(switches[1]); // 禁用：undefined → true
+    fireEvent.click(switches[1]); // disabled: undefined -> true
     expect(onChange).toHaveBeenLastCalledWith({
       jsonSchema: {},
       fields: [{ ...fieldA, disabled: true }, fieldB],
@@ -248,12 +250,12 @@ describe('FormPresentationEditor：表单分组（SUI-029）', () => {
     expect(await screen.findByDisplayValue('基本信息')).toBeInTheDocument();
     expect(screen.getByDisplayValue('basic')).toBeInTheDocument();
     expect(screen.getByDisplayValue('advanced')).toBeInTheDocument();
-    // 两组的字段 Select 分别回读各组的 fields
+    // each group's field Select reads back that group's fields
     const selects = screen.getAllByTestId(/^group-fields-/);
     expect(selects).toHaveLength(2);
     expect(selects[0].textContent).toContain('name');
     expect(selects[1].textContent).toContain('age');
-    // 可折叠开关开、默认折叠开；第一组未配置折叠
+    // the collapsible switch on and default-collapsed on; the first group has no collapse config
     expect(screen.getByTestId('group-collapsible-0')).not.toBeChecked();
     expect(screen.getByTestId('group-collapsible-1')).toBeChecked();
     expect(screen.getByTestId('group-collapsed-1')).toBeChecked();
@@ -266,7 +268,7 @@ describe('FormPresentationEditor：表单分组（SUI-029）', () => {
     fireEvent.click(screen.getByTestId('group-add'));
     expect(onChange).toHaveBeenLastCalledWith({
       ...withGroups(),
-      groups: [...withGroups().groups || [], { key: 'group-3', fields: [] }],
+      groups: [...(withGroups().groups || []), { key: 'group-3', fields: [] }],
     });
   });
 
@@ -293,7 +295,7 @@ describe('FormPresentationEditor：表单分组（SUI-029）', () => {
     const onChange = jest.fn();
     render(<FormPresentationEditor value={withGroups()} onChange={onChange} />);
     await screen.findByDisplayValue('基本信息');
-    // 编辑器内两个 SortableList（字段、分组），第二个是分组列表
+    // two SortableLists inside the editor (fields, groups); the second is the group list
     const reorderButtons = screen.getAllByTestId('stub-reorder');
     expect(reorderButtons).toHaveLength(2);
     fireEvent.click(reorderButtons[1]);
@@ -325,7 +327,7 @@ describe('FormPresentationEditor：readonly', () => {
     );
     await screen.findByText('name');
     expect(container.querySelector('.anticon-holder')).toBeNull();
-    // 布局下拉在最外层 <Form disabled> 内；卡片标题内的组件选择在 Form 外
+    // the layout dropdown sits inside the outermost <Form disabled>; the in-title widget select sits outside the Form
     const layoutSelect = screen.getAllByRole('combobox')[0].closest('.ant-select');
     expect(layoutSelect).toHaveClass('ant-select-disabled');
   });

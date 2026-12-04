@@ -1,7 +1,8 @@
 /*
- * localizedText 纯函数专项测试
+ * localizedText pure-function targeted test
  *
- * 覆盖：空值/字符串直通、BCP47 优先匹配、遗留短 key 回退、任意非空值兜底、fallback。
+ * Covers: empty values / string passthrough, BCP47 priority matching,
+ * legacy short-key fallback, any-nonempty-value catch-all, fallback.
  */
 import { localizedText } from '../localizedText';
 
@@ -18,40 +19,40 @@ describe('localizedText', () => {
   });
 
   it('zh-CN locale：命中 zh-CN → en-US → 遗留 zh/en → 任意值 → fallback', () => {
-    // BCP47 zh-CN 优先
+    // BCP47 zh-CN takes priority
     expect(localizedText({ 'zh-CN': '中文', 'en-US': 'English' }, 'zh-CN', 'FB')).toBe('中文');
-    // zh-CN 缺失 → en-US
+    // zh-CN missing -> en-US
     expect(localizedText({ 'en-US': 'English' }, 'zh-CN', 'FB')).toBe('English');
-    // 均无 → 遗留 zh
+    // neither present -> legacy zh
     expect(localizedText({ zh: '遗留中文' }, 'zh-CN', 'FB')).toBe('遗留中文');
-    // 遗留 en
+    // legacy en
     expect(localizedText({ en: 'Legacy English' }, 'zh-CN', 'FB')).toBe('Legacy English');
-    // 任意非空值（key 任意）
+    // any non-empty value (any key)
     expect(localizedText({ 'zh-TW': '繁體' }, 'zh-CN', 'FB')).toBe('繁體');
-    // 全空 → fallback
+    // all empty -> fallback
     expect(localizedText({ 'zh-CN': '', 'en-US': '' }, 'zh-CN', 'FB')).toBe('FB');
   });
 
   it('en-US locale：命中 en-US → zh-CN → 遗留 en/zh → 任意值 → fallback', () => {
-    // BCP47 en-US 优先
+    // BCP47 en-US takes priority
     expect(localizedText({ 'zh-CN': '中文', 'en-US': 'English' }, 'en-US', 'FB')).toBe('English');
-    // en-US 缺失 → zh-CN
+    // en-US missing -> zh-CN
     expect(localizedText({ 'zh-CN': '中文' }, 'en-US', 'FB')).toBe('中文');
-    // 均无 → 遗留 en
+    // neither present -> legacy en
     expect(localizedText({ en: 'Legacy English' }, 'en-US', 'FB')).toBe('Legacy English');
-    // 遗留 zh
+    // legacy zh
     expect(localizedText({ zh: '遗留中文' }, 'en-US', 'FB')).toBe('遗留中文');
-    // 任意非空值
+    // any non-empty value
     expect(localizedText({ fr: 'Français' }, 'en-US', 'FB')).toBe('Français');
-    // 全空 → fallback
+    // all empty -> fallback
     expect(localizedText({ 'zh-CN': '', 'en-US': '' }, 'en-US', 'FB')).toBe('FB');
   });
 
   it('其它 locale（如 zh-TW / fr-FR）：按 zh 前缀分流 → 回退顺序同 zh-CN', () => {
-    // zh-TW 视为 zh 前缀
+    // zh-TW counts as the zh prefix
     expect(localizedText({ 'zh-CN': '中文', 'en-US': 'English' }, 'zh-TW', 'FB')).toBe('中文');
     expect(localizedText({ 'en-US': 'English' }, 'zh-TW', 'FB')).toBe('English');
-    // fr-FR 非 zh 前缀 → en-US 优先
+    // fr-FR is not a zh prefix -> en-US takes priority
     expect(localizedText({ 'zh-CN': '中文', 'en-US': 'English' }, 'fr-FR', 'FB')).toBe('English');
     expect(localizedText({ 'zh-CN': '中文' }, 'fr-FR', 'FB')).toBe('中文');
   });

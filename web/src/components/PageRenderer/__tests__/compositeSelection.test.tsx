@@ -1,9 +1,14 @@
-/** D2 组合页表格行选择（批量目标核对）覆盖。
+/** D2 composite-page table row selection (batch target reconciliation)
+ * coverage.
  *
- * 渲染面（真实 antd Table）：multiple=true 时 checkbox 多选 + 选择栏（已选
- * 计数/本页可见/目标清单/清空/筛选变更核对），跨页保留选择时计数与可见数
- * 同口径更新，rowSelected 事件仍以首行触发（与单选同一运行时写入路径）。
- * 未启用（缺省）保持既有单选 radio、无选择栏——rowSelected 语义不变。
+ * Rendered surface (a real antd Table): with multiple=true, checkbox
+ * multi-select + the selection bar (selected count / visible on this page /
+ * target list / clear / filter-change reconciliation); when selections are
+ * kept across pages the count and visible numbers update in the same terms,
+ * and the rowSelected event still fires from the first row (the same runtime
+ * write path as single select). Unenabled (the default) keeps the existing
+ * single-select radio with no selection bar -- the rowSelected semantics
+ * are unchanged.
  */
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -13,7 +18,7 @@ import type { CompositeSection } from '@/types/dashboard';
 
 jest.mock('@/services/api/functions', () => ({ invokeFunction: jest.fn() }));
 
-// 重 DOM 套件在 coverage instrumentation 负载下撞默认 5s 用例预算
+// the heavy DOM suite hits the default 5s case budget under coverage instrumentation load
 jest.setTimeout(20000);
 
 type ExecForm = { form?: Record<string, unknown> };
@@ -45,7 +50,7 @@ const tableSection = (
   ...overrides,
 });
 
-/** 执行器替身：表格按 page/offset 真实切片；下游事件表单返回空成功。 */
+/** Executor stand-in: the table slices for real by page/offset; the downstream event form returns an empty success. */
 const makeExecutor =
   (calls: Array<Record<string, unknown>>) =>
   async (bindingId: string, context: ExecForm): Promise<ExecResult> => {
@@ -66,7 +71,7 @@ const renderComposite = (sections: CompositeSection[], onExecute: unknown): void
   );
 };
 
-/** 行复选框：按行内单元格文本定位（antd 原生 checkbox input）。 */
+/** Row checkbox: located by the in-row cell text (the antd native checkbox input). */
 const rowCheckbox = (name: string): HTMLInputElement => {
   const cell = screen.getByText(name).closest('tr');
   return cell!.querySelector('input[type="checkbox"]') as HTMLInputElement;
@@ -83,12 +88,12 @@ describe('D2 组合页表格多选与选择栏', () => {
     await waitFor(() =>
       expect(screen.getByTestId('selection-count')).toHaveTextContent('已选择 1 项'),
     );
-    // 同页选择：不出现本页可见数（无跨页无需提示）
+    // same-page selection: no visible-on-this-page number (nothing spans pages, so no notice)
     expect(screen.queryByTestId('selection-visible')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByText('2'));
     await screen.findByText('r21');
-    // 第 2 页：u01 不在本页结果集 → 总数保持、本页可见 0
+    // page 2: u01 is not in this page's result set -> the total holds, visible on this page 0
     expect(screen.getByTestId('selection-count')).toHaveTextContent('已选择 1 项');
     expect(screen.getByTestId('selection-visible')).toHaveTextContent('本页可见 0 项');
 
@@ -149,7 +154,7 @@ describe('D2 组合页表格多选与选择栏', () => {
     const modal = within(document.querySelector('.ant-modal') as HTMLElement);
     expect(modal.getByText('u01')).toBeInTheDocument();
     expect(modal.getByText('u02')).toBeInTheDocument();
-    // 身份列在前（UID 在昵称之前）
+    // identity columns come first (UID before nickname)
     expect(modal.getAllByRole('columnheader')[0]).toHaveTextContent('UID');
   });
 
@@ -166,7 +171,7 @@ describe('D2 组合页表格多选与选择栏', () => {
     fireEvent.click(screen.getByRole('button', { name: '取消选择' }));
     await waitFor(() => expect(screen.queryByTestId('selection-count')).not.toBeInTheDocument());
     expect(screen.queryByTestId('selection-visible')).not.toBeInTheDocument();
-    // 行复选框回到未选中
+    // the row checkbox returns to unchecked
     await waitFor(() => expect(rowCheckbox('r01').checked).toBe(false));
   });
 });
@@ -193,7 +198,7 @@ describe('D2 筛选变更后的旧选择处理', () => {
       onExecute,
     );
 
-    // 上游第一次执行 → 表格带条件重跑
+    // the upstream's first execution -> the table re-runs with the conditions
     const buttons = await screen.findAllByRole('button', { name: '执行' });
     fireEvent.click(buttons[0]);
     await waitFor(() => expect(calls.length).toBe(1));
@@ -205,18 +210,18 @@ describe('D2 筛选变更后的旧选择处理', () => {
     );
     expect(screen.queryByTestId('selection-stale')).not.toBeInTheDocument();
 
-    // 翻页不算筛选变更：跨页保留不触发核对提示
+    // paging is not a filter change: keeping across pages does not trigger the reconciliation notice
     fireEvent.click(screen.getByText('2'));
     await screen.findByText('r21');
     expect(screen.queryByTestId('selection-stale')).not.toBeInTheDocument();
 
-    // 上游条件变化 → 表格重跑 → 旧选择提示核对
+    // an upstream condition change -> the table re-runs -> the stale selection asks for reconciliation
     fireEvent.click(buttons[0]);
     await waitFor(() => expect(calls.length).toBe(3));
     await waitFor(() => expect(screen.getByTestId('selection-stale')).toBeInTheDocument());
     expect(screen.getByTestId('selection-stale')).toHaveTextContent('筛选条件已变更');
 
-    // 清除选择后提示消失
+    // after clearing the selection the notice disappears
     fireEvent.click(screen.getByRole('button', { name: '取消选择' }));
     await waitFor(() => expect(screen.queryByTestId('selection-stale')).not.toBeInTheDocument());
   });
@@ -235,8 +240,8 @@ describe('D2 缺省单选保持', () => {
     expect(radios.length).toBeGreaterThan(0);
     expect(document.querySelectorAll('input[type="checkbox"]').length).toBe(0);
     fireEvent.click(radios[0]);
-    // 缺省单选不渲染选择栏（目标核对为多选专属能力），
-    // rowSelected 事件语义由 compositeSelectedRow 覆盖
+    // the default single-select does not render the selection bar (target reconciliation is a multi-select-only capability),
+    // and the rowSelected event semantics are covered by compositeSelectedRow
     expect(screen.queryByTestId('selection-count')).not.toBeInTheDocument();
   });
 });

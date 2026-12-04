@@ -1,13 +1,16 @@
-/** CompositeRenderer 弹窗形态回归与主路径覆盖。
+/** CompositeRenderer dialog-form regression and main-path coverage.
  *
- * 回归点（本轮修复，必须持续守护）：
- * DialogForm onSubmit 现已 try/catch——
- * 1. 执行失败：message.error（App 实例）+ 弹窗保持开启（保留已填参数）；
- * 2. 成功才 setDialogKey(null) + message.success。
+ * Regression points (this round's fix, must stay guarded):
+ * DialogForm onSubmit now wraps try/catch --
+ * 1. On execution failure: message.error (the App instance) + the dialog
+ *    stays open (keeping the already-filled params);
+ * 2. Only success runs setDialogKey(null) + message.success.
  *
- * 其余弹窗路径：无字段弹窗降级按钮、danger 确认、rowAction 行字段映射
- * （裸字段名与 row. 前缀两种形态）、rowClick openModal 表达式参数、
- * bindingId 命中、弹窗 fields/table 区块聚合渲染、onCancel、closeModal 链。 */
+ * Other dialog paths: the no-fields dialog fallback button, danger confirm,
+ * rowAction row-field mapping (both the bare field name and the row. prefix
+ * forms), the rowClick openModal expression params, bindingId hits, the
+ * dialog fields/table block aggregate rendering, onCancel, and the
+ * closeModal chain. */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -16,12 +19,12 @@ import type { CompositeSection } from '@/types/dashboard';
 
 jest.mock('@/services/api/functions', () => ({ invokeFunction: jest.fn() }));
 
-// 全量并行高负载下曾撞默认 5s 超时（隔离跑恒绿）——放宽用例级预算
+// under full parallel load this hit the default 5s timeout (always green in isolation) -- relax the case-level budget
 jest.setTimeout(20000);
 
 type AppApi = ReturnType<typeof App.useApp>;
 
-/** 渲染并捕获 App.useApp 实例（message/modal spy 用） */
+/** Render and capture the App.useApp instance (for the message/modal spies) */
 function renderComposite(
   sections: CompositeSection[],
   onExecute: jest.Mock,
@@ -132,16 +135,16 @@ describe('CompositeRenderer 弹窗表单（DialogForm 回归）', () => {
         expect.objectContaining({ form: { to: 'bob@test' } }),
       ),
     );
-    // 成功提示：标题 + 执行成功
+    // the success notice: title + execution-success copy
     await waitFor(() => expect(successSpy).toHaveBeenCalledWith('发邮件表单 执行成功'));
-    // 成功后弹窗关闭（destroyOnHidden：标题随弹窗卸载）
+    // after success the dialog closes (destroyOnHidden: the title unmounts with the dialog)
     await waitFor(() =>
       expect(screen.queryByText('发邮件表单', { selector: '.ant-modal-title' })).toBeNull(),
     );
   });
 
   it('执行失败（回归点）：message.error 且弹窗保持开启、已填参数保留', async () => {
-    // Once 按调用顺序消耗：第 1 次 = autoRun 表格，第 2 次 = 弹窗提交（reject）
+    // Once is consumed in call order: the 1st = the autoRun table, the 2nd = the dialog submit (reject)
     const onExecute = jest.fn();
     onExecute
       .mockImplementationOnce(() =>
@@ -156,13 +159,13 @@ describe('CompositeRenderer 弹窗表单（DialogForm 回归）', () => {
     fireEvent.click(screen.getByRole('button', { name: /提\s*交/ }));
 
     await waitFor(() => expect(errorSpy).toHaveBeenCalledWith('发送失败'));
-    // 弹窗仍在 + 输入保留
+    // the dialog is still present + the input kept
     expect(screen.getByText('发邮件表单', { selector: '.ant-modal-title' })).toBeInTheDocument();
     expect(((await screen.findByLabelText('收件人')) as HTMLInputElement).value).toBe('bob@test');
   });
 
   it('执行失败为非 Error：兜底文案「执行失败」', async () => {
-    // 第 1 次 = autoRun 表格，第 2 次 = 弹窗提交 reject 非 Error（无 message 可取）
+    // the 1st = the autoRun table, the 2nd = the dialog submit rejecting with a non-Error (no message to take)
     const onExecute = jest.fn();
     onExecute
       .mockImplementationOnce(() =>
@@ -174,7 +177,7 @@ describe('CompositeRenderer 弹窗表单（DialogForm 回归）', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /提\s*交/ }));
     await waitFor(() => expect(errorSpy).toHaveBeenCalledWith('执行失败'));
-    // 弹窗保持开启
+    // the dialog stays open
     expect(screen.getByText('发邮件表单', { selector: '.ant-modal-title' })).toBeInTheDocument();
   });
 
@@ -226,7 +229,7 @@ describe('CompositeRenderer 弹窗表单（DialogForm 回归）', () => {
     await waitFor(() =>
       expect(screen.getAllByText('确认执行「危险操作」').length).toBeGreaterThan(0),
     );
-    // 未确认前弹窗未开
+    // before confirmation the dialog is not open
     expect(screen.queryByText('发邮件表单', { selector: '.ant-modal-title' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'OK' }));
     await screen.findByText('发邮件表单', { selector: '.ant-modal-title' });
@@ -352,10 +355,10 @@ describe('CompositeRenderer 弹窗表单（DialogForm 回归）', () => {
     });
     renderComposite(sections, onExecute);
     fireEvent.click(screen.getByRole('button', { name: '查看详情' }));
-    // fields：name 渲染、meta 对象 JSON 序列化、items/total 被过滤不渲染为条目
+    // fields: name renders, the meta object is JSON-serialized, items/total are filtered out and not rendered as entries
     await screen.findByText('bob');
     expect(screen.getByText('{"a":1}')).toBeInTheDocument();
-    // table：弹窗内表格渲染数据行
+    // table: the in-dialog table renders data rows
     await screen.findByText('u9');
   });
 
@@ -363,14 +366,14 @@ describe('CompositeRenderer 弹窗表单（DialogForm 回归）', () => {
     const onExecute = tableExecute();
     renderComposite(baseSections, onExecute);
     await screen.findByText('bob');
-    // 工具栏 closeModal 链在弹窗未开时为空操作；先打开再关闭验证链路
+    // the toolbar's closeModal chain is a no-op when the dialog is not open; open then close to verify the chain
     fireEvent.click(screen.getByRole('button', { name: '打开发邮件' }));
     await screen.findByText('发邮件表单', { selector: '.ant-modal-title' });
     fireEvent.click(screen.getByRole('button', { name: /close/i }));
     await waitFor(() =>
       expect(screen.queryByText('发邮件表单', { selector: '.ant-modal-title' })).toBeNull(),
     );
-    // 再次打开，用 closeModal 链按钮关闭
+    // open again and close with the closeModal chain button
     fireEvent.click(screen.getByRole('button', { name: '打开发邮件' }));
     await screen.findByText('发邮件表单', { selector: '.ant-modal-title' });
     fireEvent.click(screen.getByRole('button', { name: '关闭弹窗' }));

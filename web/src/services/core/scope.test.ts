@@ -7,9 +7,9 @@ import {
   waitForResolvedScope,
 } from './scope';
 
-// 工厂内自建 deferred promise（jest.mock 工厂先于测试文件顶层 const 执行，
-// 引用外部变量会触发 TDZ），resolve 句柄挂在 getScope mock 上供用例触发。
-// pending 检测用例先跑、resolve 用例最后跑，保证「不该等待」的用例面对的是 pending promise。
+// the factory builds its own deferred promise (the jest.mock factory runs before the test file's top-level consts,
+// referencing outer variables would hit TDZ); the resolve handle hangs off the getScope mock for cases to trigger.
+// the pending-detection case runs first and the resolve case last, so the should-not-wait cases face a pending promise.
 jest.mock('@/stores/scope', () => {
   let resolveReady: () => void = () => {};
   const scopeReadyPromise = new Promise<void>((resolve) => {
@@ -38,9 +38,9 @@ describe('services/core/scope needsResolvedScope', () => {
   });
 
   it('matches a url equal to a scoped prefix', () => {
-    // 列表首项：命中第一个候选，无需继续迭代
+    // the list's first item: hits the first candidate, no further iteration needed
     expect(needsResolvedScope('/api/v1/analytics')).toBe(true);
-    // 列表末项：前面所有前缀谓词均为 false 后命中（#21 工单迁 scoped）
+    // the list's last item: hits after all earlier prefix predicates are false (#21 tickets moved to scoped)
     expect(needsResolvedScope('/api/v1/tickets')).toBe(true);
   });
 
@@ -50,7 +50,7 @@ describe('services/core/scope needsResolvedScope', () => {
   });
 
   it('rejects urls that only share a string prefix without a slash boundary', () => {
-    // '/api/v1/functions-extra' 既不等于 '/api/v1/functions' 也不以 '/api/v1/functions/' 开头
+    // '/api/v1/functions-extra' neither equals '/api/v1/functions' nor starts with '/api/v1/functions/'
     expect(needsResolvedScope('/api/v1/functions-extra')).toBe(false);
   });
 
@@ -60,7 +60,7 @@ describe('services/core/scope needsResolvedScope', () => {
   });
 
   it('normalizes legacy /api urls before prefix matching', () => {
-    // '/api/functions' 经 normalizeApiUrl 归一为 '/api/v1/functions' 后命中
+    // '/api/functions' hits after normalizeApiUrl normalizes it to '/api/v1/functions'
     expect(needsResolvedScope('/api/functions')).toBe(true);
     expect(needsResolvedScope('/api/v1/unknown-domain')).toBe(false);
   });
@@ -74,7 +74,7 @@ describe('services/core/scope waitForResolvedScope', () => {
   it('skips waiting when the scope is already ready', async () => {
     mockedIsScopeReady.mockReturnValue(true);
 
-    // mockScopeReadyPromise 保持 pending：若实现错误 await，此用例超时失败
+    // mockScopeReadyPromise stays pending: if the implementation awaits it wrongly, this case times out and fails
     await expect(waitForResolvedScope('/api/v1/players')).resolves.toBeUndefined();
     expect(mockedIsScopeReady).toHaveBeenCalled();
   });
@@ -89,7 +89,7 @@ describe('services/core/scope waitForResolvedScope', () => {
     mockedIsScopeReady.mockReturnValue(false);
     resolveScopeReady();
 
-    // 覆盖 await scopeReadyPromise 语句：promise resolve 后应当快速返回
+    // covers the await scopeReadyPromise statement: after the promise resolves it should return quickly
     await expect(waitForResolvedScope('/api/v1/players')).resolves.toBeUndefined();
   });
 });
@@ -101,29 +101,29 @@ describe('services/core/scope getScopeHeaders', () => {
     setScopeState({ gameId: 'demo', env: 'prod' });
     expect(getScopeHeaders()).toEqual({ gameID: 'demo', env: 'prod' });
 
-    // trim 生效
+    // trim takes effect
     setScopeState({ gameId: '  demo  ', env: ' prod ' });
     expect(getScopeHeaders()).toEqual({ gameID: 'demo', env: 'prod' });
   });
 
   it('keeps inner ASCII spaces as legal header bytes', () => {
-    // \x20 在 /^[\x20-\x7e]+$/ 范围内合法
+    // \x20 is legal within the /^[\x20-\x7e]+$/ range
     setScopeState({ gameId: 'demo game', env: 'prod env' });
     expect(getScopeHeaders()).toEqual({ gameID: 'demo game', env: 'prod env' });
   });
 
   it('returns undefined when either side of the scope is missing', () => {
-    // 两侧皆缺：gameID/env 都过不了 isHeaderValue
+    // both missing: gameID/env both fail isHeaderValue
     setScopeState({});
     expect(getScopeHeaders()).toBeUndefined();
 
-    // gameID 合法但 env 缺失 → !isHeaderValue(env) 命中
+    // gameID legal but env missing -> !isHeaderValue(env) hits
     setScopeState({ gameId: 'demo' });
     expect(getScopeHeaders()).toBeUndefined();
   });
 
   it('returns undefined when gameID is blank after trimming', () => {
-    // 空串/纯空白 trim 后 length === 0
+    // empty string / whitespace-only: length === 0 after trim
     setScopeState({ gameId: '', env: 'prod' });
     expect(getScopeHeaders()).toBeUndefined();
 
@@ -132,7 +132,7 @@ describe('services/core/scope getScopeHeaders', () => {
   });
 
   it('returns undefined when gameID carries non-printable-ASCII characters', () => {
-    // 非 ASCII（中文）与控制字符（\t = \x09）都不满足 /^[\x20-\x7e]+$/
+    // non-ASCII (CJK) and control characters (\t = \x09) both fail /^[\x20-\x7e]+$/
     setScopeState({ gameId: '游戏', env: 'prod' });
     expect(getScopeHeaders()).toBeUndefined();
 
@@ -145,7 +145,7 @@ describe('services/core/scope applyScopeHeaders', () => {
   beforeEach(() => mockedGetScope.mockReset());
 
   it('clears stale scope headers without setting new ones when the scope is partial', () => {
-    setScopeState({ gameId: 'demo' }); // env 缺失 → getScopeHeaders() 为 undefined
+    setScopeState({ gameId: 'demo' }); // env missing -> getScopeHeaders() is undefined
 
     const headers = new Headers({ 'X-Game-ID': 'stale', 'X-Env': 'stale' });
     applyScopeHeaders(headers);

@@ -1,11 +1,18 @@
 /**
- * 设置页「主题」项（AppearanceTab）回归（双维：主题套 × 明暗）：
- * - 两组 Segmented 渲染：主题套（默认蓝/荷官墨粉）+ 明暗（亮/暗/跟随系统）；
- *   默认无偏好时 blue 选中、跟随系统选中；
- * - 点「荷官墨粉」→ 主题套持久化 + data-preset 立即生效，明暗档不受牵连；
- * - 点「暗色」→ 明暗持久化 + data-theme 立即生效，主题套不受牵连；
- * - 当前生效 Tag 文案跟随两维（「默认蓝 · 暗色」形态）；
- * - 重挂载（模拟刷新）后从 localStorage 读回，持久化不丢。
+ * Settings page theme item (AppearanceTab) regression (two dimensions:
+ * theme preset x light/dark):
+ * - Two Segmented groups render: theme presets (default blue / dealer ink
+ *   pink) + light/dark (light/dark/follow system); with no stored
+ *   preference blue is selected and follow-system is selected;
+ * - Clicking the dealer-ink-pink preset persists the theme preset and
+ *   data-preset takes effect immediately; the light/dark setting is
+ *   unaffected;
+ * - Clicking dark persists the light/dark setting and data-theme takes
+ *   effect immediately; the theme preset is unaffected;
+ * - The active Tag copy follows both dimensions (the default-blue + dark
+ *   form);
+ * - After a remount (simulating a refresh) the values are read back from
+ *   localStorage; persistence is not lost.
  */
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
@@ -18,7 +25,7 @@ import {
   THEME_PRESET_STORAGE_KEY,
 } from '@/utils/themeMode';
 
-// setupTests 的 localStorage 是无状态 jest.fn 桩；持久化断言需要真实读写语义
+// setupTests' localStorage is a stateless jest.fn stub; persistence assertions need real read/write semantics
 const storageBacking = new Map<string, string>();
 Object.defineProperty(window, 'localStorage', {
   value: {
@@ -31,7 +38,7 @@ Object.defineProperty(window, 'localStorage', {
   configurable: true,
 });
 
-// @umijs/max 无 jest 映射，按仓内页面测试惯例 mock（见 index.test.tsx）
+// @umijs/max has no jest mapping; mock per the repo's page-test convention (see index.test.tsx)
 jest.mock('@umijs/max', () => ({
   FormattedMessage: ({
     defaultMessage,
@@ -67,7 +74,7 @@ function setup() {
   return render(<AppearanceTab />);
 }
 
-/** 取指定 Segmented（按 testid）当前选中项文案 */
+/** Take the currently selected item copy of the Segmented identified by testid */
 function selectedLabelOf(testId: string): string {
   const seg = screen.getByTestId(testId);
   const selected = seg.querySelector('.ant-segmented-item-selected');
@@ -77,17 +84,17 @@ function selectedLabelOf(testId: string): string {
 describe('AppearanceTab（双维主题偏好）', () => {
   it('渲染两组 Segmented，默认 blue + 跟随系统选中', () => {
     setup();
-    // 主题套
+    // theme preset
     expect(screen.getByText('默认蓝')).toBeInTheDocument();
     expect(screen.getByText('荷官墨粉')).toBeInTheDocument();
-    // 明暗档
+    // light/dark
     expect(screen.getByText('亮色')).toBeInTheDocument();
     expect(screen.getByText('暗色')).toBeInTheDocument();
     expect(screen.getByText('跟随系统')).toBeInTheDocument();
-    // 默认选中态：blue + system
+    // default selection: blue + system
     expect(selectedLabelOf('theme-preset-segmented')).toContain('默认蓝');
     expect(selectedLabelOf('theme-mode-segmented')).toContain('跟随系统');
-    // 当前生效 Tag：默认蓝 · 亮色（jsdom matchMedia mock 为浅色）
+    // the active Tag: default blue, light (jsdom matchMedia mocks light)
     expect(screen.getByText('当前生效：默认蓝 · 亮色')).toBeInTheDocument();
   });
 
@@ -99,10 +106,10 @@ describe('AppearanceTab（双维主题偏好）', () => {
     expect(window.localStorage.getItem(THEME_PRESET_STORAGE_KEY)).toBe('inkpink');
     expect(document.documentElement.getAttribute('data-preset')).toBe('inkpink');
     expect(readThemePreset()).toBe('inkpink');
-    // 明暗档维持跟随系统
+    // light/dark keeps following the system
     expect(readThemePref()).toBe('system');
     expect(selectedLabelOf('theme-mode-segmented')).toContain('跟随系统');
-    // 当前生效 Tag 换套
+    // the active Tag switches preset
     expect(screen.getByText('当前生效：荷官墨粉 · 亮色')).toBeInTheDocument();
   });
 
@@ -113,7 +120,7 @@ describe('AppearanceTab（双维主题偏好）', () => {
     });
     expect(window.localStorage.getItem(THEME_PREF_STORAGE_KEY)).toBe('dark');
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
-    // 主题套维持默认蓝
+    // the theme preset keeps default blue
     expect(readThemePreset()).toBe('blue');
     expect(selectedLabelOf('theme-preset-segmented')).toContain('默认蓝');
     expect(screen.getByText('当前生效：默认蓝 · 暗色')).toBeInTheDocument();
@@ -122,20 +129,20 @@ describe('AppearanceTab（双维主题偏好）', () => {
   it('跟随系统档显示系统跟随提示', () => {
     setup();
     expect(screen.getByText('当前生效：默认蓝 · 亮色')).toBeInTheDocument();
-    // pref=system → 提示可见
+    // pref=system -> the notice is visible
     expect(screen.getByText(/操作系统切换深浅色时界面实时跟随/)).toBeInTheDocument();
     act(() => {
       fireEvent.click(screen.getByText('亮色'));
     });
-    // 显式档提示退场
+    // with an explicit setting the notice leaves
     expect(screen.queryByText(/操作系统切换深浅色时界面实时跟随/)).not.toBeInTheDocument();
   });
 
   it('重挂载读回持久化两维偏好（刷新不丢）', () => {
-    // 预填：墨粉 + 暗色（模拟他处/顶栏菜单已设置）
+    // prefill: ink-pink + dark (simulating a setting made elsewhere / in the top-bar menu)
     window.localStorage.setItem(THEME_PRESET_STORAGE_KEY, 'inkpink');
     window.localStorage.setItem(THEME_PREF_STORAGE_KEY, 'dark');
-    // 模拟应用启动链：initThemeAttr 写 data-preset
+    // simulate the app startup chain: initThemeAttr writes data-preset
     initThemeAttr();
 
     setup();

@@ -1,11 +1,16 @@
-/** D3 组合页表格列排序覆盖。
+/** D3 composite-page table column sorting coverage.
  *
- * 渲染面（真实 antd Table）：可排序列（generator 按 number/datetime 数据类型
- * 机械标注 sortable）给表头排序 UI。分页未启用时 antd 本地排序（compare 函数，
- * number 按数值、其余按字符串码点序、缺失值排末尾）；启用服务端分页时列用
- * sorter=true（仅表头 UI），排序状态经受控 sortOrder 下推请求（sortBy/sortOrder）
- * 并回首页重跑——排序只改变结果集顺序、不改变成员，因此不属于筛选指纹（不写入
- * sectionInputs），已选行不因排序被判过期；不可排序列无排序 UI。
+ * Rendered surface (a real antd Table): sortable columns (the generator
+ * mechanically marks sortable by the number/datetime data types) get
+ * header sort UI. Without pagination antd sorts locally (the compare
+ * function: numbers numerically, the rest by string code points, missing
+ * values last); with server-side pagination enabled the column uses
+ * sorter=true (header UI only) and the sort state is pushed down into the
+ * request through the controlled sortOrder (sortBy/sortOrder) and re-runs
+ * from the first page -- sorting changes only the result order, not the
+ * membership, so it is not part of the filter fingerprint (not written
+ * into sectionInputs), and selected rows are not judged stale by sorting;
+ * non-sortable columns get no sort UI.
  */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -16,7 +21,7 @@ import type { CompositeSection } from '@/types/dashboard';
 
 jest.mock('@/services/api/functions', () => ({ invokeFunction: jest.fn() }));
 
-// 重 DOM 套件在 coverage instrumentation 负载下撞默认 5s 用例预算
+// the heavy DOM suite hits the default 5s case budget under coverage instrumentation load
 jest.setTimeout(20000);
 
 type ExecForm = { form?: Record<string, unknown> };
@@ -61,7 +66,7 @@ const tableSection = (
   ...overrides,
 });
 
-/** 执行器替身：表格按 page/offset 真实切片并记录每次请求入参。 */
+/** Executor stand-in: the table slices for real by page/offset and records every request's params. */
 const makeExecutor =
   (calls: Array<Record<string, unknown>>, rows: Array<Record<string, unknown>> = ROWS25) =>
   async (bindingId: string, context: ExecForm): Promise<ExecResult> => {
@@ -82,7 +87,7 @@ const renderComposite = (sections: CompositeSection[], onExecute: unknown): void
   );
 };
 
-/** 行顺序：antd Table 行带 data-row-key，取各行内名字按 DOM 顺序排列。 */
+/** Row order: antd Table rows carry data-row-key; take each row's in-row name in DOM order. */
 const rowOrder = (names: string[]): string[] => {
   const rows = Array.from(document.querySelectorAll('tbody tr[data-row-key]'));
   return rows
@@ -90,7 +95,7 @@ const rowOrder = (names: string[]): string[] => {
     .filter(Boolean);
 };
 
-/** 点击表头触发排序（antd 的排序点击落在列头 .ant-table-column-sorters）。 */
+/** Click the header to trigger sorting (antd's sort clicks land on the column header's .ant-table-column-sorters). */
 const clickSort = (title: string): void => {
   fireEvent.click(
     screen.getByText(title).closest('th')!.querySelector('.ant-table-column-sorters')!,
@@ -123,13 +128,13 @@ describe('D3 组合页表格客户端排序', () => {
 
     const levelTh = screen.getByText('等级').closest('th');
     expect(levelTh).toHaveClass('ant-table-column-has-sorters');
-    // UID 列不可排序：无排序 UI
+    // the UID column is not sortable: no sort UI
     expect(screen.getByText('UID').closest('th')).not.toHaveClass('ant-table-column-has-sorters');
 
-    // 点击一次 = 升序（数值 10/20/30）
+    // one click = ascending (numeric 10/20/30)
     clickSort('等级');
     await waitFor(() => expect(rowOrder(['r01', 'r02', 'r03'])).toEqual(['r02', 'r03', 'r01']));
-    // 再点击 = 降序
+    // clicking again = descending
     clickSort('等级');
     await waitFor(() => expect(rowOrder(['r01', 'r02', 'r03'])).toEqual(['r01', 'r03', 'r02']));
   });
@@ -152,12 +157,12 @@ describe('D3 组合页表格服务端排序', () => {
     expect(calls[0]).toMatchObject({ page: 1, pageSize: 20 });
     expect(calls[0]).not.toHaveProperty('sortBy');
 
-    // 翻到页 2
+    // turn to page 2
     fireEvent.click(screen.getByText('2'));
     await waitFor(() => expect(calls.length).toBe(2));
     expect(calls[1]).toMatchObject({ page: 2 });
 
-    // 排序：回首页 + 下推排序参数
+    // sorting: back to the first page + the sort params pushed down
     clickSort('等级');
     await waitFor(() => expect(calls.length).toBe(3));
     expect(calls[2]).toMatchObject({ page: 1, sortBy: 'level', sortOrder: 'asc' });
@@ -165,7 +170,7 @@ describe('D3 组合页表格服务端排序', () => {
       expect(screen.getByText('等级').closest('th')).toHaveClass('ant-table-column-sort'),
     );
 
-    // 再点击：同列切换降序
+    // clicking again: the same column toggles to descending
     clickSort('等级');
     await waitFor(() => expect(calls.length).toBe(4));
     expect(calls[3]).toMatchObject({ page: 1, sortBy: 'level', sortOrder: 'desc' });
@@ -193,7 +198,7 @@ describe('D3 组合页表格服务端排序', () => {
       onExecute,
     );
 
-    // 上游执行 → 表格带条件重跑
+    // the upstream executes -> the table re-runs with the conditions
     const buttons = await screen.findAllByRole('button', { name: '执行' });
     fireEvent.click(buttons[0]);
     await waitFor(() => expect(calls.length).toBe(1));
@@ -207,13 +212,13 @@ describe('D3 组合页表格服务端排序', () => {
     );
     expect(screen.queryByTestId('selection-stale')).not.toBeInTheDocument();
 
-    // 排序重跑：不触发选择核对提示（排序参数不进 sectionInputs/指纹）
+    // a sort re-run: no selection reconciliation notice (sort params do not enter sectionInputs/the fingerprint)
     clickSort('等级');
     await waitFor(() => expect(calls.length).toBe(2));
     expect(calls[1]).toMatchObject({ sortBy: 'level', sortOrder: 'asc' });
     expect(screen.queryByTestId('selection-stale')).not.toBeInTheDocument();
 
-    // 对照组：上游条件真实变化才提示核对
+    // control group: only a real upstream condition change prompts reconciliation
     fireEvent.click(buttons[0]);
     await waitFor(() => expect(calls.length).toBe(3));
     await waitFor(() => expect(screen.getByTestId('selection-stale')).toBeInTheDocument());

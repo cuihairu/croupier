@@ -1,16 +1,19 @@
-/** LocalizedTextEditor 覆盖（T13：回归「默认名称 + 可选翻译」语义）：
- * 默认语言缺失给出不阻断发布的补录提示；仅默认语言有值时无任何提示；
- * 下拉标记回归单一 ✓（无非必填 ⚠）；契约提示不再表述双必填/发布被拒。
- * 注：tests/setupTests.jsx 的 FormattedMessage mock 只渲染 defaultMessage，
- * 断言避开 {placeholder} 插值片段。 */
+/** LocalizedTextEditor coverage (T13: regression for the default-name +
+ * optional-translations semantics):
+ * a missing default language yields a non-blocking fill-in notice; with only
+ * the default language filled there is no notice at all; the dropdown marker
+ * regressed to a single check mark (no non-required warning mark); the
+ * contract notice no longer describes dual-required/publication-rejected.
+ * Note: tests/setupTests.jsx's FormattedMessage mock renders only
+ * defaultMessage; assertions avoid the {placeholder} interpolation fragments. */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import LocalizedTextEditor from '.';
 
-// 覆盖 intl.locale 相关初始化分支：全局 setup mock 的 useIntl 不带 locale
-// （uiLocale 恒 undefined，present.includes(uiLocale) 永假）。本文件在全局
-// mock 语义基础上补充 locale: 'zh-CN'，其余行为（formatMessage 插值 /
-// FormattedMessage 渲染 defaultMessage）与 setupTests.jsx 保持一致。
+// covers the intl.locale-related init branches: the global setup mock's useIntl carries no locale
+// (uiLocale stays undefined, so present.includes(uiLocale) is always false). On top of the global
+// mock semantics this file adds locale: 'zh-CN'; the rest (formatMessage interpolation /
+// FormattedMessage rendering defaultMessage) stays consistent with setupTests.jsx.
 jest.mock('@umijs/max', () => {
   const formatMessage = (
     descriptor: { defaultMessage: string },
@@ -27,10 +30,10 @@ jest.mock('@umijs/max', () => {
   };
 });
 
-/** 界面语言 holder：默认 zh-CN，个别用例临时切到其他语言覆盖初始化回退分支 */
+/** UI-locale holder: defaults to zh-CN; individual cases temporarily switch languages to cover the init fallback branches */
 const mockUiLocale = { locale: 'zh-CN' };
 
-/** 打开 🌐 气泡（唯一无文案按钮），等待契约提示渲染 */
+/** Open the globe popover (the only button without copy) and wait for the contract notice to render */
 const openPopover = async () => {
   fireEvent.click(screen.getByRole('button'));
   await waitFor(() => {
@@ -38,7 +41,7 @@ const openPopover = async () => {
   });
 };
 
-/** 打开 locale 下拉，返回全部选项元素 */
+/** Open the locale dropdown and return all option elements */
 const openLocaleDropdown = async () => {
   fireEvent.mouseDown(screen.getByRole('combobox'));
   await waitFor(() => {
@@ -137,8 +140,8 @@ describe('LocalizedTextEditor：编辑与自定义 locale', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: /添\s*加/ }));
     expect(onChange).toHaveBeenCalledWith({ 'zh-CN': '玩家', 'ko-KR': '' });
-    // 关闭动画在 jsdom 挂起致气泡 DOM 残留且值定格；以 setActiveLocale('ko-KR')
-    // 生效为主体输入框切到新 locale（无文案 → 清空）作为链路收口信号
+    // the closing animation hangs in jsdom, leaving the popover DOM behind with frozen values; use setActiveLocale('ko-KR')
+    // taking effect and switching the main input to the new locale (no copy -> cleared) as the chain-close signal
     await waitFor(() => expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe(''));
   });
 
@@ -209,7 +212,7 @@ describe('LocalizedTextEditor：locale 初始化与选项兜底', () => {
     const options = await openLocaleDropdown();
     const koOption = options.find((o) => o.textContent?.includes('ko-KR'));
     expect(koOption).toBeTruthy();
-    // 无语言显示名映射 → 标签直接显示 locale 串本身，不显示已录文案
+    // no display-name mapping for the locale -> the label shows the locale string itself, not the recorded copy
     expect(koOption?.textContent).not.toContain('한국어');
   });
 
@@ -219,8 +222,8 @@ describe('LocalizedTextEditor：locale 初始化与选项兜底', () => {
     );
     expect(screen.getByDisplayValue('한국어')).toBeInTheDocument();
 
-    // ko-KR 从 value 移除后不再可选 → Select 值回退 zh-CN；
-    // 输入框仍按旧 activeLocale（ko-KR）取值，显示为空
+    // after ko-KR is removed from value it is no longer selectable -> the Select value falls back to zh-CN;
+    // the input still reads by the old activeLocale (ko-KR) and shows empty
     rerender(<LocalizedTextEditor value={{ 'zh-CN': '玩家' }} onChange={jest.fn()} />);
     expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe('');
   });
@@ -259,8 +262,8 @@ describe('LocalizedTextEditor：初始化兜底与无 onChange 行为', () => {
     const customInput = screen.getByPlaceholderText('自定义 BCP47，如 ko-KR');
     fireEvent.change(customInput, { target: { value: 'ko-KR' } });
     fireEvent.keyDown(customInput, { key: 'Enter' });
-    // onChange 缺席：值更新静默跳过；setActiveLocale('ko-KR') 仍生效——
-    // 主输入框切到无文案的新 locale 显示空串（jsdom 气泡 DOM 残留，以此为准）
+    // with onChange absent, value updates are silently skipped; setActiveLocale('ko-KR') still takes effect --
+    // the main input switches to the new locale with no copy and shows an empty string (jsdom popover DOM lingers; trust this)
     await waitFor(() => expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe(''));
   });
 });

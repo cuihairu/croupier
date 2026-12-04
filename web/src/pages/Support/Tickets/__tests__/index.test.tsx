@@ -1,11 +1,15 @@
 /**
- * Support/Tickets 列表页回归（#21 过滤改造）：
- * 1. 游戏/环境过滤输入已移除——列表归属由顶栏 scope 决定；
- * 2. 分类过滤选项来自服务端聚合接口（filter-options），渲染 count 后缀，
- *    选择后作为 category 参数下发（不再客户端推导/手输）；
- * 3. 处理人过滤选项同源；
- * 4. 新建工单成功后 filter-options 重拉（epoch 写后刷新，计数随写操作更新）；
- * 5. 顶栏切 scope 不影响过滤器本身（ServerOptionsSelect 内置重拉）。
+ * Support/Tickets list-page regression (#21 filter rework):
+ * 1. The game/env filter inputs are removed -- list ownership is decided by
+ *    the top-bar scope;
+ * 2. The category filter options come from the server-side aggregate API
+ *    (filter-options), rendering a count suffix; picking one sends it down
+ *    as the category param (no more client-side derivation or hand input);
+ * 3. The assignee filter options share the same source;
+ * 4. After a ticket is created, filter-options re-fetches (epoch refresh on
+ *    write; counts follow write operations);
+ * 5. Switching the top-bar scope does not affect the filters themselves
+ *    (ServerOptionsSelect re-fetches internally).
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -22,8 +26,8 @@ import {
 } from '@/services/api/support';
 import { listAdmins } from '@/services/api/permissions';
 
-// ProTable 重查带内部 debounce，coverage instrumentation 下更慢：放宽超时
-// （与 Support/Feedback 同法）
+// ProTable re-querying carries an internal debounce and is slower under coverage instrumentation: relax the timeout
+// (same approach as Support/Feedback)
 configure({ asyncUtilTimeout: 5000 });
 jest.setTimeout(40000);
 
@@ -79,8 +83,8 @@ const openDropdownOptions = async (): Promise<(string | null)[]> => {
   );
 };
 
-// 测试环境 antd Select 不渲染 placeholder 文本：过滤区下拉按 DOM 顺序定位
-// （渲染序 = 状态/优先级/分类/处理人，取后两个）
+// the test-env antd Select does not render placeholder text: locate the filter dropdowns by DOM order
+// (render order = status/priority/category/assignee; take the last two)
 const filterCombobox = (index: number): HTMLElement => {
   const inputs = screen.getAllByRole('combobox');
   const input = inputs[index];
@@ -146,8 +150,8 @@ describe('Support/Tickets 列表页（#21 过滤改造）', () => {
     await waitFor(() => expect(mockFilterOptions).toHaveBeenCalledTimes(1));
 
     fireEvent.click(screen.getByText('新建工单'));
-    // 回归点：Form.Item 子节点必须是单一元素——`{' '}<Input/>{' '}` 三段式会让
-    // rc-field-form 跳过注入（无 id/value/onChange），表单输入与 store 脱钩
+    // regression point: a Form.Item child must be a single element -- the three-part `{' '}<Input/>{' '}` form makes
+    // rc-field-form skip injection (no id/value/onChange), decoupling the form input from the store
     const titleInput = await screen.findByLabelText('标题');
     fireEvent.change(titleInput, { target: { value: '新工单' } });
     mockCreateTicket.mockResolvedValue({ id: 9, title: '新工单' });
@@ -182,7 +186,7 @@ describe('Support/Tickets 列表页（#21 过滤改造）', () => {
     expect(mockTransitionTicket).not.toHaveBeenCalled();
   });
 
-  // —— 以下补覆盖率巡检缺口：编辑/删除/流转/筛选 onChange/查询/加载失败 ——
+  // -- coverage-inspection gap fill below: edit/delete/advance/filter onChange/query/load failure --
 
   const renderWithRow = async () => {
     mockListTickets.mockResolvedValue({
@@ -224,7 +228,7 @@ describe('Support/Tickets 列表页（#21 过滤改造）', () => {
       ),
     );
     expect(mockCreateTicket).not.toHaveBeenCalled();
-    // 写操作后 epoch 刷新：filter-options 重拉
+    // epoch refresh after a write: filter-options re-fetches
     await waitFor(() => expect(mockFilterOptions).toHaveBeenCalledTimes(2));
   });
 
@@ -238,7 +242,7 @@ describe('Support/Tickets 列表页（#21 过滤改造）', () => {
     fireEvent.click(await screen.findByRole('button', { name: /确\s*定/ }));
 
     await waitFor(() => expect(mockCreateTicket).toHaveBeenCalled());
-    // 失败不重拉选项/列表（弹窗保持开启由返回 false 表达）
+    // on failure neither options nor list re-fetch (the dialog staying open is expressed by returning false)
     expect(mockFilterOptions).toHaveBeenCalledTimes(1);
   });
 
@@ -253,7 +257,7 @@ describe('Support/Tickets 列表页（#21 过滤改造）', () => {
     );
 
     await waitFor(() => expect(mockDeleteTicket).toHaveBeenCalledWith(7));
-    // reloadTable 走 ProTable 内部 debounce，等重查落地
+    // reloadTable goes through ProTable's internal debounce; wait for the re-query to land
     await waitFor(() => expect(mockListTickets.mock.calls.length).toBeGreaterThanOrEqual(2));
   });
 
@@ -268,10 +272,10 @@ describe('Support/Tickets 列表页（#21 过滤改造）', () => {
     await waitFor(() =>
       expect(mockTransitionTicket).toHaveBeenCalledWith(7, { status: expect.any(String) }),
     );
-    // 目标状态不得等于当前状态（open 行的菜单不含 open）
+    // the target state must not equal the current state (an open row's menu has no open)
     const payload = mockTransitionTicket.mock.calls[0][1] as { status: string };
     expect(payload.status).not.toBe('open');
-    // reloadTable 走 ProTable 内部 debounce，等重查落地
+    // reloadTable goes through ProTable's internal debounce; wait for the re-query to land
     await waitFor(() => expect(mockListTickets.mock.calls.length).toBeGreaterThanOrEqual(2));
   });
 
@@ -279,7 +283,7 @@ describe('Support/Tickets 列表页（#21 过滤改造）', () => {
     renderPage();
     await waitFor(() => expect(mockListTickets).toHaveBeenCalled());
 
-    // 渲染序 = 状态/优先级/分类/处理人（filterCombobox 同款定位）
+    // render order = status/priority/category/assignee (same locating as filterCombobox)
     fireEvent.mouseDown(filterCombobox(0));
     fireEvent.click(document.querySelectorAll('.ant-select-dropdown .ant-select-item-option')[1]);
     await waitFor(() => {
@@ -288,8 +292,8 @@ describe('Support/Tickets 列表页（#21 过滤改造）', () => {
     });
 
     fireEvent.mouseDown(filterCombobox(1));
-    // 优先级选项序：low/normal/high/urgent，取第 3 项 = high；
-    // 状态下拉此时已隐藏，只统计可见 dropdown 防止命中残留 DOM
+    // priority option order: low/normal/high/urgent; take the 3rd = high;
+    // the status dropdown is hidden by now; count only the visible dropdown to avoid stale DOM hits
     fireEvent.click(
       document.querySelectorAll(
         '.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option',
