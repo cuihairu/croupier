@@ -2,7 +2,7 @@ import { request } from '@umijs/max';
 import type { JSONValue } from '@/types/dashboard';
 
 // ============================================================================
-// 类型定义
+// Type definitions
 // ============================================================================
 
 export interface AlertDetails {
@@ -52,11 +52,11 @@ export interface SilencesListResponse {
 }
 
 // ============================================================================
-// API 函数
+// API functions
 // ============================================================================
 
 /**
- * 获取告警列表
+ * Fetches the alert list
  */
 export async function listAlerts(params?: AlertsListParams) {
   return request<AlertsListResponse>('/api/v1/alerts', {
@@ -66,7 +66,7 @@ export async function listAlerts(params?: AlertsListParams) {
 }
 
 /**
- * 静默告警
+ * Silences an alert
  */
 export async function silenceAlert(id: string, duration: number, reason?: string) {
   return request<void>(`/api/v1/alerts/${id}/silence`, {
@@ -76,7 +76,7 @@ export async function silenceAlert(id: string, duration: number, reason?: string
 }
 
 /**
- * 获取静默规则列表
+ * Fetches the silence-rule list
  */
 export async function listAlertSilences() {
   return request<SilencesListResponse>('/api/v1/alerts/silences', {
@@ -85,7 +85,7 @@ export async function listAlertSilences() {
 }
 
 /**
- * 删除静默规则
+ * Deletes a silence rule
  */
 export async function deleteAlertSilence(id: string) {
   return request<void>(`/api/v1/alerts/silences/${id}`, {

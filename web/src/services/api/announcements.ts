@@ -1,17 +1,18 @@
 import { request } from '@umijs/max';
 
 /**
- * 系统公告（广播）管理 API。
+ * The system announcement (broadcast) management API.
  *
  * Source: croupier/internal/api/announcement/dto.go
  *   - AdminAnnouncementItem / AdminListResponse
  *   - CreateRequest / UpdateRequest
- *   路由：GET/POST /api/v1/admin/announcements，PUT/DELETE /api/v1/admin/announcements/:id
+ *   Routes: GET/POST /api/v1/admin/announcements, PUT/DELETE /api/v1/admin/announcements/:id
  *
- * 为什么会从「个人中心」搬到这里：公告是对**全体或某角色**的广播，属于管理
- * 动作；此前个人中心的「消息通知」页顶部挂着「发送消息」按钮，普通用户与管理员
- * 看到的是同一个页面，语义混乱（docs/BUGS.md BUG-021）。后端本来就有这套
- * admin-only 接口，但前端**一个引用都没有**——即公告功能此前完全没有入口。
+ * Why this moved from the "profile center" to here: announcements are broadcasts to **everyone or a given role**,
+ * a management action; the profile center's "notifications" page used to carry a "send message" button at the top,
+ * and regular users and admins saw the same page -- semantically muddled (docs/BUGS.md BUG-021). The backend already
+ * had these admin-only endpoints, but the frontend referenced none of them -- the announcement feature previously had no
+ * entry point at all.
  */
 
 export type AdminAnnouncement = {
@@ -20,14 +21,14 @@ export type AdminAnnouncement = {
   contentMd: string;
   /** all | role */
   audience: string;
-  /** audience=role 时的目标角色名 */
+  /** The target role name when audience=role */
   role?: string;
-  /** 是否在用户登录后弹窗提示 */
+  /** Whether to pop up a notice after the user logs in */
   popup: boolean;
   active: boolean;
   startAt?: string;
   endAt?: string;
-  /** 绑定的游戏标识列表（#45）；空=未绑定=全服可见 */
+  /** The list of bound game ids (#45); empty = unbound = visible to the whole server */
   gameIds?: string[];
   createdBy?: string;
   createdAt: string;
@@ -40,11 +41,11 @@ export type AnnouncementDraft = {
   audience: 'all' | 'role';
   role?: string;
   popup: boolean;
-  /** 不传则由后端取默认（true） */
+  /** When omitted, the backend takes the default (true) */
   active?: boolean;
   startAt?: string;
   endAt?: string;
-  /** 绑定的游戏标识（#45）；空数组=全服可见 */
+  /** The bound game id (#45); an empty array = visible to the whole server */
   gameIds?: string[];
 };
 
