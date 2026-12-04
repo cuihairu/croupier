@@ -1,25 +1,39 @@
 /**
- * <AntdApp> 全局挂载布线守卫（docs/BUGS.md BUG-022 / OPEN-ISSUES #41）。
+ * The <AntdApp> global-mount wiring guard (docs/BUGS.md
+ * BUG-022 / OPEN-ISSUES #41).
  *
- * 背景：antd 的 message/notification/modal 必须在 <AntdApp> 上下文内才能渲染。
- * 此前 AppApiRegistrar 只挂在已登录布局的 childrenRender 里，而登录页是
- * `layout: false`，完全没有 App 上下文——登录成功/失败/MFA 的 message 提示
- * 全部被 antd 静默丢弃（登录失败时页面零反馈），开发模式还伴随
- * "You are calling notice in render" 告警。
+ * Background: antd's message/notification/modal must sit
+ * inside an <AntdApp> context to render. Previously
+ * AppApiRegistrar hung only in the logged-in layout's
+ * childrenRender, while the login page is `layout: false`
+ * with no App context at all -- the login success/failure/
+ * MFA message toasts were all silently dropped by antd
+ * (zero feedback on the page when login fails), and dev
+ * mode added the "You are calling notice in render"
+ * warning.
  *
- * 修复（BUG-022）：innerProvider 全局包裹 + AppApiRegistrar 卸载清理
- * （clearAppApi）。本用例把这份布线固化成静态约束，防止有人把 <AntdApp>
- * 搬回 childrenRender（登录页再次失去上下文），或删掉卸载清理（重新留下
- * 指向死 holder 的实例）。
+ * The fix (BUG-022): innerProvider wraps globally +
+ * AppApiRegistrar's unmount cleanup (clearAppApi). This
+ * test freezes that wiring into static constraints, so
+ * nobody can move <AntdApp> back into childrenRender (the
+ * login page would lose its context again) or drop the
+ * unmount cleanup (leaving instances pointing at dead
+ * holders once more).
  *
- * 层级约束（OPEN-ISSUES #41）：挂载层必须是 innerProvider 而非
- * rootContainer。umi 渲染链由外到内是 rootContainer → i18nProvider
- * （plugin-locale 的 zh_CN antd locale 在此注入）→ innerProvider → 路由；
- * AntdApp 的 modal/message holder 渲染在 AntdApp 所在的 React 层，挂
- * rootContainer 时该层位于 zh_CN ConfigProvider 之外——confirm 弹窗按钮
- * 落回 antd 默认英文（取消键渲染成 "Cancel"），page-studio e2e 的
- * 「取 消」定位 20s 超时。本用例以「rootContainer 不得含 <AntdApp>」锁定
- * 该回归：任何把 <AntdApp> 移回 rootContainer 的改动都会在此失败。
+ * The layering constraint (OPEN-ISSUES #41): the mount
+ * layer must be innerProvider, not rootContainer. umi's
+ * render chain, outside-in, is rootContainer ->
+ * i18nProvider (plugin-locale's zh_CN antd locale injects
+ * here) -> innerProvider -> routes; AntdApp's modal/message
+ * holders render at the React layer where AntdApp itself
+ * sits, and under rootContainer that layer falls outside
+ * the zh_CN ConfigProvider -- the confirm dialog's buttons
+ * fall back to antd's default English (the cancel button
+ * rendered "Cancel"), and page-studio e2e's cancel-button
+ * locator timed out at 20s. This test locks the regression
+ * with "rootContainer must not contain <AntdApp>": every
+ * change that moves <AntdApp> back into rootContainer
+ * fails here.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -34,7 +48,7 @@ describe('app.tsx 的 <AntdApp> 全局布线（BUG-022 / OPEN-ISSUES #41）', ()
     const body = m?.[1] ?? '';
     expect(body).toContain('<AntdApp>');
     expect(body).toContain('<AppApiRegistrar />');
-    // container 必须渲染在 App 内部
+    // the container must render inside App
     const openIdx = body.indexOf('<AntdApp>');
     const registrarIdx = body.indexOf('<AppApiRegistrar />');
     const containerIdx = body.indexOf('{container}');
@@ -44,8 +58,8 @@ describe('app.tsx 的 <AntdApp> 全局布线（BUG-022 / OPEN-ISSUES #41）', ()
   });
 
   it('rootContainer 不得再挂 <AntdApp>（#41：holder 会落在 zh_CN locale 之外）', () => {
-    // 允许 rootContainer 不存在；但存在时其函数体不得渲染 <AntdApp>/注册器
-    // ——保持为「无附加上下文的最薄外壳」，antd 内置文案继承 i18nProvider。
+    // rootContainer may be absent; but when present, its function body must not render <AntdApp>/the registrar
+    // -- keeping it the thinnest shell with no extra context, so antd's built-in copy inherits i18nProvider.
     const m = source.match(/export\s+const\s+rootContainer[^=]*=\s*(\([\s\S]*?\})\s*;?\s*\n/);
     if (!m) return;
     expect(m?.[1] ?? '').not.toContain('<AntdApp>');
@@ -66,7 +80,7 @@ describe('app.tsx 的 <AntdApp> 全局布线（BUG-022 / OPEN-ISSUES #41）', ()
     expect(m).not.toBeNull();
     expect(m?.[0]).not.toContain('<AntdApp>');
     expect(m?.[0]).not.toContain('<AppApiRegistrar />');
-    // 布局内仍保留 ScopeMenuRefresher（它依赖 layout 运行时闭包，不属于本修复范围）
+    // ScopeMenuRefresher stays inside the layout (it depends on the layout runtime closure and is out of this fix's scope)
     expect(m?.[0]).toContain('<ScopeMenuRefresher />');
   });
 

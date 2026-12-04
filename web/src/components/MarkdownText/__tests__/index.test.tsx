@@ -1,10 +1,15 @@
 /**
- * MarkdownText 受控子集回归：
- * - 块级：三级标题 / 无序有序列表归组 / 空行分段 / 段内换行保留
- * - 行内：粗体 斜体（先匹配 **）/ 行内代码 / 链接协议白名单
- * - 安全：raw HTML 按纯文本展示（React 转义）、javascript: 链接不渲染、
- *   未闭合标记不吞内容、斜体不吞粗体星号
- * - 空 source 不渲染
+ * The MarkdownText controlled-subset regression:
+ * - block level: level-3 headings / unordered+ordered
+ *   list grouping / blank-line paragraph splits /
+ *   intra-paragraph line breaks preserved
+ * - inline: bold, italic (** matched first) / inline code
+ *   / the link protocol whitelist
+ * - safety: raw HTML shown as plain text (React-escaped),
+ *   javascript: links not rendered, unclosed markers
+ *   swallowing nothing, italic not swallowing the bold
+ *   asterisks
+ * - an empty source renders nothing
  */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
@@ -120,7 +125,7 @@ describe('MarkdownText 渲染', () => {
     expect(screen.getByText('维护公告')).toBeInTheDocument();
     const strong = screen.getByText('重要');
     expect(strong.tagName).toBe('STRONG');
-    // 段落级文本聚合（正文+粗体同段落），断言段整体而非中间文本节点
+    // paragraph-level text aggregation (body + bold in the same paragraph); assert the paragraph as a whole, not the intermediate text nodes
     expect(document.querySelector('[data-testid="markdown-text"]')?.textContent).toContain(
       '公告正文',
     );
@@ -130,7 +135,7 @@ describe('MarkdownText 渲染', () => {
 
   it('raw HTML 按纯文本展示（无注入面）', () => {
     render(<MarkdownText source={'<script>alert(1)</script>\n<img src=x onerror=alert(2)>'} />);
-    // 原文按纯文本展示，且页面无 script/img 真实元素
+    // the original text is shown as plain text, and the page has no real script/img elements
     const body = document.querySelector('[data-testid="markdown-text"]')?.textContent ?? '';
     expect(body).toContain('<script>alert(1)</script>');
     expect(body).toContain('<img src=x onerror=alert(2)>');
@@ -150,7 +155,7 @@ describe('MarkdownText 渲染', () => {
     expect(a?.getAttribute('href')).toBe('https://example.com/op');
     expect(a?.getAttribute('target')).toBe('_blank');
     expect(a?.getAttribute('rel')).toContain('noopener');
-    // 危险协议的写法整体按文本展示（与相邻行同段落，断言容器聚合文本）
+    // the dangerous-protocol spelling is shown as text as a whole (same paragraph as the adjacent line; assert the container's aggregated text)
     const container = document.querySelector('[data-testid="markdown-text"]')?.textContent ?? '';
     expect(container).toContain('[x](javascript:alert(1))');
     expect(container).toContain('[x](data:text/html,hi)');

@@ -1,8 +1,8 @@
 import { getIntl } from '@umijs/max';
 import { formatBytes, formatDateTime, formatDuration, formatNumber, formatPercent } from './format';
 
-// 工厂内自建 formatMessage mock（避免 TDZ）：getIntl 每次返回同一个 mock 实例，
-// 返回 defaultMessage 模拟无 locale 词条时的 intl fallback 行为。
+// the factory builds its own formatMessage mock (avoiding the TDZ): getIntl returns the same mock instance every time,
+// returning defaultMessage to mimic the intl fallback behavior when no locale entry exists.
 jest.mock('@umijs/max', () => {
   const formatMessage = jest.fn(({ defaultMessage }: { defaultMessage: string }) => defaultMessage);
   return {
@@ -33,7 +33,7 @@ describe('utils/format formatBytes', () => {
 
   it('formats >=100 values with integer rounding', () => {
     expect(formatBytes(500)).toBe('500 B');
-    expect(formatBytes(102400)).toBe('100 KB'); // 恰好 100，走 Math.round 路
+    expect(formatBytes(102400)).toBe('100 KB'); // exactly 100, taking the Math.round path
     expect(formatBytes(153600)).toBe('150 KB'); // 150 * 1024
   });
 
@@ -137,8 +137,8 @@ describe('utils/format formatDateTime', () => {
   });
 
   it('passes unparseable input through instead of leaking Invalid Date (GUX-006)', () => {
-    // GUX-006：new Date(<非法串>) 得到 NaN 时间，原实现会漏出 "Invalid Date (UTC±xx)"
-    // 拼接；守卫改为原值透传，显式标注由字段语义层（resourceFieldSemantic）负责。
+    // GUX-006: new Date(<an illegal string>) yields a NaN time; the old implementation leaked the "Invalid Date (UTC offset)"
+    // concatenation; the guard now passes the original value through, with the field-semantics layer (resourceFieldSemantic) owning it.
     expect(formatDateTime('not-a-date')).toBe('not-a-date');
     expect(formatDateTime('not-a-date', true)).toBe('not-a-date');
   });

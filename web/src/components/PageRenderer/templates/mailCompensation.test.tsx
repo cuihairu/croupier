@@ -1,4 +1,4 @@
-/** mailCompensation 模板覆盖：PageSpec 结构 + demo 执行器主要分支。 */
+/** The mailCompensation template coverage: the PageSpec structure + the demo executor's main branches. */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import MailCompensationTemplate, {
@@ -49,7 +49,7 @@ describe('mailCompensation demo 执行器', () => {
     const execute = createMailCompensationDemoExecute();
     const page1 = await run(execute, 'list', { form: { current: 1, pageSize: 2 } });
     expect(page1.data).toMatchObject({ total: 4 });
-    // D5 身份列前置查询：精确命中一条
+    // the D5 identity-column pre-query: exactly one hit
     const byId = await run(execute, 'list', {
       form: { current: 1, pageSize: 10, id: 'task-mail-1001' },
     });
@@ -105,7 +105,7 @@ describe('mailCompensation demo 执行器', () => {
   it('create：目标快照契约——非 players 范围清残留，legacy 单值反填数组', async () => {
     const store = createGameOpsDemoStore();
     const execute = createMailCompensationDemoExecute(store);
-    // 残留场景：先选了指定玩家再切回全服，数组残留不落入非玩家级任务快照
+    // the residual scenario: a specific player was picked, then switched back to the whole server; the leftover array must not fall into the non-player-level task snapshot
     const allWithResidue = await run(execute, 'create', {
       form: {
         type: 'mail',
@@ -118,7 +118,7 @@ describe('mailCompensation demo 执行器', () => {
       (task) => task.id === (allWithResidue.data as { id: string }).id,
     );
     expect(allTask?.targetPlayerIds).toEqual([]);
-    // legacy 场景：players 范围仅携带单值 targetPlayerId，反填非空目标数组
+    // the legacy scenario: the players scope carries only the single-value targetPlayerId, backfilled into a non-empty target array
     const legacySingle = await run(execute, 'create', {
       form: {
         type: 'compensation',

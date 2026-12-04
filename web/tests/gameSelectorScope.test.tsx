@@ -8,8 +8,8 @@ jest.mock('@/services/api/me', () => ({
   persistMyScope: jest.fn(() => Promise.resolve()),
 }));
 
-// Mock scope store：记录 setScope / markScopeReady 的调用顺序与最终 scope 状态。
-// 回归点：markScopeReady 不允许早于 env 校验（setScope 纠正陈旧 env）发生。
+// mocked scope store: records the setScope / markScopeReady call order and the final scope state.
+// regression point: markScopeReady must not fire before the env validation (setScope correcting a stale env).
 const mockCalls: string[] = [];
 let mockScopeState: { gameId?: string; env?: string } = {};
 
@@ -41,7 +41,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockCalls.length = 0;
   mockScopeState = {};
-  // GameSelector 直接读 localStorage 判断是否有 token
+  // GameSelector reads localStorage directly to decide whether a token exists
   (window.localStorage.getItem as jest.Mock).mockImplementation((key: string) =>
     key === 'token' ? 'test-token' : null,
   );
@@ -54,14 +54,14 @@ describe('GameSelector scope readiness', () => {
 
     render(<GameSelector variant="header" />);
 
-    // 挂载完成后 listMyGames 仍在 pending，此时绝不能 ready
+    // after mount completes, listMyGames is still pending; ready must never happen here
     expect(mockCalls).not.toContain('markScopeReady');
 
     await waitFor(() => expect(mockCalls).toContain('markScopeReady'));
   });
 
   it('纠正陈旧 env 之后才标记 ready（回归：首屏请求带错 X-Env 导致空白页）', async () => {
-    // localStorage 残留上一个游戏的 env=stage，而 demo-game 只有 development
+    // localStorage holds the previous game's env=stage, while demo-game only has development
     mockScopeState = { gameId: 'demo-game', env: 'stage' };
     listMyGamesMock.mockResolvedValue({ games: [demoGame] });
 

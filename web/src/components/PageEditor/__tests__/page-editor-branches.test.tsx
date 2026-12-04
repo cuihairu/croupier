@@ -1,8 +1,13 @@
-/** PageEditor（index.tsx）分支补充：四类页面有配置时渲染子编辑器并把
- * 子 onChange 包装为 {...value, resource/operation/task/report} 透传、
- * meta 表单的 title/order/icon onChange 包装、composite 缺 composite
- * 字段的 `|| []` 兜底、section 无 title 回退 key、无 refreshOn 无联动
- * 后缀。缺配置/未知类型/composite 常规分支由 shellMountSlot.test 覆盖。 */
+/** The PageEditor (index.tsx) branch additions: with config
+ * present, the four page kinds render their child editors
+ * and the child onChange is wrapped into a {...value,
+ * resource/operation/task/report} pass-through, the meta
+ * form's title/order/icon onChange wrapping, composite's
+ * `|| []` fallback when the composite field is missing, a
+ * section without a title falling back to the key, and no
+ * refreshOn / no linkage suffix. The missing-config /
+ * unknown-type / composite ordinary branches are covered by
+ * shellMountSlot.test. */
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import PageEditor from '../index';
@@ -26,7 +31,7 @@ jest.mock('@umijs/max', () => ({
   }),
 }));
 
-// SortableList 替身（listView 列表重排容器）：条目 + 回调按钮
+// the SortableList stand-in (the listView list-reorder container): items + callback buttons
 jest.mock('@/components/SortableList', () => {
   const R = require('react') as typeof import('react');
   interface StubProps {
@@ -84,7 +89,7 @@ const openPanel = (title: string): void => {
   fireEvent.click(header);
 };
 
-/** 按 label 文案定位 .ant-form-item（LocalizedTextEditor 不转发 id） */
+/** Locate the .ant-form-item by its label copy (LocalizedTextEditor does not forward id) */
 const itemOf = (labelText: string): HTMLElement => {
   const label = screen.getByText(labelText);
   const item = label.closest('.ant-form-item');
@@ -144,7 +149,7 @@ describe('PageEditor：四类页面有配置分支（onChange 包装）', () => 
     const onChange = jest.fn();
     render(<PageEditor value={value} onChange={onChange} />);
     const structureCard = screen.getByText('页面结构').closest('.ant-card') as HTMLElement;
-    // 结构卡片内首个下拉 = FPE 布局（meta 卡片的 IconPicker 不在作用域内）
+    // the first dropdown inside the structure card = the FPE layout (the meta card's IconPicker is out of scope)
     const layoutSelect = await within(structureCard).findByRole('combobox');
     await pickOption(layoutSelect, '横向');
     expect(onChange).toHaveBeenLastCalledWith({

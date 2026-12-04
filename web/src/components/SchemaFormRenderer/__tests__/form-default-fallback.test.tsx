@@ -1,10 +1,16 @@
 /**
- * SUI-025 验收：无配置 = 标准纵向表单（渲染端兜底）。
+ * SUI-025 acceptance: no config = the standard vertical
+ * form (the rendering-side fallback).
  *
- * spec 未携带 fields（发布页 Go 生成器对无 hints schema 不产出 fields；调试页
- * derivePresentationSpec 同语义）时，渲染端按 jsonSchema 兜底合成标准字段
- * （含类型缺省控件），与有配置发布页同一渲染管线。真实 RJSF 引擎 +
- * 真实 SchemaFormRenderer，断言文本域/勾选控件落地与提交投影。
+ * When the spec carries no fields (the publish-page Go
+ * generator emits no fields for a hints-less schema; the
+ * debug page's derivePresentationSpec behaves the same),
+ * the render side synthesizes the standard fields from
+ * jsonSchema as a fallback (including the type-defaulted
+ * controls), through the same rendering pipeline as a
+ * configured publish page. A real RJSF engine + a real
+ * SchemaFormRenderer; asserts the textarea/checkbox
+ * control mounting and the submit projection.
  */
 import React, { createRef } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -23,30 +29,26 @@ const fallbackSpec: FormPresentationSpec = {
 };
 
 describe('SchemaFormRenderer no-config standard vertical form (SUI-025)', () => {
-  test(
-    'fields-less spec synthesizes type-default widgets (TextArea/Switch) and submits',
-    async () => {
-      const onFinish = jest.fn();
-      const ref = createRef<SchemaFormRendererHandle>();
-      render(<SchemaFormRenderer spec={fallbackSpec} onFinish={onFinish} ref={ref} />);
+  test('fields-less spec synthesizes type-default widgets (TextArea/Switch) and submits', async () => {
+    const onFinish = jest.fn();
+    const ref = createRef<SchemaFormRendererHandle>();
+    render(<SchemaFormRenderer spec={fallbackSpec} onFinish={onFinish} ref={ref} />);
 
-      // 类型缺省控件落地：maxLength>120 → TextArea（textarea 元素）、boolean →
-      // Switch（ui:widget checkbox → checkbox 元素）
-      const noteArea = document.querySelector('textarea');
-      expect(noteArea).not.toBeNull();
-      const checkbox = document.querySelector('input[type="checkbox"]');
-      expect(checkbox).not.toBeNull();
+    // type-defaulted control mounting: maxLength>120 -> TextArea (a textarea element), boolean ->
+    // Switch (ui:widget checkbox -> a checkbox element)
+    const noteArea = document.querySelector('textarea');
+    expect(noteArea).not.toBeNull();
+    const checkbox = document.querySelector('input[type="checkbox"]');
+    expect(checkbox).not.toBeNull();
 
-      // label 兜底链（F5）：派生字段无 label → schema 无 title → key 人性化
-      expect(screen.getByText('Note')).toBeInTheDocument();
-      expect(screen.getByText('Flag')).toBeInTheDocument();
+    // the label fallback chain (F5): a derived field with no label -> a schema with no title -> a humanized key
+    expect(screen.getByText('Note')).toBeInTheDocument();
+    expect(screen.getByText('Flag')).toBeInTheDocument();
 
-      fireEvent.change(noteArea as HTMLTextAreaElement, { target: { value: 'hello' } });
-      fireEvent.click(checkbox as HTMLInputElement);
-      ref.current?.submit();
-      await waitFor(() => expect(onFinish).toHaveBeenCalledTimes(1));
-      expect(onFinish).toHaveBeenCalledWith({ note: 'hello', flag: true });
-    },
-    15000,
-  );
+    fireEvent.change(noteArea as HTMLTextAreaElement, { target: { value: 'hello' } });
+    fireEvent.click(checkbox as HTMLInputElement);
+    ref.current?.submit();
+    await waitFor(() => expect(onFinish).toHaveBeenCalledTimes(1));
+    expect(onFinish).toHaveBeenCalledWith({ note: 'hello', flag: true });
+  }, 15000);
 });

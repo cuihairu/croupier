@@ -1,5 +1,5 @@
 /**
- * Resource Catalog 测试
+ * The Resource Catalog test
  */
 
 import { test, expect } from '@playwright/test';
@@ -31,7 +31,7 @@ test.describe('Resource Catalog', () => {
     await page.goto('/functions/resource-catalog');
     await waitForPageReady(page);
 
-    // 操作列为紧凑图标按钮（Tooltip 提示），按 aria-label 定位查看
+    // the action column is compact icon buttons (Tooltip hints); located by aria-label for inspection
     const detailBtn = page
       .locator('button[title="查看详情"], .ant-table-tbody button:has(.anticon-eye)')
       .first();
@@ -51,14 +51,14 @@ test.describe('Resource Catalog', () => {
     await page.goto('/functions/resource-catalog');
     await waitForPageReady(page);
 
-    // 验证状态标签
+    // verify the status tag
     const statusTag = page
       .locator(
         '.ant-tag:has-text("已识别"), .ant-tag:has-text("identified"), .ant-tag:has-text("待确认")',
       )
       .first();
     await expect(statusTag).toBeVisible();
-    // fixed 操作列会让 antd 克隆表头单元格，同一列标题出现两次，取首个断言
+    // the fixed action column makes antd clone the header cell, so the same column title appears twice; assert the first
     await expect(page.getByText('函数数量', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('语义版本', { exact: true }).first()).toBeVisible();
   });

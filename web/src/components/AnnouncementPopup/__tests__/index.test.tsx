@@ -1,14 +1,21 @@
 /**
- * AnnouncementPopup（登录后公告弹窗）回归 — OPEN-ISSUES #17。
+ * The AnnouncementPopup (post-login announcement dialog)
+ * regression -- OPEN-ISSUES #17.
  *
- * 后端 /announcements/active + /announcements/:id/dismiss 一直存在、管理端也能
- * 勾选「登录弹出」，但前端此前零消费方——popup 公告从未真正弹出（本组件即修复）。
+ * The backend /announcements/active +
+ * /announcements/:id/dismiss have existed all along and
+ * the admin side could tick the show-on-login checkbox,
+ * but the frontend had zero consumers -- popup
+ * announcements never actually popped (this component is
+ * the fix).
  *
- * 覆盖：
- * - shouldPopup 公告弹 Modal（标题/正文可见），确认后 POST dismiss 并出队
- * - shouldPopup=false 不弹
- * - sessionStorage 已确认过的（dismiss 失败兜底路径）本会话不再弹
- * - active 拉取失败静默（不弹、不抛错）
+ * Coverage:
+ * - a shouldPopup announcement pops a Modal (title/body
+ *   visible); after confirm it POSTs dismiss and dequeues
+ * - shouldPopup=false does not pop
+ * - one already confirmed this session (the dismiss-failure
+ *   fallback path) does not pop again in this session
+ * - an active fetch failure stays silent (no pop, no throw)
  */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -78,7 +85,7 @@ describe('AnnouncementPopup', () => {
         method: 'POST',
       }),
     );
-    // 出队后弹窗关闭（antd Modal 关闭动画后 DOM 可能保留，以不可见判定）
+    // after dequeuing the dialog closes (antd Modal's close animation may leave the DOM behind; assert by invisibility)
     await waitFor(() => expect(screen.getByTestId('announcement-popup-title')).not.toBeVisible());
   });
 
@@ -86,11 +93,11 @@ describe('AnnouncementPopup', () => {
     respondActive([activeItem({ contentMd: '## 维护窗口\n**02:00** 开始停机' })]);
     render(<AnnouncementPopup />);
     expect(await screen.findByTestId('announcement-popup-title')).toHaveTextContent('停机维护通知');
-    // `**02:00**` 渲染为 strong，原样星号不出现
+    // `**02:00**` renders as strong; the bare asterisks do not appear
     const strong = await screen.findByText('02:00');
     expect(strong.tagName).toBe('STRONG');
     expect(screen.queryByText('**02:00**')).not.toBeInTheDocument();
-    // ## 标题按标题级渲染（弹窗语境为 Title level 5 → h5）
+    // a ## heading renders at the heading level (in the dialog context, Title level 5 -> h5)
     expect(document.querySelector('h5')?.textContent).toContain('维护窗口');
   });
 
