@@ -3,9 +3,9 @@ import { openAnalyticsRealtimeEventSource } from '@/services/api/analytics';
 import type { SSEStream } from '@/services/core/http';
 import { STALE_AFTER_MS, type RealtimeData, type StreamStatus } from './types';
 
-/** 实时大屏 SSE 流 hook：连接管理（stale 判定）、指标归一化、
- * 四条趋势序列（120 点环形裁剪 + sessionStorage 持久化恢复）、
- * 阈值 localStorage 持久化与自动刷新开关。 */
+/** The realtime dashboard SSE stream hook: connection management (staleness detection), metric normalization,
+ * four trend series (120-point ring trimming + sessionStorage persistence restore),
+ * threshold localStorage persistence, and the auto-refresh switch. */
 export function useRealtimeStream() {
   const [data, setData] = useState<RealtimeData>({});
   const [loading, setLoading] = useState(false);
@@ -20,9 +20,9 @@ export function useRealtimeStream() {
   const [thrA5, setThrA5] = useState<number>(0);
   const esRef = useRef<SSEStream | null>(null);
   const staleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // 最新序列快照：tryPersist 的回退值读 ref 而非闭包 state，避免
-  // state 变化→tryPersist→pushRealtime→connect 引用链每帧重建，
-  // 导致 useEffect [connect] 每收到一帧就断开重连 SSE。
+  // The latest series snapshot: tryPersist's fallback reads the ref rather than the closure state, preventing
+  // the state change -> tryPersist -> pushRealtime -> connect reference chain from being rebuilt every frame,
+  // which would make the useEffect [connect] tear down and reconnect the SSE on every received frame.
   const ptsRef = useRef<{
     online: [number, number][];
     a5: [number, number][];
@@ -72,7 +72,7 @@ export function useRealtimeStream() {
         );
       } catch {}
     },
-    // 空依赖保持引用稳定（回退值经 ptsRef 读取），connect 不随数据帧重建。
+    // Empty deps keep the reference stable (the fallback reads through ptsRef); connect is not rebuilt per data frame.
     [],
   );
 
@@ -164,8 +164,8 @@ export function useRealtimeStream() {
             }
           }
         } catch (err) {
-          // C-020：畸形消息不再以未捕获异常冒泡出事件处理器——记录上报；
-          // 不重置 stale timer（无效帧不代表流健康）。finally 仅收尾。
+          // C-020: malformed messages no longer bubble out of the event handler as uncaught exceptions -- log and report;
+          // do not reset the stale timer (an invalid frame does not mean the stream is healthy). finally only cleans up.
           console.error('[realtime] failed to process SSE message', err);
         } finally {
           setLoading(false);

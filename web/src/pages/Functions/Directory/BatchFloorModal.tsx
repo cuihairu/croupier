@@ -7,19 +7,19 @@ const { Text } = Typography;
 
 type BatchFloorModalProps = {
   open: boolean;
-  /** 已勾选函数数（弹窗文案与确认语义依赖它） */
+  /** Number of checked functions (the modal copy and confirm semantics depend on it) */
   count: number;
   submitting: boolean;
-  /** #26：scope 内全部历史版本并集（门槛只允许选历史出现过的版本） */
+  /** #26: the union of all historical versions in scope (the floor only allows versions that have appeared historically) */
   versionOptions: string[];
   onSubmit: (minVersion: string) => void;
   onClose: () => void;
 };
 
-// 批量设置版本门槛弹窗：统一值语义——选一个 minVersion 应用到全部
-// 勾选函数（#26：改服务端历史版本下拉，不再手输）。空值禁止提交
-//（批量清除走独立按钮 + Popconfirm，不在弹窗里）。
-// 独立成文件便于组件级测试（整页 index.tsx 渲染链过重）。
+// The bulk version-floor modal: one unified value semantic -- pick one minVersion to apply to all
+// checked functions (#26: switched to the server's history-version dropdown, no free input). An empty value cannot be submitted
+// (bulk clearing uses a separate button + Popconfirm, not inside the modal).
+// A separate file so the component can be tested in isolation (the whole-page index.tsx render chain is too heavy).
 export default function BatchFloorModal({
   open,
   count,
@@ -31,7 +31,7 @@ export default function BatchFloorModal({
   const intl = useIntl();
   const [versionInput, setVersionInput] = useState('');
 
-  // 每次打开重置选择（避免上次的值残留导致误提交）
+  // Reset the selection on every open (a leftover value from last time could cause a mistaken submit)
   useEffect(() => {
     if (open) setVersionInput('');
   }, [open]);
