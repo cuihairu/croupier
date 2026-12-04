@@ -1,9 +1,9 @@
-/** OperationPageRenderer 覆盖。
+/** OperationPageRenderer coverage.
  *
- * 覆盖路径：提交流程（缺绑定/预览拦截/确认分流/invoke·task·approval 三态文案/
- * successMessage·errorMessage 定制/异常兜底）、确认对话框（自定义文案/
- * 暂存值 Descriptions/取消关闭）、结果渲染四态（error/approval/task/success）、
- * 审批刷新（状态 Alert 三色/approved 续接 task·sync 两形态/异常兜底）、重置。 */
+ * Covered paths: the submit flow (missing binding / preview interception / confirm
+ * routing / invoke, task and approval tri-state copy / successMessage and
+ * errorMessage customization / exception fallback), the confirm dialog (custom copy /
+ * staged-value Descriptions / cancel closes), the four result-render states (error/approval/task/success), approval refresh (three-color status Alert / approved continuing into task and sync forms / exception fallback), and reset. */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -17,8 +17,8 @@ import type {
   TaskStatusResult,
 } from '@/types/dashboard';
 
-// SchemaFormRenderer 替身：渲染提交按钮直接触发 onFinish。mockSubmitValues 让
-// 用例自定义提交参数（D2 确认内容按字段标题/枚举/单位渲染需要不同键组合）。
+// SchemaFormRenderer stand-in: its submit button fires onFinish directly.
+// mockSubmitValues lets each case pick its own submit payload (the D2 confirm body renders field titles/enums/units, which needs different key combos).
 let mockSubmitValues: Record<string, unknown> = { amount: 10 };
 jest.mock('@/components/SchemaFormRenderer', () => ({
   __esModule: true,
@@ -267,7 +267,7 @@ describe('提交流程', () => {
     const { onExecute } = renderOp();
     onExecute.mockRejectedValueOnce('plain');
     submit();
-    // toast 与结果卡片标题各出现一次
+    // The toast and the result card title each appear once
     await waitFor(() => expect(screen.getAllByText('操作失败').length).toBeGreaterThanOrEqual(2));
   });
 
@@ -292,7 +292,7 @@ describe('确认对话框', () => {
     submit();
     await waitFor(() => expect(screen.getByText('危险操作')).toBeInTheDocument());
     expect(screen.getByText('请再次确认')).toBeInTheDocument();
-    // 暂存值 Descriptions：label=字段名，value=摘要
+    // Staged-value Descriptions: label = field name, value = summary
     expect(screen.getByText('amount')).toBeInTheDocument();
     expect(screen.getByText('10')).toBeInTheDocument();
     expect(onExecute).not.toHaveBeenCalled();
@@ -300,7 +300,7 @@ describe('确认对话框', () => {
     onExecute.mockResolvedValueOnce(ok({ amount: 10 }));
     fireEvent.click(screen.getByRole('button', { name: /执\s*行/ }));
     await waitFor(() => expect(onExecute).toHaveBeenCalledWith('b-act', { form: { amount: 10 } }));
-    // toast 与结果标题各一次
+    // One toast and one result title
     await waitFor(() => expect(screen.getAllByText('操作成功').length).toBeGreaterThanOrEqual(2));
   });
 
@@ -329,7 +329,7 @@ describe('确认对话框', () => {
     });
     submit();
     await waitFor(() => expect(screen.getByText('危险操作')).toBeInTheDocument());
-    // 字段标题 + 单位后缀 + 枚举文案，均非原始字段 key
+    // Field title + unit suffix + enum copy, none of them the raw field key
     expect(screen.getByText('封禁时长')).toBeInTheDocument();
     expect(screen.getByText('30 天')).toBeInTheDocument();
     expect(screen.getByText('封禁类型')).toBeInTheDocument();
@@ -359,7 +359,7 @@ describe('确认对话框', () => {
     submit();
     await waitFor(() => expect(screen.getByText('危险操作')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /返\s*回/ }));
-    // 关闭动画在 jsdom 下由 rc-motion 驱动，DOM 移除时机不稳定：以「未执行」为硬断言
+    // The close animation is rc-motion driven under jsdom and DOM removal timing is unstable: hard-assert on the not-executed copy
     expect(onExecute).not.toHaveBeenCalled();
   });
 
@@ -378,13 +378,13 @@ describe('确认对话框', () => {
     await waitFor(() => expect(screen.getByText('危险操作')).toBeInTheDocument());
     onExecute.mockRejectedValueOnce(new Error('timeout of 5000ms exceeded'));
     fireEvent.click(screen.getByRole('button', { name: /执\s*行/ }));
-    // 结果卡片标题与 warning toast 各一处「操作结果未知」
+    // The result card title and the warning toast each show the unknown-result copy once
     await waitFor(() =>
       expect(screen.getAllByText('操作结果未知').length).toBeGreaterThanOrEqual(1),
     );
     expect(screen.queryByText('操作失败')).toBeNull();
     expect(screen.getByText(/可能已在服务端执行/)).toBeInTheDocument();
-    // D1 阶段条：结果未知不落提交阶段 error（无阶段渲染）
+    // D1 stage bar: an unknown result does not land a submit-stage error (no stage rendering)
     expect(screen.queryByText('提交操作')).toBeNull();
   });
 
@@ -394,7 +394,7 @@ describe('确认对话框', () => {
     await waitFor(() => expect(screen.getByText('危险操作')).toBeInTheDocument());
     onExecute.mockRejectedValueOnce('plain');
     fireEvent.click(screen.getByRole('button', { name: /执\s*行/ }));
-    // 错误卡片标题 + toast 各一次
+    // One error card title + one toast
     await waitFor(() => expect(screen.getAllByText('操作失败').length).toBeGreaterThanOrEqual(2));
   });
 
@@ -435,14 +435,14 @@ describe('确认对话框', () => {
   it('预览模式下确认链同样被拦截', async () => {
     renderOp({ spec: confirmSpec, preview: true });
     submit();
-    // handleSubmit 在预览下先行拦截，弹窗不出现
+    // handleSubmit intercepts first under preview; the modal never appears
     await waitFor(() => expect(screen.getByText('预览模式不执行操作')).toBeInTheDocument());
     expect(screen.queryByText('危险操作')).not.toBeInTheDocument();
   });
 
   it('确认弹窗打开后热切换预览：确认链在 handleConfirm 层被拦截', async () => {
-    // 弹窗 visible/pendingValues 是组件 state，跨 rerender 存留——
-    // 触达 handleSubmit 之后的第二道 preview 防线
+    // The modal visible/pendingValues are component state that survive rerenders --
+    // reaching the second preview line of defense after handleSubmit
     const onExecute = jest.fn() as ExecuteMock;
     const utils = render(
       <App>
@@ -483,8 +483,8 @@ describe('确认对话框', () => {
     );
     submit();
     await waitFor(() => expect(screen.getByText('危险操作')).toBeInTheDocument());
-    // 提案应用后绑定集变化：弹窗仍开（spec.confirm 维持 requiresConfirm），
-    // 但 mainBinding 已不在——确认应静默返回而非抛错
+    // After the proposal applies, the binding set changes: the modal stays open
+    // (spec.confirm keeps requiresConfirm) but mainBinding is gone -- the confirm should return silently instead of throwing
     utils.rerender(
       <App>
         <OperationPageRenderer spec={confirmSpec} bindings={[]} onExecute={onExecute as never} />
@@ -511,8 +511,8 @@ describe('审批刷新', () => {
     return { onQueryApprovalStatus: onQueryApprovalStatus as jest.Mock };
   };
 
-  // refreshApproval 内 !approvalId || !onQueryApprovalStatus 防御 return 为
-  // 死代码：刷新按钮仅在 result.approvalId && onQueryApprovalStatus 时渲染
+  // The defensive return behind !approvalId || !onQueryApprovalStatus inside
+  // refreshApproval is dead code: the refresh button renders only when result.approvalId && onQueryApprovalStatus are set
 
   it('pending 状态渲染 info Alert', async () => {
     const { onQueryApprovalStatus } = await toApproval('pending');
@@ -655,8 +655,8 @@ describe('D4 验收矩阵（异步执行 / 超时后成功）', () => {
   });
 
   it('超时后成功：结果未知 → 重置 → 重提成功（安全重试闭环不残留未知态）', async () => {
-    // 成功结果视图：断言重提确实进入成功态并展示服务端结果数据（仅断言通用
-    // 卡片标题不够——重试若失败仍会渲染「执行结果」卡，此断言可让失败漏过）。
+    // Success result view: assert the resubmit really entered the success state and
+    // shows the server-side result data (asserting only the generic card title is not enough -- a failed retry would still render the execution-result card, letting a failure slip through).
     const { onExecute } = renderOp({
       spec: spec({
         resultView: {
@@ -673,17 +673,17 @@ describe('D4 验收矩阵（异步执行 / 超时后成功）', () => {
     expect(screen.getByText(/可能已在服务端执行/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /重置结果/ }));
-    // 重置清空结果卡（提示语随之消失）；瞬时 toast 允许残留
+    // Reset clears the result card (its hint copy disappears with it); transient toasts may linger
     await waitFor(() => expect(screen.queryByText(/可能已在服务端执行/)).not.toBeInTheDocument());
 
     onExecute.mockResolvedValueOnce(ok({ credited: true }));
     submit();
-    // 重提进入成功态：定制 successMessage + 结果字段渲染，未残留未知提示。
+    // The resubmit enters the success state: custom successMessage + result field rendering, no lingering unknown-result hint.
     await waitFor(() => expect(screen.getByText('发放成功')).toBeInTheDocument());
     expect(screen.getByText('执行结果')).toBeInTheDocument();
     expect(screen.getByText('已发放')).toBeInTheDocument();
     expect(screen.getByText('是')).toBeInTheDocument();
-    // 未知提示已随重置/成功消失；瞬时 warning toast 允许残留（既有口径）。
+    // The unknown-result hint is gone after reset/success; the transient warning toast may linger (established stance).
     expect(screen.queryByText(/可能已在服务端执行/)).not.toBeInTheDocument();
   });
 });

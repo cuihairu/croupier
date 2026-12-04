@@ -1,9 +1,9 @@
-/** ComponentPanel（组件面板）覆盖：基础组件网格 + 点击 onAddBasic、
- * 函数树（资源分组排序/无 resource 归「其他」/搜索过滤/叶子点击
- * onAddFunction/无匹配空态）、listDescriptors 失败静默回退 ScopeGuide、
- * 空态 scope 引导（探测各 scope 函数分布：数组/信封/失败三形态、
- * 其他 scope 有函数 → 切换链接 setScope + 重载、无 → 提示文案、
- * getMyGames 失败回退）。 */
+/** ComponentPanel coverage: the basic component grid + clicking onAddBasic,
+ * the function tree (resource group sorting / missing resource grouped under the
+ * fallback group / search filtering / leaf clicks onAddFunction / no-match empty
+ * state), listDescriptors failure silently falling back to ScopeGuide, the
+ * empty-state scope guide (probing the function distribution per scope: array/
+ * envelope/failure shapes, another scope having functions -> the switch link setScope + reload, none -> hint copy, getMyGames failure fallback). */
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -70,8 +70,8 @@ describe('ComponentPanel 基础组件与函数树', () => {
   it('基础组件网格：点击回调 onAddBasic（不含常量表单）', async () => {
     const { onAddBasic } = renderPanel();
     await screen.findByText('player (2)');
-    // basics：button/modal/container/tabs/text（staticForm 被排除）；
-    // 按钮的 icon Tag 与组件名同为「按钮」，取第一个（点击冒泡到外层 <a>）
+    // basics: button/modal/container/tabs/text (staticForm excluded);
+    // the button's icon Tag shares its label with the component name, take the first (the click bubbles to the outer <a>)
     fireEvent.click(screen.getAllByText('按钮')[0]);
     expect(onAddBasic).toHaveBeenCalledWith('button');
     fireEvent.click(screen.getByText('分组容器'));
@@ -86,17 +86,17 @@ describe('ComponentPanel 基础组件与函数树', () => {
     ]);
     const onAddFunction = jest.fn();
     renderPanel(jest.fn(), onAddFunction);
-    // 分组按资源名排序：mail < player；计数随行
+    // Groups sort by resource name: mail < player; counts follow the rows
     expect(await screen.findByText('mail (1)')).toBeInTheDocument();
     expect(screen.getByText('player (3)')).toBeInTheDocument();
-    // 叶子 label = operation（kick）；点击 → onAddFunction
+    // Leaf label = operation (kick); click -> onAddFunction
     fireEvent.click(await screen.findByText('kick'));
     const calls = onAddFunction.mock.calls as unknown as [AddFnEvent][];
     expect(calls.some(([e]) => e.fn.id === 'player.kick' && e.componentType === 'fnForm')).toBe(
       true,
     );
     expect(calls.some(([e]) => e.fn.id === 'player.list' && e.componentType === 'fnTable')).toBe(
-      false, // 本用例只点了 kick
+      false, // this case only clicked kick
     );
   });
 
@@ -114,8 +114,8 @@ describe('ComponentPanel 基础组件与函数树', () => {
     renderPanel(jest.fn(), onAddFunction);
     const leaf = await screen.findByText('list');
     fireEvent.click(leaf);
-    // 一次点击可同时命中 PanelDraggable onClick 与 Tree onSelect（选中），
-    // 只约束「至少触发」；二次点击触发 deselect（keys 空 → fnMap 未命中）
+    // One click can hit both PanelDraggable onClick and Tree onSelect (selection);
+    // we only require at-least-once firing. A second click triggers deselect (keys empty -> fnMap misses)
     await waitFor(() => expect(onAddFunction.mock.calls.length).toBeGreaterThanOrEqual(2));
     fireEvent.click(leaf);
     expect(onAddFunction.mock.calls.length).toBeGreaterThanOrEqual(3);
@@ -127,11 +127,11 @@ describe('ComponentPanel 基础组件与函数树', () => {
     fireEvent.change(screen.getByPlaceholderText('搜索函数 / 资源'), {
       target: { value: 'ban' },
     });
-    // 命中 player.ban：叶子只剩它（label=operation update）；player.list（list）消失
-    // 注：分组标题计数为组内总数，不随过滤变化
+    // player.ban matched: it is the only leaf left (label=operation update); player.list (list) disappears.
+    // Note: group title counts are group totals and do not follow the filter
     await waitFor(() => expect(screen.getByText('update')).toBeInTheDocument());
     expect(screen.queryByText('list')).not.toBeInTheDocument();
-    // 过滤词无匹配 → 空态
+    // No filter match -> empty state
     fireEvent.change(screen.getByPlaceholderText('搜索函数 / 资源'), {
       target: { value: 'nope' },
     });
@@ -154,13 +154,13 @@ describe('ComponentPanel 基础组件与函数树', () => {
     const onAddFunction = jest.fn();
     renderPanel(jest.fn(), onAddFunction);
     expect(await screen.findByText('player (4)')).toBeInTheDocument();
-    // unbound 叶子标注「未绑定」（仅 1 个：bound/缺省不标注）
+    // The unbound leaf carries the unbound tag (only 1: bound/default leaves are not tagged)
     expect(screen.getAllByText('未绑定')).toHaveLength(1);
-    // 不置灰：unbound 叶子仍可点击加入画布（点击 → onAddFunction）
+    // Not dimmed: the unbound leaf remains clickable to join the canvas (click -> onAddFunction)
     fireEvent.click(screen.getByText('get'));
     const calls = onAddFunction.mock.calls as unknown as [AddFnEvent][];
     expect(calls.some(([e]) => e.fn.id === 'player.query')).toBe(true);
-    // opacity 由 isDragging 控制，与执行状态无关——Tag 只标注不弱化
+    // opacity is driven by isDragging, not by execution state -- the Tag only annotates, it never dims
   });
 
   it('listDescriptors 失败：静默回退空态引导（无未捕获异常）', async () => {
@@ -183,7 +183,7 @@ describe('ComponentPanel 基础组件与函数树', () => {
     );
     await screen.findByText('player (2)');
     expect(mockedList).toHaveBeenCalledTimes(1);
-    // refreshKey 0→1：重拉并渲染新集合（旧集合消失）
+    // refreshKey 0->1: re-fetch and render the new collection (the old one disappears)
     mockedList.mockResolvedValue([fn('mail.send', 'update', 'mail')]);
     view.rerender(
       <App>
@@ -193,7 +193,7 @@ describe('ComponentPanel 基础组件与函数树', () => {
     await screen.findByText('mail (1)');
     expect(mockedList).toHaveBeenCalledTimes(2);
     expect(screen.queryByText('player (2)')).not.toBeInTheDocument();
-    // refreshKey 1→2：再次重拉（第三次）
+    // refreshKey 1->2: another re-fetch (the third call)
     view.rerender(
       <App>
         <ComponentPanel onAddBasic={jest.fn()} onAddFunction={jest.fn()} refreshKey={2} />
@@ -206,7 +206,7 @@ describe('ComponentPanel 基础组件与函数树', () => {
 describe('ScopeGuide 空态 scope 引导', () => {
   beforeEach(() => {
     mockedList.mockResolvedValue([]);
-    // 各 env 探测路由：prod2 数组 / stage 信封 / bad 失败 / junk functions 非数组 / 其余空
+    // Probe routes per env: prod2 array / stage envelope / bad failure / junk non-array functions / the rest empty
     mockedRequest.mockImplementation(
       async (url: string, opts?: { headers?: Record<string, string> }) => {
         if (typeof url === 'string' && url.includes('/api/v1/functions/descriptors')) {
@@ -226,21 +226,21 @@ describe('ScopeGuide 空态 scope 引导', () => {
     mockedGames.mockResolvedValue({
       games: [
         { gameId: 'demo', envs: ['prod', 'prod2', 'stage', 'bad', 'junk'] },
-        // gameId 缺省（envs 有值仍探测，结果因无 gameId 被滤除）；envs 缺省走空轮次
+        // gameId missing (envs present still probe, results filtered out for lack of gameId); envs missing takes the empty round
         { envs: ['ghost'] },
         {},
       ],
     });
     mockedList.mockResolvedValue([]).mockResolvedValueOnce([]).mockResolvedValueOnce(fns);
     renderPanel();
-    // prod2（数组形态 count=2）与 stage（信封形态 count=1）在列；
-    // bad（失败）与 junk（functions 非数组）count=0 被滤除；无 gameId 的游戏不产生候选
+    // prod2 (array shape, count=2) and stage (envelope shape, count=1) are listed;
+    // bad (failure) and junk (non-array functions) are filtered at count=0; games without a gameId produce no candidates
     const link2 = await screen.findByText('切换到 demo/prod2（2 函数）', undefined, {
       timeout: 5000,
     });
     expect(screen.getByText('切换到 demo/stage（1 函数）')).toBeInTheDocument();
     fireEvent.click(link2);
-    // setScope 生效 + onReload → listDescriptors 重新拉取（第二次返回 fns → 树渲染）
+    // setScope applied + onReload -> listDescriptors re-fetches (the second call returns fns -> the tree renders)
     await waitFor(() => expect(screen.getByText('player (2)')).toBeInTheDocument(), {
       timeout: 5000,
     });
@@ -248,7 +248,7 @@ describe('ScopeGuide 空态 scope 引导', () => {
   });
 
   it('空 scope（无 gameId/env）：空态文案以 ? 占位', async () => {
-    // setScope 为 merge 语义，显式传 undefined 才清键
+    // setScope is merge semantics; the key clears only when undefined is passed explicitly
     setScope({ gameId: undefined, env: undefined });
     renderPanel();
     await screen.findByText('当前 scope（?/?）没有函数契约', undefined, { timeout: 5000 });
@@ -275,7 +275,7 @@ describe('ComponentPanel 函数树兜底分支', () => {
   it('operation 为空的描述符：叶子标签回退 id 末段', async () => {
     mockedList.mockResolvedValue([fn('player.legacy', '', 'player')]);
     renderPanel();
-    // f.operation 为空 → label 回退 f.id.split('.').pop()
+    // Empty f.operation -> label falls back to f.id.split('.').pop()
     expect(await screen.findByText('legacy')).toBeInTheDocument();
   });
 });

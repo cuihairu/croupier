@@ -1,20 +1,20 @@
 /**
- * UsersV2 管理动作全量单测（worktree 覆盖率缺口补齐）
+ * Full unit coverage of the UsersV2 admin actions (worktree coverage gap fill)
  *
- * index.test.tsx（行内禁用/解封、bootstrap 保护）与 createForm.test.tsx
- * （#20 新增/编辑表单）之外的动作面：
- * 1. 设置密码弹窗：提交 resetAdminPassword(id, password)，失败时弹窗保持；
- * 2. 删除：Popconfirm 确认后 deleteAdmin + 刷新；
- * 3. 游戏分配弹窗：openScope 预取（getAdminGames/listGameEnvs）、切换游戏、
- *    环境受控 state 提交、合并写回 updateAdminGames、无游戏告警、预取失败静默；
- * 4. 分页 onChange 触发 refresh(page, pageSize)；
- * 5. 操作日志/登录日志 window.open 入口；
- * 6. #19 角色下拉说明副行渲染（含无说明角色分支）；
- * 7. 新增提交失败：静默 catch，弹窗保持开启。
- * 8. 覆盖率补齐轮：refresh 空响应、openScope/onChange 空值与失败分支、
- *    编辑禁用、gameName 回退、无角色用户行列、submitScope 失败。
+ * Action surface beyond index.test.tsx (inline disable/unseal, bootstrap
+ * protection) and createForm.test.tsx (#20 create/edit form):
+ * 1. Set-password modal: submits resetAdminPassword(id, password); the modal stays open on failure;
+ * 2. Delete: Popconfirm confirm then deleteAdmin + refresh;
+ * 3. Game assignment modal: openScope prefetch (getAdminGames/listGameEnvs), switching
+ *    games, controlled env state on submit, merged write-back via updateAdminGames, no-game warning, prefetch failure silent;
+ * 4. Pagination onChange triggers refresh(page, pageSize);
+ * 5. Operation-log / login-log window.open entries;
+ * 6. #19 role dropdown description sub-line rendering (including the no-description role branch);
+ * 7. Create submit failure: silent catch, the modal stays open.
+ * 8. Coverage fill round: empty refresh response, openScope/onChange empty and
+ *    failure branches, edit disabled, gameName fallback, the no-role user row cells, submitScope failure.
  *
- * ModalForm 以 antd Form 替身复刻 open/onFinish 契约（createForm.test.tsx 同款）。
+ * ModalForm is replicated by an antd Form stand-in honoring the open/onFinish contract (same pattern as createForm.test.tsx).
  */
 import React from 'react';
 import { App as AntdApp, ConfigProvider, Form } from 'antd';
@@ -25,7 +25,7 @@ configure({ asyncUtilTimeout: 5000 });
 jest.setTimeout(30000);
 
 jest.mock('@/services/api/permissions', () => ({
-  // 常量随模块一起被工厂 mock：页面 import 的状态常量必须在此保真
+  // Constants get factory-mocked along with the module: the status constants the page imports must be kept faithful here
   ADMIN_STATUS_DISABLED: 0,
   ADMIN_STATUS_ACTIVE: 1,
   ADMIN_STATUS_UNCHANGED: -1,
@@ -56,7 +56,7 @@ jest.mock('@umijs/max', () => ({
     },
   }),
 }));
-// ModalForm 以 antd Form 替身复刻：open 才挂载、onFinish 成功才 onOpenChange(false)
+// ModalForm replicated by an antd Form stand-in: mounts only when open, calls onOpenChange(false) only when onFinish succeeds
 jest.mock('@ant-design/pro-components', () => ({
   __esModule: true,
   PageContainer: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
@@ -137,7 +137,7 @@ const USERS = [
     createdAt: '2026-01-01T00:00:00Z',
     updatedAt: '2026-01-01T00:00:00Z',
   },
-  // 无 roles 键：roles 列 `(arr || [])` 兜底与编辑 initialValues 回退的分支载体
+  // No roles key: the vehicle for the roles column's `(arr || [])` fallback and the edit initialValues fallback branch
   {
     id: 9,
     username: 'noroles',
@@ -169,7 +169,7 @@ const ADMIN_GAMES = {
   ],
 };
 
-/** 按表单项 label 取控件（Form.Item 内多子节点写法不注入控件 id，不能按 #name 找） */
+/** Grab a control by its form item label (multi-child Form.Item markup injects no control id; #name lookups cannot work) */
 const fieldByLabel = (label: string): HTMLElement => {
   const item = Array.from(document.querySelectorAll('.ant-form-item')).find((n) =>
     n.querySelector('label')?.textContent?.includes(label),
@@ -180,7 +180,7 @@ const fieldByLabel = (label: string): HTMLElement => {
   return control as HTMLElement;
 };
 
-/** 等待弹窗表单挂载（等 label；表格列头在 .ant-form-item 外，不会误判） */
+/** Wait for the modal form to mount (wait on the label; table column headers live outside .ant-form-item and cannot false-match) */
 const waitForField = async (label: string) => {
   await waitFor(() => {
     const mounted = Array.from(document.querySelectorAll('.ant-form-item')).some((n) =>
@@ -190,7 +190,7 @@ const waitForField = async (label: string) => {
   });
 };
 
-/** Popconfirm 弹层容器（antd 默认英文 locale：OK / Cancel） */
+/** Popconfirm overlay container (antd default English locale: OK / Cancel) */
 const clickPopconfirmOk = async (title: string) => {
   await screen.findByText(title);
   const root = Array.from(document.querySelectorAll('.ant-popover')).find((node) =>
@@ -200,7 +200,7 @@ const clickPopconfirmOk = async (title: string) => {
   fireEvent.click(within(root as HTMLElement).getByRole('button', { name: 'OK' }));
 };
 
-/** 定位指定用户名所在表格行 */
+/** Locate the table row holding the given username */
 const findRow = (username: string) => {
   const row = Array.from(document.querySelectorAll('.ant-table-row')).find((r) =>
     r.textContent?.includes(username),
@@ -246,7 +246,7 @@ describe('UsersV2 设置密码弹窗', () => {
 
     await waitFor(() => expect(resetAdminPassword).toHaveBeenCalledWith(2, 'newPass123'));
     expect(mockMessageApi.success).toHaveBeenCalledWith('密码已设置');
-    // onFinish 返回 true → 弹窗关闭（替身卸载）
+    // onFinish returning true -> the modal closes (the stand-in unmounts)
     await waitFor(() => expect(screen.queryByTestId('modal-form-submit')).toBeNull());
   });
 
@@ -262,7 +262,7 @@ describe('UsersV2 设置密码弹窗', () => {
 
     await waitFor(() => expect(resetAdminPassword).toHaveBeenCalledTimes(1));
     expect(mockMessageApi.success).not.toHaveBeenCalled();
-    // onFinish 返回 false → 弹窗保持
+    // onFinish returning false -> the modal stays
     expect(screen.getByTestId('modal-form-submit')).toBeInTheDocument();
   });
 });
@@ -281,8 +281,8 @@ describe('UsersV2 删除用户', () => {
   });
 
   it('删除失败时不弹「已删除」且展示后端错误消息', async () => {
-    // AUD-029：原实现 await 无 try/catch，异常被 Popconfirm onConfirm Promise
-    // 吞掉——失败既不刷新也不提示。此处断言失败分支走错误提示、成功 toast 不出现。
+    // AUD-029: the original implementation awaited without try/catch and the Popconfirm
+    // onConfirm Promise swallowed the exception -- a failure neither refreshed nor notified. Assert here that the failure branch shows the error message and the success toast never appears.
     deleteAdmin.mockRejectedValueOnce({
       response: { data: { message: '用户正在使用中，无法删除' } },
     });
@@ -305,13 +305,13 @@ describe('UsersV2 游戏分配弹窗', () => {
 
     fireEvent.click(within(findRow('ops1')).getByText('游戏分配'));
     await waitForField('选择游戏');
-    // 预取：当前分配（决定初始选中游戏 5）+ 该游戏的环境选项
+    // Prefetch: the current assignments (deciding the initially selected game 5) + that game's env options
     await waitFor(() => expect(getAdminGames).toHaveBeenCalledWith(2));
     await waitFor(() => expect(listGameEnvs).toHaveBeenCalledWith(5));
 
     fireEvent.click(screen.getByTestId('modal-form-submit'));
     await waitFor(() => expect(updateAdminGames).toHaveBeenCalledTimes(1));
-    // 合并写回：替换 gameId=5 的分配（受控 envSel=['prod'] 来自预取）
+    // Merged write-back: replaces the gameId=5 assignment (controlled envSel=['prod'] comes from the prefetch)
     expect(updateAdminGames).toHaveBeenCalledWith(2, [
       { gameId: '6', gameName: '演示游戏 B', envs: ['stage'] },
       { gameId: '5', gameName: '演示游戏 A', envs: ['prod'] },
@@ -334,7 +334,7 @@ describe('UsersV2 游戏分配弹窗', () => {
 
     fireEvent.click(screen.getByTestId('modal-form-submit'));
     await waitFor(() => expect(updateAdminGames).toHaveBeenCalledTimes(1));
-    // 切到游戏 6：受控 envSel 来自 getAdminGames 里 gameId=6 的 ['stage']
+    // Switch to game 6: the controlled envSel comes from getAdminGames' gameId=6 ['stage']
     expect(updateAdminGames).toHaveBeenCalledWith(
       2,
       expect.arrayContaining([expect.objectContaining({ gameId: '6', envs: ['stage'] })]),
@@ -350,7 +350,7 @@ describe('UsersV2 游戏分配弹窗', () => {
     await waitFor(() => expect(listGameEnvs).toHaveBeenCalledWith(5));
 
     fireEvent.mouseDown(fieldByLabel('环境范围'));
-    // 多选 Select 会同时渲染 a11y role=option 节点与 option-content，限定内容节点
+    // The multi-select renders both a11y role=option nodes and option-content; scope to the content node
     const stageOption = await screen.findByText('stage', {
       selector: '.ant-select-item-option-content',
     });
@@ -433,7 +433,7 @@ describe('UsersV2 角色下拉说明副行（OPEN-ISSUES #19）', () => {
 
     fireEvent.mouseDown(fieldByLabel('角色'));
     await screen.findByText('平台管理员');
-    // 有说明：副行可见；无说明（viewer）：只有角色名自身
+    // With a description: the sub-line is visible; without one (viewer): only the role name itself
     expect(screen.getByText('平台管理员')).toBeInTheDocument();
     expect(screen.getByText('运营执行')).toBeInTheDocument();
     expect(screen.getByText('viewer')).toBeInTheDocument();
@@ -459,20 +459,20 @@ describe('UsersV2 新增失败静默', () => {
 });
 
 /**
- * 覆盖率补齐轮（分支残余）
+ * Coverage fill round (residual branches)
  *
- * 据实登记的不可达分支（不构造用例，理由如下）：
- * - openScope 内层 setEnvSel([]) catch：第 120 行 `.map` 已证明 cur.games 必为
- *   数组（真值非数组会先在 120 抛出、走外层 catch），数组 `.find` 不会抛；
- * - 创建表单 `username ?? ''` / `password ?? ''`：必填规则保证非空才进 onFinish
- *   （代码注释同口径「required 规则保证运行时存在」）；
- * - `passwordExpiresDays ?? 0`：create initialValues 恒为 0，左侧恒取；
- * - submitPwd/submitScope `!editing` 守卫：两弹窗仅由 openPwd/openScope 打开，
- *   两者都先 setEditing，弹窗开启时 editing 必非空；
- * - 游戏下拉 `(games || [])`：refresh 的 `setGames(g.games || [])` 已归一为数组；
- * - 环境多选 `arr || []`：antd 多选 onChange 恒传数组；
- * - `envs: envSel || []`：envSel 由 useState([]) 初始化且仅 setEnvSel(数组) 更新，
- *   JS 中空数组为真值，右侧 `|| []` 恒不取。
+ * Unreachable branches registered as-is (no cases constructed; reasons below):
+ * - openScope's inner setEnvSel([]) catch: the L120 `.map` already proves cur.games
+ *   is an array (a truthy non-array would throw at 120 first and take the outer catch), and `.find` on an array never throws;
+ * - the create form's `username ?? ''` / `password ?? ''`: required rules guarantee
+ *   non-empty before onFinish (the code comment says the same: required rules guarantee runtime presence);
+ * - `passwordExpiresDays ?? 0`: create initialValues is always 0, the left side always wins;
+ * - submitPwd/submitScope `!editing` guards: the two modals open only via openPwd/openScope,
+ *   both of which setEditing first, so editing is always set while a modal is open;
+ * - the game dropdown `(games || [])`: refresh's `setGames(g.games || [])` already normalizes to an array;
+ * - the env multi-select `arr || []`: antd multi-select onChange always passes an array;
+ * - `envs: envSel || []`: envSel starts as useState([]) and is only updated by setEnvSel(array);
+ *   an empty array is truthy in JS, so the right `|| []` side never wins.
  */
 describe('UsersV2 分支补齐：加载与弹窗预取', () => {
   it('refresh 空响应（items/total/roles/games 缺省）不崩，空表渲染', async () => {
@@ -481,7 +481,7 @@ describe('UsersV2 分支补齐：加载与弹窗预取', () => {
     listGamesMeta.mockResolvedValue({});
     renderPage();
 
-    // total=0 时 antd 不渲染分页条，空态走 Empty 占位（title 与描述文本同值，限定描述节点）
+    // With total=0 antd renders no pagination bar; the empty state uses the Empty placeholder (title and description share the same text; scope to the description node)
     await screen.findByText('No data', { selector: '.ant-empty-description' });
     expect(screen.queryByText('Administrator')).toBeNull();
     expect(mockMessageApi.error).not.toHaveBeenCalled();
@@ -498,7 +498,7 @@ describe('UsersV2 分支补齐：加载与弹窗预取', () => {
 
     fireEvent.click(screen.getByTestId('modal-form-submit'));
     await waitFor(() => expect(updateAdminGames).toHaveBeenCalledTimes(1));
-    // matchedGame 未命中 → ?? fallbackId（games[0].id=5）；assignedGame 未命中 → envs []
+    // matchedGame miss -> ?? fallbackId (games[0].id=5); assignedGame miss -> envs []
     expect(updateAdminGames).toHaveBeenCalledWith(2, [
       { gameId: '5', gameName: '演示游戏 A', envs: [] },
     ]);
@@ -551,7 +551,7 @@ describe('UsersV2 分支补齐：切换游戏与提交失败', () => {
 
     fireEvent.click(screen.getByTestId('modal-form-submit'));
     await waitFor(() => expect(updateAdminGames).toHaveBeenCalledTimes(1));
-    // 切到 6：环境选项拉取失败 → envSel 兜底 []（assignedGame 未命中同型兜底）
+    // Switch to 6: env options fetch fails -> envSel falls back to [] (same-shape fallback as an assignedGame miss)
     expect(updateAdminGames).toHaveBeenCalledWith(
       2,
       expect.arrayContaining([expect.objectContaining({ gameId: '6', envs: [] })]),
@@ -643,7 +643,7 @@ describe('UsersV2 分支补齐：表单与列渲染', () => {
 
     fireEvent.click(screen.getByTestId('modal-form-submit'));
     await waitFor(() => expect(updateAdminGames).toHaveBeenCalledTimes(1));
-    // games.find(...)?.displayName 未命中 → String(gid)='5'（选项 label 走 name 回退 'demo-a'）
+    // games.find(...)?.displayName miss -> String(gid)='5' (the option label falls back to name 'demo-a')
     expect(updateAdminGames).toHaveBeenCalledWith(
       2,
       expect.arrayContaining([expect.objectContaining({ gameId: '5', gameName: '5' })]),

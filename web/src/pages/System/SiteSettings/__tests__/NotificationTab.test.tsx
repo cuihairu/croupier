@@ -1,20 +1,25 @@
 /**
- * 通知设置子 Tab 单测（覆盖率巡检：0% → 行覆盖 100% → 分支翼收口）。
+ * Unit tests for the notification settings sub-tab (coverage sweep:
+ * 0% -> 100% line coverage -> branch arms closed out).
  *
- * 锁定契约：通知配置读（回填 + 密文永不回显）/写（trim、空值=清除、
- * 非字符串 undefined 直提不清 trim）/开关（开/关双翼文案）/三条失败路径
- * （加载/保存/操作）与渲染分支（密文徽标两态、placeholderMsg/help）。
- * SMTP/邮件开关已迁运维 SMTP 卡（#55），本文件不再覆盖；对应行为见
- * __tests__/SmtpCard.test.tsx。
+ * Contracts locked: notification config read (backfill + secrets never echoed) /
+ * write (trim, empty = clear, non-string undefined passes through without trim) /
+ * toggles (on/off arm copy) / the three failure paths (load/save/action) plus
+ * render branches (secret badge two states, placeholderMsg/help). The SMTP/mail
+ * toggle moved to the ops SMTP card (#55) and is no longer covered here; see
+ * __tests__/SmtpCard.test.tsx for that behavior.
  *
- * mock 口径沿用 __tests__/index.test.tsx：services/api/sites 三方法 jest.mock、
- * @umijs/max 本地 mock。message 提示经真实 antd App 渲染进 portal，用 DOM
- * 文本断言；开关无 accessible name，按 DOM 序索引定位（站内信在前）。
+ * Mock setup follows __tests__/index.test.tsx: the three services/api/sites
+ * methods via jest.mock, local @umijs/max mock. message toasts render through
+ * the real antd App into a portal and are asserted via DOM text; the toggles
+ * have no accessible name and are located by DOM order index (in-app first).
  *
- * 边界（诚实）：
- * 1. secretState 的 ternary 链缺 feishuSecret 特例：飞书密钥徽标显示
- *    webhookSecretSet/Masked（现状行为，用例按现状断言并标注翻转条件）。
- * 2. NotificationSettings.feishuSecretSet 字段存在但徽标不消费它（同 1）。
+ * Known boundaries (honest):
+ * 1. The secretState ternary chain lacks a feishuSecret case: the feishu
+ *    secret badge shows webhookSecretSet/Masked (current behavior; the test
+ *    asserts the status quo and notes the flip condition).
+ * 2. NotificationSettings.feishuSecretSet exists but the badge does not
+ *    consume it (same as 1).
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -92,7 +97,7 @@ function renderTab() {
   );
 }
 
-/** 定位控件所在 Form.Item 内的「保存」按钮（页面存在多个同名按钮，禁止全局 [0]） */
+/** Locate the Save button inside the Form.Item hosting the control (the page has multiple same-titled buttons; never grab a global [0]) */
 function saveButtonOf(control: HTMLElement): HTMLElement {
   const item = control.closest('.ant-form-item');
   expect(item).not.toBeNull();
@@ -120,45 +125,45 @@ describe('NotificationTab 加载', () => {
       dingtalkSecretSet: false,
       webhookUrl: 'https://receiver.example.com/hook',
       webhookSecretSet: true,
-      // webhookSecretMasked 缺省：走 masked ?? '' 右侧（「已配置 」无尾号）
+      // webhookSecretMasked absent: takes the masked ?? '' right arm (the configured label with a trailing space, no suffix digits)
       feishuSecretSet: false,
     });
     renderTab();
 
-    // 非 URL 字段正常回显（兼作加载完成等待门）
+    // Non-URL fields echo back normally (doubles as the load-complete wait gate)
     expect(
       await screen.findByDisplayValue('https://oapi.dingtalk.com/robot?access_token=x'),
     ).toBeInTheDocument();
-    // SMTP 已迁运维（#55）：本 Tab 不再渲染 SMTP 字段
+    // SMTP moved to ops (#55): this tab no longer renders SMTP fields
     expect(screen.queryByDisplayValue('smtp.example.com')).not.toBeInTheDocument();
     expect(screen.queryByText('SMTP 服务器')).not.toBeInTheDocument();
-    // 密文字段永不回显（表单显式 setFieldsValue undefined；
-    // 本 Tab 已无 '••••••••' 占位的密码框，密码框行为见 SmtpCard 测试）
+    // Secret fields are never echoed (the form explicitly setFieldsValue undefined;
+    // this tab no longer has password boxes with a '••••••••' placeholder; password box behavior lives in the SmtpCard tests)
     expect(screen.queryByPlaceholderText('••••••••')).not.toBeInTheDocument();
 
-    // 迁移提示 + 开关只剩站内信=false
+    // Migration notice + only the in-app toggle remains, at false
     expect(await screen.findByText(/已迁移至「运维」Tab/)).toBeInTheDocument();
     const [inApp] = screen.getAllByRole('switch');
     expect(inApp).not.toBeChecked();
 
-    // 密文徽标（现状行为）：SMTP 密码徽标已随 #55 迁 SmtpCard；feishuSecret
-    // 的徽标在组件 ternary 链里无专属分支、落 webhookSecretSet/Masked——
-    // fixture 的 feishuSecretSet:false 不参与显示，「未配置」仅钉钉 1 个、
-    // 无尾号「已配置 」为 webhook+飞书 2 个。组件若修正为读 feishuSecretSet，
-    // 此处断言需同步翻转。
+    // Secret badges (current behavior): the SMTP password badge moved to SmtpCard
+    // with #55; the feishuSecret badge has no dedicated branch in the component
+    // ternary chain and lands on webhookSecretSet/Masked -- the fixture's
+    // feishuSecretSet:false does not affect the display, so the not-configured label appears once (dingtalk only) and the configured label without suffix digits appears twice (webhook + feishu). If the component is fixed to read feishuSecretSet,
+    // these assertions must flip.
     expect(screen.queryByText('已配置 •••ab12')).not.toBeInTheDocument();
     expect(screen.getAllByText('未配置')).toHaveLength(1);
     expect(screen.getAllByText('已配置')).toHaveLength(2);
   });
 
   it('加载失败：错误提示走 extractErrorMessage 兜底文案，页面以 null settings 渲染', async () => {
-    mFetch.mockRejectedValue(undefined); // 非 Error 对象：锁定 fallback 分支
+    mFetch.mockRejectedValue(undefined); // Non-Error rejection: locks the fallback branch
     renderTab();
 
     expect(await screen.findByText('加载通知配置失败')).toBeInTheDocument();
-    // settings=null：无密文徽标（f.secret && settings 右侧）
+    // settings=null: no secret badges (right side of f.secret && settings)
     expect(screen.queryByText('未配置')).not.toBeInTheDocument();
-    // 开关落默认值：inAppEnabled ?? true（SMTP 已迁运维，无邮件开关）
+    // Toggle falls to the default: inAppEnabled ?? true (SMTP moved to ops; no mail toggle)
     const [inApp] = screen.getAllByRole('switch');
     expect(inApp).toBeChecked();
   });
@@ -176,7 +181,7 @@ describe('NotificationTab 保存（saveKey）', () => {
       expect(mSet).toHaveBeenCalledWith('notification.dingtalkUrl', 'https://new'),
     );
     expect(await screen.findByText('已保存')).toBeInTheDocument();
-    // 成功后重拉（初始 1 次 + 保存后 1 次）
+    // Re-fetch after success (1 initial + 1 after save)
     await waitFor(() => expect(mFetch).toHaveBeenCalledTimes(2));
     expect(mClear).not.toHaveBeenCalled();
   });
@@ -195,15 +200,15 @@ describe('NotificationTab 保存（saveKey）', () => {
 
   it('非字符串空值（undefined，未触碰的密钥字段）：不经 trim 直落 clearSiteSetting', async () => {
     renderTab();
-    // load 显式 setFieldsValue(secret: undefined)：字段未触碰时 getFieldValue
-    // 恒 undefined → typeof 翼走非字符串侧（L176），trim 不适用
+    // load explicitly setFieldsValue(secret: undefined): while the field is
+    // untouched getFieldValue stays undefined -> the typeof arm takes the non-string side (L176), trim does not apply
     const input = await screen.findByPlaceholderText('SEC…');
     fireEvent.click(saveButtonOf(input));
 
     await waitFor(() => expect(mClear).toHaveBeenCalledWith('notification.dingtalkSecret'));
     expect(await screen.findByText('已保存')).toBeInTheDocument();
     expect(mSet).not.toHaveBeenCalled();
-    // 空值清除同样触发重拉
+    // Clearing via an empty value also triggers the re-fetch
     await waitFor(() => expect(mFetch).toHaveBeenCalledTimes(2));
   });
 
@@ -216,7 +221,7 @@ describe('NotificationTab 保存（saveKey）', () => {
     fireEvent.click(saveButtonOf(input));
 
     expect(await screen.findByText('smtp quota exceeded')).toBeInTheDocument();
-    // finally 分支：savingKey 复位，按钮退出 loading
+    // finally branch: savingKey resets, the button leaves its loading state
     await waitFor(() => expect(saveButtonOf(input)).not.toHaveClass('ant-btn-loading'));
     expect(mFetch).toHaveBeenCalledTimes(1);
   });
@@ -230,7 +235,7 @@ describe('NotificationTab 开关（toggleBool）', () => {
 
     await waitFor(() => expect(mSet).toHaveBeenCalledWith('notification.inAppEnabled', false));
     expect(await screen.findByText('已关闭')).toBeInTheDocument();
-    // 重拉后 settings.inAppEnabled 仍为 true：开关回到选中态
+    // After the re-fetch settings.inAppEnabled is still true: the toggle returns to checked
     expect(screen.getAllByRole('switch')[0]).toBeChecked();
   });
 
@@ -243,12 +248,12 @@ describe('NotificationTab 开关（toggleBool）', () => {
 
     await waitFor(() => expect(mSet).toHaveBeenCalledWith('notification.inAppEnabled', true));
     expect(await screen.findByText('已开启')).toBeInTheDocument();
-    // 重拉后 settings.inAppEnabled 仍为 false：开关回到未选中态
+    // After the re-fetch settings.inAppEnabled is still false: the toggle returns to unchecked
     expect(screen.getAllByRole('switch')[0]).not.toBeChecked();
   });
 
   it('开关失败：提示「操作失败」兜底链路，不重拉', async () => {
-    mSet.mockRejectedValue(undefined); // 无可提取信息：锁定「操作失败」fallback
+    mSet.mockRejectedValue(undefined); // Nothing extractable: locks the action-failed fallback
     renderTab();
     const [inApp] = await screen.findAllByRole('switch');
     fireEvent.click(inApp);
@@ -275,7 +280,7 @@ describe('NotificationTab 渲染分支', () => {
         }),
     );
     renderTab();
-    // 加载中：Card 骨架，表单未挂载
+    // While loading: Card skeleton, form not mounted
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     resolveFetch({ ...baseSettings });
     const [inApp] = await screen.findAllByRole('switch');

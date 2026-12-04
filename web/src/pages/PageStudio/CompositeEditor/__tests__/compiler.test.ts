@@ -9,7 +9,7 @@ describe('compileTree（区块 key 命名空间，U5）', () => {
   it('声明 sectionKey 优先固化，不随树顺序漂移', () => {
     const a = fn('fnTable', 'player.list', { autoRun: true, sectionKey: 'gold-rank' });
     const b = fn('fnTable', 'player.list');
-    // b 在前：声明 key 的 a 仍拿 gold-rank，b 自动分配 player.list
+    // b first: a with a declared key still gets gold-rank; b auto-assigns player.list
     const { sections, warnings } = compileTree([b, a]);
     expect(warnings).toEqual([]);
     expect(sections[0].key).toBe('player.list');
@@ -17,13 +17,13 @@ describe('compileTree（区块 key 命名空间，U5）', () => {
   });
 
   it('同函数多实例删除首实例后，已固化 key 不漂移', () => {
-    // 模拟回读产物：两个实例 key 已固化
+    // Simulate a round-tripped artifact: both instance keys are pinned
     const first = fn('fnTable', 'player.list', { sectionKey: 'player.list' });
     const second = fn('fnTable', 'player.list', { sectionKey: 'player.list-2' });
-    // 删除首实例后重编译：second 的 key 不变（不会顶替 player.list）
+    // Recompile after deleting the first instance: second keeps its key (it must not take over player.list)
     const { sections } = compileTree([second]);
     expect(sections[0].key).toBe('player.list-2');
-    // 三个实例混合：声明与自动分配共存不冲突
+    // Three instances mixed: declared and auto-assigned keys coexist without conflict
     const third = fn('fnTable', 'player.list');
     const mixed = compileTree([first, second, third]);
     expect(mixed.sections.map((s) => s.key)).toEqual([
@@ -39,7 +39,7 @@ describe('compileTree（区块 key 命名空间，U5）', () => {
     const b = fn('fnForm', 'mail.send', { sectionKey: 'dup' });
     const c = fn('fnFields', 'player.get', { sectionKey: 'dup' });
     const { sections, warnings } = compileTree([a, b, c]);
-    // 非法字符忽略 → 自动分配 player.get；重复 dup → 先到先得，后者自动分配
+    // Illegal characters ignored -> auto-assign player.get; duplicate dup -> first come first served, the later one auto-assigns
     expect(sections.map((s) => s.key)).toEqual(['player.get', 'dup', 'player.get-2']);
     expect(warnings.some((w) => w.includes('bad key!'))).toBe(true);
     expect(warnings.some((w) => w.includes('dup'))).toBe(true);
@@ -224,7 +224,7 @@ describe('compileTree V3.2：分组弹窗 / 动作链 / 通用事件', () => {
     const dialogs = sections.filter((x) => x.display === 'dialog');
     expect(dialogs).toHaveLength(2);
     const groups = new Set(dialogs.map((d) => d.group));
-    expect(groups.size).toBe(1); // 同一弹窗
+    expect(groups.size).toBe(1); // same modal
   });
 
   it('动作链编译：openModal + 后续（刷新 + 跳转带 url）→ toolbarActions chain 含 params', () => {
@@ -284,12 +284,12 @@ describe('compileTree V3.2：分组弹窗 / 动作链 / 通用事件', () => {
       },
     });
     const { sections, warnings } = compileTree([table, form]);
-    // 批次B：events.success 为唯一规范路径——onSuccessRefresh 不再同步双写
-    // （此前双写导致发布端一次提交触发两次重跑、round-trip 膨胀）
+    // Batch B: events.success is the single canonical path -- onSuccessRefresh
+    // no longer double-writes synchronously (the earlier double-write made one publisher commit trigger two reruns and inflated the round-trip)
     expect(sections[1].onSuccessRefresh).toBeUndefined();
     const success = sections[1].events?.find((e) => e.event === 'success');
     expect(success?.action).toMatchObject({ kind: 'refreshNode', target: 'player.list' });
-    // 非刷新步骤由事件链编译（渲染端 runChain 支持），不再忽略/警告
+    // Non-refresh steps compile through the event chain (the renderer's runChain supports it); no longer ignored/warned
     expect(success?.chain?.[0]).toEqual({
       kind: 'showMessage',
       target: '',
@@ -392,7 +392,7 @@ describe('refreshOn 编译（查询组合模板：refreshOnNode 节点引用 →
         props: { functionId: 'player.list', autoRun: false, refreshOnNode: ['qform'] },
       },
     ]);
-    // 表单是同函数第一个实例 → key=player.list；表格 → player.list-2
+    // The form is the first instance of the same function -> key=player.list; the table -> player.list-2
     const table = sections.find((sec) => sec.key === 'player.list-2');
     expect(table?.refreshOn).toEqual(['player.list']);
     expect(sections.find((sec) => sec.key === 'player.list')?.refreshOn).toBeUndefined();
@@ -470,7 +470,7 @@ describe('compileTree V2：页签容器（tabs）', () => {
       ],
     };
     const { sections, warnings } = compileTree([tabs]);
-    // 页内 text 静默跳过（同弹窗），不产生「文本」警告
+    // In-page text skips silently (same modal), producing no text-component warning
     expect(warnings).toEqual([]);
     expect(sections).toHaveLength(1);
     expect(sections[0].tab).toBe('页签 1');
@@ -511,7 +511,7 @@ describe('compileTree V2：页签容器（tabs）', () => {
       children: [page('页1', [fn('text', '', { content: 'x' })])],
     };
     const { sections, warnings } = compileTree([empty, onlyText, fn('fnTable', 'a.list')]);
-    expect(sections).toHaveLength(1); // 仅根级表格
+    expect(sections).toHaveLength(1); // root-level table only
     expect(warnings.filter((w) => w.includes('为空'))).toHaveLength(2);
   });
 });
@@ -534,7 +534,7 @@ describe('compileTree U10：区块级条件显示（visibleWhen）', () => {
       path: '/values/mode',
       value: 'advanced',
     });
-    // 无条件区块不带字段
+    // Unconditional sections carry no fields
     expect(sections.find((s) => s.key === 'filterPanel')?.visibleWhen).toBeUndefined();
   });
 
@@ -609,7 +609,7 @@ describe('compileTree U10：区块级条件显示（visibleWhen）', () => {
       value: string;
     };
     expect(restored).toEqual({ expr: '{{filterPanel.values.mode}}', op: 'equals', value: 'adv' });
-    // 再编译 → 与原 spec 条件等价
+    // Recompile -> condition equivalent to the original spec
     const { sections } = compileTree(nodes);
     expect(sections.find((s) => s.key === 'vipTable')?.visibleWhen).toEqual({
       kind: 'equals',
@@ -662,7 +662,7 @@ describe('compileTree #94：container 卡片分组（publishAs=card）', () => {
       cardTitle: 'VIP 专区',
     });
     expect(sections[1]).toMatchObject({ display: 'card', group: 'vip-zone' });
-    // cardTitle 只落首块？——两块都带（渲染端按组取标题，字段冗余无害）
+    // cardTitle on the first block only? -- both blocks carry it (the renderer takes the title per group; the redundant field is harmless)
     expect(sections[1].cardTitle).toBe('VIP 专区');
   });
 
@@ -711,7 +711,7 @@ describe('compileTree #94：container 卡片分组（publishAs=card）', () => {
       ],
     };
     const { sections, warnings } = compileTree([card]);
-    expect(warnings).toEqual([]); // 卡内 text 同弹窗/页签静默跳过
+    expect(warnings).toEqual([]); // text inside a card skips silently like modal/tab text
     const staticSec = sections.find((s) => s.static === true)!;
     expect(staticSec.display).toBe('card');
     expect(staticSec.group).toBe('filters');
@@ -749,7 +749,7 @@ describe('compileTree #94：container 卡片分组（publishAs=card）', () => {
     expect(card.props.title).toBe('VIP 专区');
     expect(card.props.sectionKey).toBe('vip-zone');
     expect(card.children).toHaveLength(2);
-    // 再编译 → display/group/cardTitle round-trip 稳定
+    // Recompile -> display/group/cardTitle round-trip stays stable
     const { sections } = compileTree([card]);
     expect(sections.map((s) => s.key)).toEqual(['vip.rank', 'vip.detail']);
     expect(sections.every((s) => s.display === 'card' && s.group === 'vip-zone')).toBe(true);
@@ -793,7 +793,7 @@ describe('编译警告：行操作嵌套行路径 / 参数映射失效（不再�
     const { sections, warnings } = compileTree([table, fn('fnForm', 'player.save')]);
     expect(warnings.some((w) => w.includes('映射类型') && w.includes('weird'))).toBe(true);
     expect(warnings.some((w) => w.includes('来源节点已失效'))).toBe(true);
-    // 仅 literal 存活
+    // Only the literal survives
     expect(sections[0].inputAssignments).toEqual([{ target: '/c', kind: 'literal', value: 'ok' }]);
   });
 });
@@ -839,7 +839,7 @@ describe('U8 参数映射缺省值（transform default）编译 round-trip', () 
       },
     ]);
 
-    // round-trip：decompile 回读 defaultValue
+    // round-trip: decompile reads defaultValue back
     const { decompileToTree } = await import('../compiler');
     const nodes = decompileToTree(sections as unknown as Parameters<typeof decompileToTree>[0])[0];
     const back = nodes.find((n) => n.props.functionId === 'mail.send')!;
@@ -906,7 +906,7 @@ describe('normalizeRowActionParams（行操作参数归一）', () => {
     const warnings: string[] = [];
     const out = normalizeRowActionParams(
       { a: '{{row.uid}}', b: 'plain', c: '5' },
-      undefined, // 表标题缺省 → 警告文案里空串兜底
+      undefined, // table title missing -> empty-string fallback inside the warning copy
       new Set(['row']),
       warnings,
     );
@@ -1376,7 +1376,7 @@ describe('compileTree 分支槽补测（缺省形态矩阵）', () => {
       props: { title: '弹窗' },
       children: [fn('fnForm', 'm.send')],
     };
-    // 无 children 字段（与 children: [] 同判空，但走 ?? 兜底路径）
+    // No children field (treated as empty like children: [], but via the ?? fallback path)
     const bareModal: PageNode = { id: 'm-bare', type: 'modal', props: {} };
     const chainOnly: PageNode = {
       id: 'b-chain-only',
@@ -1493,9 +1493,9 @@ describe('compileTree #94 补充：卡内 staticForm 的 cardTitle 缺省', () =
     expect(warnings).toEqual([]);
     const staticSec = sections.find((s) => s.static === true)!;
     expect(staticSec.display).toBe('card');
-    // 无声明 sectionKey → card-<id尾6> 兜底（'card-bare'.slice(-6)='d-bare'）
+    // No declared sectionKey -> card-<last6-of-id> fallback ('card-bare'.slice(-6)='d-bare')
     expect(staticSec.group).toBe('card-d-bare');
-    // 容器无 title → cardTitle 不产出（渲染端按组兜底）
+    // Container without a title -> no cardTitle produced (the renderer falls back per group)
     expect(staticSec.cardTitle).toBeUndefined();
   });
 });

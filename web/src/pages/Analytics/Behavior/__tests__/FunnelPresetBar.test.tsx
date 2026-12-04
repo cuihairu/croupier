@@ -1,61 +1,61 @@
 /**
- * 漏斗预设条单测（覆盖率巡检：Analytics/Behavior/FunnelPresetBar.tsx
- * 426 行 0% → 收口，零测试页排行第八）。
+ * Funnel preset bar unit tests (coverage sweep: Analytics/Behavior/FunnelPresetBar.tsx
+ * went from 426 lines at 0% to closed out, ranked eighth on the zero-test page list).
  *
- * 组件当前未挂载到漏斗卡片（文件头注释言明「已实现但未挂载」），直接
- * 以 props 渲染组件本体。
+ * The component is not mounted on the funnel card yet (its file header comment
+ * says implemented-but-not-mounted), so we render the component directly via props.
  *
- * 锁定契约：
- * - 读链：无草稿 → 空列表（无 sel 按钮组 disabled）；合法数组载入；
- *   非法 JSON → readAll catch 回 []；非数组 JSON（readAll 的
- *   Array.isArray 防御）→ []；
- * - 排序：lastUsed 降序；lastUsed 缺省（0 臂）与并列（localeCompare
- *   名称次序臂）；
- * - 保存为预设：prompt 命名 → 写入 {name, steps: join(','), sequential:
- *   seq?1:0, sameSession, gapSec, start/end: range ISO 或 undefined,
- *   lastUsed now} + sel 指向新名；重名 confirm 覆盖/取消两翼；prompt
- *   取消（null）与纯空白名（trim 空）早退不写；
- * - 应用预设：sel 命中 → lastUsed 顶格重写 + onApply(cleaned)（undefined
- *  值剔除）；未选中 disabled；sel 失配（storage 被外部清掉）→ 静默
- *  早退；
- * - 删除预设：confirm 确认 → 移除 + sel 清空；取消保留；
- * - 重命名：prompt 新名（非重名直接改）；重名 confirm 覆盖（splice 移除
- *  同名后改名）/取消两翼；prompt 取消早退；
- * - 导出：导出全部（createObjectURL + funnel_presets.json）/导出当前
- *  （单元素数组 blob，未选中 disabled）；URL.createObjectURL 是
- *  setupTests 的 jest.fn，断言调用与 Blob 内容；
- * - 清空全部：confirm 确认 → writeAll([]) + sel 清空；取消保留；
- * - 导入预览弹窗：解析三翼（非法 JSON → alert 解析失败 / 非数组 →
- *  alert JSON 需为数组 / 合法 → 预览表 覆盖|新增 状态 + 全选）；
- *  合并导入（勾选合并 + 未勾跳过 + 排序落库 + 弹窗关闭 + sel 清空）；
- *  取消关闭。
+ * Contracts locked:
+ * - Read chain: no draft -> empty list (button group disabled without sel); a
+ *   valid array loads; invalid JSON -> readAll catch returns []; non-array
+ *   JSON (readAll's Array.isArray defense) -> [];
+ * - Sorting: lastUsed descending; missing lastUsed (the 0 arm) and ties (the
+ *   localeCompare name-order arm);
+ * - Save as preset: prompt names it -> writes {name, steps: join(','), sequential:
+ *   seq?1:0, sameSession, gapSec, start/end: range ISO or undefined,
+ *   lastUsed now} + sel points at the new name; duplicate-name confirm overwrite/cancel
+ *   arms; prompt cancel (null) and whitespace-only names (trim empty) early-return without writing;
+ * - Apply preset: sel hit -> lastUsed rewritten to now + onApply(cleaned) (undefined
+ *  values stripped); disabled when nothing is selected; sel miss (storage cleared
+ *  externally) -> silent early return;
+ * - Delete preset: confirm OK -> remove + sel cleared; cancel keeps it;
+ * - Rename: prompt for the new name (non-duplicate renames directly); duplicate-name
+ *  confirm overwrite (splice out the same-named entry then rename)/cancel arms; prompt cancel early-returns;
+ * - Export: export all (createObjectURL + funnel_presets.json) / export current
+ *  (single-element array blob, disabled when nothing is selected); URL.createObjectURL
+ *  is setupTests' jest.fn; assert the call and the Blob contents;
+ * - Clear all: confirm OK -> writeAll([]) + sel cleared; cancel keeps them;
+ * - Import preview modal: three parse arms (invalid JSON -> alert parse failed /
+ *  non-array -> alert JSON-must-be-array / valid -> preview table with overwrite|add status + select all);
+ *  merge import (merge checked + unchecked skipped + sorted persist + modal closes + sel cleared);
+ *  cancel closes.
  *
- * mock 口径：@umijs/max 本地 defaultMessage mock（{name} 内插）；
- * window.prompt/confirm/alert 三 spy；localStorage 文件内 Map 存储
- * （setupTests 的 jest.fn() 壳无存储）；URL.createObjectURL 已是全局
- * jest.fn（setupTests），另 spy revokeObjectURL；真实 dayjs/formatDateTime。
+ * Mock setup: @umijs/max local defaultMessage mock ({name} interpolation);
+ * three spies over window.prompt/confirm/alert; localStorage backed by a Map
+ * inside this file (setupTests' jest.fn() shell stores nothing);
+ * URL.createObjectURL is already the global jest.fn (setupTests), plus a spy on revokeObjectURL; real dayjs/formatDateTime.
  *
- * 登记不可达（防御分支，不造假用例不删分支）：
- * - 九处静默 catch（writeAll/readAll JSON.parse 之外的操作级 try：
- *  savePreset/applyPreset/delPreset/renamePreset/exportOne/clearAll/
- *  exportPresets/savePreset 内层 writeAll/doImport 的 alert 导入失败）：
- *  Map 存储不抛、JSON.stringify(纯可序列化字段) 不抛、doImport 的
- *  map/forEach/sort 纯内存不抛——要触发只能故意把 setItem 改抛，
- *  属造假用例；
- * - 四处 `if (!sel) return`（applyPreset/delPreset/renamePreset/
- *  exportOne 的按钮均 disabled={!sel}——jsdom 对 disabled 按钮不派发
- *  click，空 sel 早退不可从 UI 触达）；
- * - renamePreset prompt 默认值 `sel || ''` 右臂：prompt 仅在 sel 非空
- *  且 found 命中后调用；
- * - parseImport 的 `x.name || String(i)` 右臂：上游 `.filter((x) =>
- *  x && x.name)` 保证 name 恒 truthy；
- * - Select 的 `(list || [])` 右臂：list 是 useState([])，永非 null。
+ * Registered unreachable arms (defensive branches; no fabricated cases, no branch deletions):
+ * - Nine silent catches (operation-level try blocks beyond the writeAll/readAll
+ *  JSON.parse: savePreset/applyPreset/delPreset/renamePreset/exportOne/clearAll/
+ *  exportPresets/savePreset's inner writeAll/doImport's alert on import failure):
+ *  Map storage never throws, JSON.stringify over plainly serializable fields
+ *  never throws, doImport's map/forEach/sort are pure in-memory and never throw --
+ *  triggering them requires making setItem throw on purpose, which would be a fabricated case;
+ * - Four `if (!sel) return` guards (the applyPreset/delPreset/renamePreset/
+ *  exportOne buttons are all disabled={!sel} -- jsdom does not dispatch clicks
+ *  on disabled buttons, so the empty-sel early return is unreachable from the UI);
+ * - renamePreset prompt default `sel || ''` right arm: prompt only runs after sel
+ *  is non-empty and found hits;
+ * - parseImport's `x.name || String(i)` right arm: the upstream `.filter((x) =>
+ *  x && x.name)` keeps name always truthy;
+ * - Select's `(list || [])` right arm: list is useState([]) and never null.
  *
- * 坑实证（antd6 沿用）：prompt 第二参是默认值（sel 预填）；Select 选项
- * label 是 `${name} · ${formatDateTime(lastUsed)}`——断言用正则前缀；
- * Modal 表格 rowSelection 勾选锚 .ant-table-row-select-checkbox；
- * 两字中文 Button 自动插空格（应用预设等四字不插、重命名三字不插——
- * 仅两字插，本页按钮全 ≥3 字无此坑）。
+ * Pitfalls verified (antd6 carries over): prompt's second arg is the default (sel
+ * pre-filled); Select option labels are `${name} · ${formatDateTime(lastUsed)}` --
+ * assert with a regex prefix; the Modal table rowSelection check anchor is
+ * .ant-table-row-select-checkbox; two-CJK-char Buttons get an automatic inter-character
+ * space (four-char labels like apply-preset and three-char rename stay unwrapped -- only two-char labels get the space; every button on this page is >=3 chars so it never hits this).
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -85,7 +85,7 @@ jest.mock('@umijs/max', () => ({
   useIntl: () => mockIntl,
 }));
 
-// tests/setupTests.jsx 的 localStorage 是无存储 jest.fn() 壳，补 Map 存储
+// tests/setupTests.jsx localStorage is a storage-less jest.fn() shell; back it with a Map
 const KEY = 'analytics:funnel_presets';
 const storage = new Map<string, string>();
 localStorage.getItem = (k: string) => storage.get(k) ?? null;
@@ -101,13 +101,13 @@ const P = (over: Partial<FunnelPreset> & Pick<FunnelPreset, 'name'>): FunnelPres
   ...over,
 });
 
-// lastUsed 降序 + 并列回退名称序
+// lastUsed descending + ties fall back to name order
 const pAlpha = P({ name: 'alpha', lastUsed: '2026-09-01T00:00:00Z' });
 const pBeta = P({ name: 'beta', lastUsed: '2026-09-28T00:00:00Z' });
 const pNoDate = P({ name: 'no-date' });
 const pNoDate2 = P({ name: 'aaa-no-date' });
 
-// jsdom 无 revokeObjectURL（createObjectURL 已由 setupTests 定义为 jest.fn）
+// jsdom has no revokeObjectURL (createObjectURL is already defined as a jest.fn by setupTests)
 Object.defineProperty(URL, 'revokeObjectURL', {
   writable: true,
   value: jest.fn(),
@@ -148,7 +148,7 @@ function renderBar(over?: { range?: [dayjs.Dayjs | null, dayjs.Dayjs | null] | n
   return { onApply, ...utils };
 }
 
-/** 等下拉选项出现并点选（rc-select 须先等一拍再 mouseDown） */
+/** Wait for the dropdown options then pick one (rc-select needs a tick before mouseDown) */
 async function pickPreset(labelStart: string) {
   await new Promise((r) => setTimeout(r, 60));
   fireEvent.mouseDown(document.querySelector('.ant-select') as HTMLElement);
@@ -190,7 +190,7 @@ describe('漏斗预设条 读链与排序', () => {
     localStorage.setItem(KEY, JSON.stringify([pNoDate2, pAlpha, pNoDate, pBeta]));
     renderBar();
     await pickPreset('beta');
-    // 二次打开须等关闭动画落定再 mouseDown
+    // Reopening requires waiting for the close animation to settle before mouseDown
     await new Promise((r) => setTimeout(r, 60));
     fireEvent.mouseDown(document.querySelector('.ant-select') as HTMLElement);
     const dropdown = await waitFor(() => {
@@ -207,7 +207,7 @@ describe('漏斗预设条 读链与排序', () => {
   });
 
   it("无名预设排序归一：name 缺省 → String(a.name || '') 双臂（localStorage 可被外部写坏）", async () => {
-    // 三元素保证比较器双向都出现（无名↔有名 两个方向）
+    // Three entries guarantee the comparator runs both directions (unnamed vs named, both ways)
     localStorage.setItem(
       KEY,
       JSON.stringify([
@@ -218,8 +218,8 @@ describe('漏斗预设条 读链与排序', () => {
     );
     renderBar();
     await pickPreset('zeta');
-    // 无名项参与比较不炸（|| '' 归一），仍在列表中；'' 经 label 模板串
-    // 插值为字面 'undefined'，排序在 'zeta' 前
+    // The unnamed entry participates in comparisons without exploding (|| ''
+    // normalization) and stays in the list; '' interpolates through the label template into a literal 'undefined', sorting before 'zeta'
     await new Promise((r) => setTimeout(r, 300));
     fireEvent.mouseDown(document.querySelector('.ant-select') as HTMLElement);
     const dropdown = await waitFor(() => {
@@ -264,14 +264,14 @@ describe('漏斗预设条 保存与应用', () => {
     });
     expect(onApply).not.toHaveBeenCalled();
 
-    // 重名：confirm 取消 → 原样单条
+    // Duplicate name: confirm cancel -> the single entry unchanged
     promptSpy.mockReturnValue('P1');
     confirmSpy.mockReturnValue(false);
     fireEvent.click(screen.getByRole('button', { name: '保存为预设' }));
     await waitFor(() => expect(confirmSpy).toHaveBeenCalledTimes(1));
     expect(stored()).toHaveLength(1);
 
-    // 重名：confirm 确认 → 覆盖（仍是单条）
+    // Duplicate name: confirm OK -> overwrite (still a single entry)
     confirmSpy.mockReturnValue(true);
     fireEvent.click(screen.getByRole('button', { name: '保存为预设' }));
     await waitFor(() => expect(confirmSpy).toHaveBeenCalledTimes(2));
@@ -289,7 +289,7 @@ describe('漏斗预设条 保存与应用', () => {
     expect(stored()).toHaveLength(0);
     unmount();
 
-    // range [null, null] → toISOString 可选链双臂
+    // range [null, null] -> both optional-chain arms of toISOString
     renderBar({ range: [null, null] });
     promptSpy.mockReturnValue('P2');
     fireEvent.click(screen.getByRole('button', { name: '保存为预设' }));
@@ -329,12 +329,12 @@ describe('漏斗预设条 保存与应用', () => {
       steps: 'a,b',
       gapSec: 300,
     });
-    // undefined 值剔除：start/end 缺省不进载荷
+    // undefined values stripped: missing start/end stay out of the payload
     expect('start' in onApply.mock.calls[0][0]).toBe(false);
-    // lastUsed 顶格重写
+    // lastUsed rewritten to now
     expect(stored()[0].lastUsed).not.toBe(pAlpha.lastUsed);
 
-    // 失配：选中后把 storage 清掉 → 点击静默（onApply 不再触发）
+    // Miss: clear the storage after selecting -> the click is silent (onApply no longer fires)
     localStorage.setItem(KEY, '[]');
     fireEvent.click(screen.getByRole('button', { name: '应用预设' }));
     await new Promise((r) => setTimeout(r, 100));
@@ -360,7 +360,7 @@ describe('漏斗预设条 删除/重命名/清空/导出', () => {
     fireEvent.click(screen.getByRole('button', { name: '删除预设' }));
     await waitFor(() => expect(stored()).toHaveLength(1));
     expect(stored()[0].name).toBe('beta');
-    // sel 清空 → 按钮回 disabled
+    // sel cleared -> the button returns to disabled
     await waitFor(() => expect(screen.getByRole('button', { name: '应用预设' })).toBeDisabled());
   });
 
@@ -375,14 +375,14 @@ describe('漏斗预设条 删除/重命名/清空/导出', () => {
       expect(names).toEqual(['beta', 'renamed']);
     });
 
-    // 重命名到既有名：取消 → 原样
+    // Rename to an existing name: cancel -> unchanged
     promptSpy.mockReturnValue('beta');
     confirmSpy.mockReturnValue(false);
     fireEvent.click(screen.getByRole('button', { name: '重命名' }));
     await waitFor(() => expect(confirmSpy).toHaveBeenCalledTimes(1));
     expect(stored()).toHaveLength(2);
 
-    // 重命名到既有名：确认 → beta 被移除、仅剩改名后的单条
+    // Rename to an existing name: OK -> beta removed, only the renamed single entry remains
     confirmSpy.mockReturnValue(true);
     fireEvent.click(screen.getByRole('button', { name: '重命名' }));
     await waitFor(() => expect(stored()).toHaveLength(1));
@@ -450,7 +450,7 @@ describe('漏斗预设条 导入预览', () => {
   }
 
   it('解析三翼：非法 JSON alert / 非数组 alert / 合法 → 覆盖|新增 预览全选', async () => {
-    // 已有 beta → 导入同名为「覆盖」，gamma 为「新增」
+    // beta already exists -> the import marks the same-named entry as overwrite, gamma as add
     localStorage.setItem(KEY, JSON.stringify([pBeta]));
     renderBar();
     await openModal();
@@ -467,7 +467,7 @@ describe('漏斗预设条 导入预览', () => {
     fireEvent.click(within(document.querySelector('.ant-modal') as HTMLElement).getByText('解析'));
     await waitFor(() => expect(alertSpy).toHaveBeenLastCalledWith('JSON 需为数组'));
 
-    // 合法：beta 已存在 → 覆盖；gamma 新 → 新增；无 name 项被过滤
+    // Valid: beta exists -> overwrite; gamma is new -> add; entries without name are filtered
     fireEvent.change(document.querySelector('.ant-modal textarea') as HTMLElement, {
       target: {
         value: JSON.stringify([pBeta, P({ name: 'gamma' }), { steps: 'x' }]),
@@ -495,7 +495,7 @@ describe('漏斗预设条 导入预览', () => {
       await within(document.querySelector('.ant-modal') as HTMLElement).findByText('delta'),
     ).toBeInTheDocument();
 
-    // 取消 gamma 的勾选（第二行）
+    // Uncheck gamma (second row)
     const rows = document.querySelectorAll('.ant-modal .ant-table-tbody tr.ant-table-row');
     fireEvent.click(rows[1].querySelector('.ant-checkbox-input') as HTMLElement);
     fireEvent.click(
@@ -508,14 +508,14 @@ describe('漏斗预设条 导入预览', () => {
           .sort(),
       ).toEqual(['beta', 'delta']),
     );
-    // antd6 关闭后 modal 留在 DOM（display: none），按隐藏断言
+    // antd6 keeps the modal in the DOM after close (display: none); assert on hidden
     await waitFor(() =>
       expect(document.querySelector('.ant-modal')?.getAttribute('style')).toContain(
         'display: none',
       ),
     );
 
-    // 取消关闭：不写入
+    // Cancel closes: nothing written
     fireEvent.click(screen.getByRole('button', { name: '导入预设' }));
     await openModal();
     fireEvent.click(

@@ -1,11 +1,11 @@
 /*
- * OpenAPI Sources 页面（index.tsx）专项测试
+ * Focused tests for the OpenAPI Sources page (index.tsx)
  *
- * 子组件（SourceModal/BindingModal/SourceDetailDrawer/PipelineSummaryModal）
- * 用替身接管：把回调透传到 DOM，聚焦驱动页面自身的全部分支——
- * 加载失败/刷新/scope 重载、只读模式、来源表渲染、详情打开、
- * 创建/更新 Source（空 spec 警告、校验诊断、管线摘要）、绑定/解绑
- * （proposal CTA 跳转、无 proposal 警告）与绑定候选去重合成。
+ * The child components (SourceModal/BindingModal/SourceDetailDrawer/
+ * PipelineSummaryModal) are taken over by stand-ins that forward callbacks to
+ * the DOM, focusing on driving every branch of the page itself -- load
+ * failure/refresh/scope reload, read-only mode, source table rendering, opening
+ * details, creating/updating a Source (empty spec warning, validation diagnostics, pipeline summary), binding/unbinding (proposal CTA jump, no-proposal warning) and binding-candidate dedup synthesis.
  */
 import React from 'react';
 import { act, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -50,7 +50,7 @@ jest.mock('@umijs/max', () => ({
       opts: { id: string; defaultMessage?: string },
       values?: Record<string, string>,
     ) => {
-      // 语言包外置词条：mock 下按 id 退化（runtimeAgent 需要注入 agent 名）。
+      // Locale messages are externalized: under the mock they degrade to the id (runtimeAgent needs the agent name injected).
       let text =
         opts.id === 'pages.openapiSources.bindingModal.function.runtimeAgent'
           ? 'agent:{agent}'
@@ -61,7 +61,7 @@ jest.mock('@umijs/max', () => ({
       return text;
     },
   }),
-  // parseOpenAPIDocument 失败路径经 getIntl() 解析文案，mock 与运行态同形。
+  // The parseOpenAPIDocument failure path resolves copy via getIntl(); the mock mirrors the runtime shape.
   getIntl: () => ({
     formatMessage: (opts: { defaultMessage?: string }) => opts.defaultMessage ?? '',
   }),
@@ -69,7 +69,7 @@ jest.mock('@umijs/max', () => ({
   history: { push: jest.fn() },
 }));
 
-// SourceDetailDrawer 替身：detail 数据与三组回调全部透出到 DOM。
+// SourceDetailDrawer stand-in: detail data and all three callback groups are exposed to the DOM.
 jest.mock('../SourceDetailDrawer', () => ({
   __esModule: true,
   default: ({
@@ -125,7 +125,7 @@ jest.mock('../SourceDetailDrawer', () => ({
   ),
 }));
 
-// SourceModal 替身：name/spec 受控输入 + 确定/取消直连回调。
+// SourceModal stand-in: controlled name/spec inputs with OK/cancel wired straight to callbacks.
 jest.mock('../SourceModal', () => ({
   __esModule: true,
   default: ({
@@ -186,7 +186,7 @@ jest.mock('../SourceModal', () => ({
     ) : null,
 }));
 
-// BindingModal 替身：透出 functionOptions 供去重断言，绑定字段与确定直连。
+// BindingModal stand-in: exposes functionOptions for dedup assertions; binding fields and OK connect straight to callbacks.
 jest.mock('../BindingModal', () => ({
   __esModule: true,
   default: ({
@@ -243,7 +243,7 @@ jest.mock('../BindingModal', () => ({
     ) : null,
 }));
 
-// PipelineSummaryModal 替身：透出摘要计数。
+// PipelineSummaryModal stand-in: exposes the summary counts.
 jest.mock('../PipelineSummaryModal', () => ({
   __esModule: true,
   default: ({
@@ -377,7 +377,7 @@ describe('加载与渲染', () => {
     expect(screen.getByText('src-1')).toBeInTheDocument();
     expect(screen.getByText('rev 3')).toBeInTheDocument();
     expect(screen.getByText('3.0.0')).toBeInTheDocument();
-    // 操作数/诊断计数为纯数字，与分页等同文多处 → 只断言出现。
+    // Operation/diagnostic counts are bare numbers and collide with identical text elsewhere (pagination) -> assert presence only.
     expect(screen.getAllByText('2').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('1').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(formatDate(SOURCE.updatedAt))).toBeInTheDocument();
@@ -474,7 +474,7 @@ describe('Source 创建/更新', () => {
       expect(listOpenAPISources).toHaveBeenCalledTimes(2);
       expect(screen.getByTestId('detail-drawer')).toHaveAttribute('data-open', 'true');
     });
-    // 成功后弹窗关闭、表单复位。
+    // After success the modal closes and the form resets.
     expect(screen.queryByTestId('source-modal')).not.toBeInTheDocument();
   });
 
@@ -514,7 +514,7 @@ describe('Source 创建/更新', () => {
     expect(await screen.findByText('OpenAPI Source 校验失败，请查看诊断')).toBeInTheDocument();
     expect(screen.getByText('BAD_FIELD')).toBeInTheDocument();
     expect(screen.getByText('不支持字段')).toBeInTheDocument();
-    // 校验失败不关弹窗（修复后重试）。
+    // Validation failure keeps the modal open (retry after fixing).
     expect(screen.getByTestId('source-modal')).toBeInTheDocument();
   });
 
@@ -567,7 +567,7 @@ describe('Source 创建/更新', () => {
     fireEvent.click(await screen.findByRole('button', { name: /上传 Source/ }));
     fireEvent.click(screen.getByTestId('source-cancel'));
     expect(screen.queryByTestId('source-modal')).not.toBeInTheDocument();
-    // 重开回到干净 create 态。
+    // Reopening returns to a clean create state.
     fireEvent.click(screen.getByRole('button', { name: /上传 Source/ }));
     expect(screen.getByTestId('source-modal')).toHaveAttribute('data-mode', 'create');
     expect(screen.getByTestId('source-name')).toHaveValue('');
@@ -604,7 +604,7 @@ describe('绑定/解绑', () => {
       });
     });
     await openBinding();
-    // fn.post 已有描述符 → 只保留描述符版本；fn.get 描述符直出；runtimeOnly 标注 agent。
+    // fn.post already has a descriptor -> keep the descriptor version only; fn.get descriptor surfaces directly; runtimeOnly is annotated with the agent.
     expect(screen.getByTestId('fn-opt-fn.post')).toHaveTextContent('发帖 (fn.post)');
     expect(screen.getByTestId('fn-opt-fn.get')).toBeInTheDocument();
     expect(screen.getByTestId('fn-opt-fn.runtimeOnly')).toHaveTextContent(
@@ -627,7 +627,7 @@ describe('绑定/解绑', () => {
         bindingId: 'bd-custom',
       });
     });
-    // 保存后重拉详情与列表。
+    // After saving, re-fetch the detail and the list.
     await waitFor(() => {
       expect(listOpenAPISources).toHaveBeenCalledTimes(2);
       expect(getOpenAPISource).toHaveBeenCalledTimes(2);
@@ -699,14 +699,14 @@ describe('失败分支与守卫', () => {
     renderPage();
     expect(await screen.findByText('players.yaml')).toBeInTheDocument();
     expect(screen.getByText('当前 scope 没有运行中的 openapi provider')).toBeInTheDocument();
-    // 描述符缺席时绑定候选只剩空（详情仍可开）。
+    // With descriptors missing, binding candidates end up empty (details still open).
     fireEvent.click(screen.getByRole('button', { name: '打开' }));
     await waitFor(() => {
       expect(screen.getByTestId('detail-drawer')).toHaveAttribute('data-open', 'true');
     });
     fireEvent.click(screen.getByTestId('bind-op-get'));
     expect(await screen.findByTestId('binding-modal')).toBeInTheDocument();
-    // 候选为空（描述符与运行时都失败）。
+    // Candidates are empty (both descriptor and runtime lookups failed).
     expect(screen.queryByTestId(/^fn-opt-/)).not.toBeInTheDocument();
   });
 
@@ -765,7 +765,7 @@ describe('失败分支与守卫', () => {
     await waitFor(() => {
       expect(screen.getByTestId('detail-drawer')).toHaveAttribute('data-open', 'false');
     });
-    // 重新打开详情后再触发绑定（关闭后替身随 detail 清空）。
+    // Reopen the details before triggering the bind (after closing, the stand-in resets with the detail).
     fireEvent.click(screen.getByRole('button', { name: '打开' }));
     await waitFor(() => {
       expect(screen.getByTestId('detail-drawer')).toHaveAttribute('data-open', 'true');
@@ -817,14 +817,14 @@ describe('失败分支与守卫', () => {
     });
     renderPage();
     expect(await screen.findByText('zero')).toBeInTheDocument();
-    // 时间 0 → '-' 占位；无地址 → '-'；无 metadata → '-'；latestVersion 缺省 → '-'。
+    // Time 0 -> '-' placeholder; no address -> '-'; no metadata -> '-'; latestVersion absent -> '-'.
     expect(screen.getAllByText('-').length).toBeGreaterThanOrEqual(4);
-    // 版本一致 → 注册版本与最新版本两列 Tag 均不高亮橙色
-    // （诊断列的橙色 Tag 属另一列，不在此断言范围）。
+    // Versions match -> neither the registered-version nor the latest-version Tag highlights orange
+    // (the orange Tag in the diagnostics column belongs to another column, out of scope here).
     const versionTags = screen.getAllByText('2.0.0').map((el) => el.closest('.ant-tag'));
     expect(versionTags).toHaveLength(2);
     expect(versionTags.every((t) => !t?.classList.contains('ant-tag-orange'))).toBe(true);
-    // Agent 深链。
+    // Agent deep link.
     fireEvent.click(screen.getAllByText('agent-zero')[0]);
     expect(history.push).toHaveBeenCalledWith('/ops/nodes?agentId=agent-zero');
   });
@@ -841,7 +841,7 @@ describe('只读模式（无写权限）', () => {
     expect(screen.getByText('players.yaml')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /上传 Source/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /更新/ })).not.toBeInTheDocument();
-    // 行内操作只有「打开」。
+    // The only inline action is the open entry.
     expect(screen.getAllByRole('button', { name: '打开' })).toHaveLength(1);
   });
 
@@ -852,18 +852,18 @@ describe('只读模式（无写权限）', () => {
       expect(screen.getByTestId('detail-drawer')).toHaveAttribute('data-open', 'true');
     });
 
-    // 详情更新入口（替身仍渲染按钮，页面守卫拦截）。
+    // Detail update entry (the stand-in still renders the button; the page guard blocks it).
     fireEvent.click(screen.getByTestId('drawer-update'));
     expect(await screen.findByText('没有 OpenAPI Source 写权限')).toBeInTheDocument();
     expect(screen.queryByTestId('source-modal')).not.toBeInTheDocument();
     expect(getOpenAPISource).toHaveBeenCalledTimes(1);
 
-    // 绑定入口：弹窗不打开。
+    // Bind entry: the modal does not open.
     fireEvent.click(screen.getByTestId('bind-op-get'));
     expect(screen.queryByTestId('binding-modal')).not.toBeInTheDocument();
     expect(bindOpenAPISourceProvider).not.toHaveBeenCalled();
 
-    // 解绑入口：服务不调。
+    // Unbind entry: the service is not called.
     fireEvent.click(screen.getByTestId('unbind-bd-1'));
     await waitFor(() => {
       expect(screen.getAllByText('没有 OpenAPI Source 写权限').length).toBeGreaterThanOrEqual(2);
