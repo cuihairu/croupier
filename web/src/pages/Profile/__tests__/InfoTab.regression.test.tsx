@@ -1,14 +1,18 @@
 /**
- * 个人中心 InfoTab 回归（docs/BUGS.md BUG-007 / BUG-008）。
+ * Profile InfoTab regressions (docs/BUGS.md BUG-007 / BUG-008).
  *
- * 1) 头像 `src=""`：后端未设置头像时返回空串，React 把它渲染成
- *    `<img src="">`，浏览器会把空 src 当成「重新请求当前页」的 URL（并触发
- *    React 告警）。必须归一为 undefined，交给 icon 占位。
- * 2) 表单实例未连接：表单实例由主页 `useForm` 创建并复用（进入编辑前
- *    setFieldsValue 回填、保存时 submit）。此前 `<Form form={form}>` 只在编辑态
- *    渲染，未编辑时实例处于未连接状态，antd 每次渲染都告警
- *    "Instance created by `useForm` is not connected to any Form element"。
- *    现在表单常驻挂载、非编辑态用 `hidden` 隐藏。
+ * 1) Avatar `src=""`: when the backend has no avatar it returns an empty
+ *    string, React renders it as `<img src="">`, and the browser treats an
+ *    empty src as a URL for "re-request the current page" (plus a React
+ *    warning). It must normalize to undefined and defer to the icon
+ *    placeholder.
+ * 2) Unconnected form instance: the form instance is created by the host
+ *    page's `useForm` and reused (setFieldsValue backfill before editing,
+ *    submit on save). Previously `<Form form={form}>` rendered only in edit
+ *    mode, leaving the instance unconnected otherwise, and antd warned on
+ *    every render with "Instance created by `useForm` is not connected to any
+ *    Form element". Now the form stays mounted and hides via `hidden` when
+ *    not editing.
  */
 import React from 'react';
 import fs from 'node:fs';
@@ -33,7 +37,7 @@ function makeProfile(overrides: Partial<ProfileData> = {}): ProfileData {
   } as ProfileData;
 }
 
-/** 收集 antd useForm 的「未连接」告警。 */
+/** Collect antd useForm's not-connected warning. */
 function collectFormConnectionWarnings(): string[] {
   const hits: string[] = [];
   const original = console.error;
@@ -51,13 +55,16 @@ function collectFormConnectionWarnings(): string[] {
 }
 
 /**
- * 宿主组件：表单实例必须由组件内的 useForm 创建（不能在 render 之外调用
- * Form.useForm）。同时刻意让 form 实例在 InfoTab 之外创建，复现主页的真实拓扑。
+ * Host component: the form instance must come from useForm inside a component
+ * (Form.useForm cannot be called outside render). The form instance is also
+ * deliberately created outside InfoTab to reproduce the host page's real
+ * topology.
  *
- * `attached=false` 时故意**不**渲染任何 `<Form form={form}>`，用于构造「孤立
- * 实例」对照组。
+ * With `attached=false` it intentionally renders NO `<Form form={form}>`,
+ * building the isolated-instance control group.
  *
- * 暴露 `fill` 以模拟 useProfileData 拉到资料后的 `form.setFieldsValue` 回填。
+ * Exposes `fill` to simulate useProfileData's `form.setFieldsValue` backfill
+ * once the profile arrives.
  */
 let pendingForm: FormInstance | null = null;
 
@@ -87,7 +94,7 @@ function Host({
   );
 }
 
-/** 对最近一次渲染的表单实例回填（等价于 useProfileData.ts:97 的行为）。 */
+/** Backfill the most recently rendered form instance (equivalent to useProfileData.ts:97's behavior). */
 function pendingSetFieldsValue(): void {
   pendingForm?.setFieldsValue({
     displayName: '系统管理员',
@@ -102,19 +109,21 @@ function renderInfoTab(editing: boolean, profile = makeProfile()) {
 
 describe('InfoTab 表单常驻挂载（BUG-008）', () => {
   /**
-   * 真实触发条件。
+   * The real trigger conditions.
    *
-   * antd 的 "not connected to any Form element" 告警不是挂载时报的，而是
-   * `FormHook.warningUnhooked`——由**表单实例方法**（setFieldsValue /
-   * getFieldValue / submit …）在 setTimeout 里检查 `formHooked` 触发。
-   * 个人中心里 `useProfileData` 拉到资料后会 `form.setFieldsValue(...)` 回填
-   * （useProfileData.ts:97），所以「未连接」+「调方法」才是线上复现路径；
-   * 只挂载不调方法不会告警（本用例最初就漏在这里，变异测试没被抓住）。
+   * antd's "not connected to any Form element" warning is not raised at mount
+   * time but by `FormHook.warningUnhooked` -- form instance methods
+   * (setFieldsValue / getFieldValue / submit ...) check `formHooked` inside a
+   * setTimeout. In the profile page `useProfileData` backfills via
+   * `form.setFieldsValue(...)` once data arrives (useProfileData.ts:97), so
+   * unconnected + a method call is the production reproduction path; mounting
+   * without calling methods warns nothing (this case originally missed exactly
+   * that, and the mutation test did not catch it).
    */
   it('未连接时调用 setFieldsValue 会触发 antd 告警（对照：证明告警通道有效）', async () => {
     const spy = collectFormConnectionWarnings();
     try {
-      // attached=false：只有 useForm 出来的孤立实例，没有任何 <Form> 挂载它
+      // attached=false: only the isolated useForm instance, with no <Form> mounting it
       render(<Host editing={false} profile={makeProfile()} attached={false} />);
       await waitFor(() => {
         expect(screen.getByTestId('orphan-form-host')).toBeInTheDocument();
@@ -126,30 +135,32 @@ describe('InfoTab 表单常驻挂载（BUG-008）', () => {
     } finally {
       spy.restore();
     }
-    // 该对照必须命中告警，否则下面的正向断言就是假阴性
+    // This control must hit the warning, otherwise the positive assertion below is a false negative
     expect(spy.hits.length).toBeGreaterThan(0);
   });
 
   /**
-   * 回归锁：表单在**两种状态**下都必须挂载。
+   * Regression lock: the form must stay mounted in BOTH states.
    *
-   * 为什么不用「断言没有告警」来锁？rc-util 的 `warning` 按 message 去重，
-   * 同一条文案在一个模块生命周期内只报一次——上面的对照用例一旦先报过，
-   * 后续任何「无告警」断言都恒真，无法区分修复与回归（已实测：把 InfoTab
-   * 改回条件渲染，该断言仍然通过）。因此这里直接锁结构不变量：
-   * `<Form>` 元素在非编辑态也必须在 DOM 中。
+   * Why not lock via "assert no warning"? rc-util's `warning` deduplicates by
+   * message -- the same text reports once per module lifetime, so once the
+   * control case above has reported it, every later no-warning assertion is
+   * vacuously true and cannot tell fix from regression (verified: reverting
+   * InfoTab to conditional rendering still passes that assertion). So this
+   * locks the structural invariant directly: the `<Form>` element must be in
+   * the DOM even when not editing.
    */
   it('非编辑态隐藏表单但仍挂载，编辑态可见', () => {
     const { container } = renderInfoTab(false);
     const formEl = container.querySelector('form');
     expect(formEl).not.toBeNull();
-    // hidden 容器：视觉上不出现，但 DOM 在（保证 form 实例已连接）
+    // hidden container: visually absent but present in the DOM (guarantees the form instance is connected)
     expect(formEl?.closest('div[hidden]')).not.toBeNull();
 
     const { container: c2 } = renderInfoTab(true);
     const formEl2 = c2.querySelector('form');
     expect(formEl2).not.toBeNull();
-    // 编辑态：容器不再带 hidden
+    // Edit mode: the container no longer carries hidden
     expect(formEl2?.closest('div[hidden]')).toBeNull();
   });
 
@@ -162,21 +173,24 @@ describe('InfoTab 表单常驻挂载（BUG-008）', () => {
       pendingSetFieldsValue();
       await new Promise((r) => setTimeout(r, 20));
     });
-    // 实例已连接 → 表单已挂载 → 字段值能落到真实 DOM 上
+    // Instance connected -> form mounted -> field values land on the real DOM
     expect(document.querySelector('form')).not.toBeNull();
   });
 
   /**
-   * 回填归属 InfoTab 自身（BUG-008 的另一半修复）。
+   * Backfill ownership belongs to InfoTab itself (the other half of the
+   * BUG-008 fix).
    *
-   * 原先 `loadProfile` 在数据层无条件 `form.setFieldsValue`，但 `<Form>` 只存在于
-   * Tabs「资料」面板内、antd 惰性渲染；用户停在 `?tab=security` 时实例未连接，
-   * antd 每次渲染都告警。改为 InfoTab 挂载时自行回填。
+   * Originally `loadProfile` unconditionally called `form.setFieldsValue` in
+   * the data layer, but the `<Form>` only exists inside the Tabs profile panel,
+   * which antd renders lazily; a user sitting on `?tab=security` left the
+   * instance unconnected and antd warned on every render. Now InfoTab backfills
+   * itself on mount.
    */
   it('资料到位后由 InfoTab 自行回填表单（非编辑态即已填好，进入编辑可直接改）', async () => {
     const { container } = renderInfoTab(false, makeProfile());
     await waitFor(() => {
-      // 三个受控字段都应已带值
+      // All three controlled fields should already carry values
       const inputs = Array.from(container.querySelectorAll('input'));
       const values = inputs.map((i) => (i as HTMLInputElement).value);
       expect(values).toContain('系统管理员');
@@ -193,7 +207,7 @@ describe('InfoTab 表单常驻挂载（BUG-008）', () => {
       ).toContain('系统管理员');
     });
 
-    // 资料刷新为新值 → 表单跟着更新
+    // The profile refreshes to new values -> the form follows
     rerender(
       <Host
         editing={false}
@@ -216,7 +230,7 @@ describe('InfoTab 表单常驻挂载（BUG-008）', () => {
 
     const { container: c2 } = renderInfoTab(true);
     expect(c2.querySelector('.ant-descriptions')).toBeNull();
-    // displayName / email / phone 三个受控表单项
+    // The three controlled form items: displayName / email / phone
     expect(c2.querySelectorAll('input').length).toBeGreaterThanOrEqual(3);
   });
 });
@@ -244,11 +258,13 @@ describe('normalizeAvatarSrc（BUG-007）', () => {
   });
 
   it('两处头像渲染都走共享的 UserAvatar，裸 antd Avatar 不再直接接后端字段', () => {
-    // hero 头像与头像弹窗若退回裸 <Avatar src={profile?.avatar}>，空串又会漏回
-    // DOM（BUG-007），且占位判定与 src 归一会再次分叉（BUG-012）。统一收敛到
-    // <UserAvatar>：它在内部用同一份归一结果同时决定 src 与占位。
-    // 源码级锁定（渲染整个 Profile 需拉起 7 个 Tab 与一批接口，代价与收益不
-    // 成比例）。
+    // If the hero avatar and the avatar modal ever regress to a bare
+    // <Avatar src={profile?.avatar}>, the empty string leaks back into the DOM
+    // (BUG-007) and the placeholder decision forks from src normalization again
+    // (BUG-012). Converge on <UserAvatar>: it decides src and the placeholder
+    // together from the same normalized result inside. Locked at the source
+    // level (rendering the whole Profile pulls up 7 tabs and a batch of
+    // endpoints -- cost out of proportion to the benefit).
     const dir = path.resolve(__dirname, '..');
     const read = (f: string) => fs.readFileSync(path.join(dir, f), 'utf8');
 
@@ -258,7 +274,7 @@ describe('normalizeAvatarSrc（BUG-007）', () => {
         file,
         hasUserAvatar: true,
       });
-      // 裸 antd <Avatar> 一律不得带 src（即不得直接接后端 avatar 字段）
+      // A bare antd <Avatar> must never carry a src (i.e. must never bind the backend avatar field directly)
       const rawAvatarTags = src.match(/<Avatar\b[^>]*>/g) ?? [];
       for (const tag of rawAvatarTags) {
         expect({ file, tag, hasSrc: /\ssrc=/.test(tag) }).toEqual({

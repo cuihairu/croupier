@@ -1,70 +1,90 @@
 /**
- * 函数权限配置页单测（覆盖率补缺轮：Permissions/index.tsx 222 行 0% → 收口，
- * 零测试簇排行现席）。
+ * Function permission config page unit tests (coverage gap round:
+ * Permissions/index.tsx went from 222 lines at 0% to closed out; the then-top
+ * of the zero-test cluster list).
  *
- * 锁定契约：
- * - 挂载：fetchSummary → getFunctionSummary()（无参）→ 数组行渲染
- *   （函数 id / displayName.zh / verbs Tag / scopes Tag / 编辑链接）；
- * - 列渲染兜底：行缺 permissions 字段（后端 JSON 省略形态）→
- *   `(r.permissions?.verbs || [])`/scopes 右翼 → 空格无 Tag；
- * - reload 失败：reject Error → e.message toast；reject 非 Error
- *   （字符串）→ intl 兜底（id 回显）；finally loading 收尾不白屏；
- * - 编辑：行内「编辑」→ getAdminFunctionPermissions(fid) → permDraft 落表
- *   （verbs/scopes tags 回显 + 中文文案动态输入 initialValues 回显 +
- *   仅配置过的 verb 出输入框）；缺 permissions 行 → 空表单 + 中文组无输入框
- *   （formI18nKeys 空 && permDraft.verbs || [] 右翼）；
- * - 保存：values.verbs/scopes 直取 → setAdminFunctionPermissions(fid,
- *   {verbs, scopes, defaults: draft.slice(), i18n_zh: 仅非空串键}) →
- *   success toast + 弹窗关闭 + 重拉；i18n_zh 只收「有值且为 string」的键
- *   （initialValue '' 的 verb 不进 payload）；
- * - 动态中文输入：verbs tags 追加 → onChange setFormI18nKeys → 中文组
- *   即时渲染新 verb 输入框（formI18nKeys 左翼）→ 填值进 payload；
- * - 保存失败：reject Error / 非 Error 双翼 → error toast + return false
- *   弹窗保持；
- * - 取消：onOpenChange(false) → setEditing(null) 关闭。
+ * Contracts locked:
+ * - Mount: fetchSummary -> getFunctionSummary() (no args) -> array row render
+ *   (function id / displayName.zh / verbs Tag / scopes Tag / edit link);
+ * - Column render fallback: a row missing the permissions field (the backend
+ *   JSON omission shape) -> the `(r.permissions?.verbs || [])`/scopes right
+ *   arms -> a space with no Tag;
+ * - reload failure: reject Error -> e.message toast; reject non-Error (a
+ *   string) -> the intl fallback (id echoed); finally settles loading with no
+ *   blank screen;
+ * - Edit: the inline edit entry -> getAdminFunctionPermissions(fid) ->
+ *   permDraft lands in the form (verbs/scopes tags echoed + zh-copy dynamic
+ *   inputs' initialValues echoed + only configured verbs get input boxes); a
+ *   permissions-missing row -> empty form + no input boxes in the zh group
+ *   (empty formI18nKeys && the permDraft.verbs || [] right arm);
+ * - Save: values.verbs/scopes taken directly ->
+ *   setAdminFunctionPermissions(fid,
+ *   {verbs, scopes, defaults: draft.slice(), i18n_zh: only non-empty-string
+ *   keys}) -> success toast + modal closes + re-fetch; i18n_zh only collects
+ *   keys with a value that is a string (a verb whose initialValue '' stays out
+ *   of the payload);
+ * - Dynamic zh inputs: appending to the verbs tags -> onChange setFormI18nKeys
+ *   -> the zh group immediately renders the new verb's input box (the
+ *   formI18nKeys left arm) -> its value enters the payload;
+ * - Save failure: reject Error / non-Error both arms -> error toast +
+ *   return false keeps the modal;
+ * - Cancel: onOpenChange(false) -> setEditing(null) closes.
  *
- * mock 口径：services/api/{functions-enhanced,admin} 三函数 jest.mock；
- * @umijs/max 本地 formatMessage mock——本页 intl 调用全部 **不带
- * defaultMessage**（id-only），mock 取 `defaultMessage ?? id ?? ''` 使
- * 标题/按钮/toast 文案确定性可见（标题 `：${fid}`、编辑链接/成功文案
- * 按 id 断言）；pro-components spread requireActual（ProTable/ModalForm/
- * ProFormSelect 真实实现）+ PageContainer 桩；antd App 真实包裹
- * （App.useApp().message 真实例，toast 经 portal 断言文本）。
+ * Mock setup: the three services/api/{functions-enhanced,admin} functions via
+ * jest.mock; a local @umijs/max formatMessage mock -- this page's intl calls
+ * carry NO defaultMessage (id-only), and the mock returns
+ * `defaultMessage ?? id ?? ''` making titles/buttons/toasts deterministically
+ * visible (the title's colon-fid suffix, the edit link and the success copy
+ * asserted by id); pro-components spread requireActual (real ProTable/
+ * ModalForm/ProFormSelect) + a PageContainer stub; a real antd App wrapper
+ * (a real App.useApp().message instance; toast text asserted through the
+ * portal).
  *
- * 附带修定（回归锁定，已落生产代码）：编辑动作原为「先 setEditing 后
- * await fetchPermissions」——ModalForm 内容在 open 翻真时即以旧 permDraft
- * （首次 {}）挂载，而 antd initialValue 挂载后不随 prop 变化重放：
- * ① 编辑态 verbs/scopes tags 恒空显示（placeholder 常驻）；② 因 tags
- * onChange 整组覆盖 store 值，追加/删减任一 tag 后 values.verbs 即为
- * 手工小集合，提交把既有 verbs/scopes/i18n 静默丢弃（保存丢值）；
- * ③ form store 跨开合存活（无 destroyOnHidden），二次编辑沿用首开旧值。
- * 修定 = 先取权限再与 setEditing 同批落 state + formI18nKeys 开启重置 +
- * modalProps.destroyOnHidden；「编辑回显 read/write tags」「追加 exec 后
- * i18n_zh 仍含 read」两组断言即回归锁（修定前实跑取证：tags 恒空、
- * zh 输入框只随手工键渲染）。
+ * Incidental fix (regression-locked; landed in production code): editing used
+ * to setEditing first and await fetchPermissions after -- ModalForm content
+ * mounted at open-flip-true with the stale permDraft ({} the first time), and
+ * antd initialValue does not replay on prop changes after mount:
+ * (1) in edit mode the verbs/scopes tags always displayed empty (placeholder
+ * forever); (2) because the tags onChange overwrites the whole store group,
+ * after adding/removing a single tag values.verbs became the small manual set,
+ * and submitting silently dropped the existing verbs/scopes/i18n (save losing
+ * values); (3) the form store survived across open/close (no destroyOnHidden),
+ * so a second edit reused the first open's stale values.
+ * Fix = fetch permissions first and land state in the same batch as setEditing
+ * + reset formI18nKeys on open + modalProps.destroyOnHidden; the two assertion
+ * groups "edit echoes read/write tags" and "after appending exec, i18n_zh
+ * still contains read" are the regression locks (pre-fix live evidence: tags
+ * always empty, the zh inputs rendered only for manually-added keys).
  *
- * 现状锁定 / 边界（诚实清单，不造假用例不删防御分支）：
- * 1. fetchSummary 的 `Array.isArray(res)` 右翼——getFunctionSummary 归一
- *    层恒返 FunctionSummary[]（FunctionSummaryListResponse | Raw[] 统一），
- *    resolve 非数组违反返回类型即造假，登记。
- * 2. `perm || {}` 右翼——getAdminFunctionPermissions 恒返
- *    `res?.permissions || {}`，null/undefined 形态违反返回类型，登记；
- *    {} 形态经缺 permissions 行真实覆盖（表单空态 + 空表单直提链）。
- * 3. onFinish 的 `values.verbs || permDraft.verbs || []` 三段链——满配置
- *    行走左翼（表单值直取）；缺 permissions 行空表单直提走中+尾翼
- *    （values.verbs undefined → draft undefined → []，scopes/defaults
- *    同族），均真实覆盖。`values.verbs` 为「左值但 draft 有值」的混合态
- *    仅修定前的竞态存在（弹窗先挂载后落 draft），修定后不可达。
- * 4. `(verbs || [])`（forEach 收集处）——verbs 是链结果恒真值，
- *    右翼防御性登记。
- * 5. verbs Select onChange 的 `(vals as string[]) || []` 右翼——antd tags
- *    模式 onChange 恒传数组，登记。
- * 6. reload/onFinish 的 `e instanceof Error` 双翼均真实触达（Error/
- *    字符串 reject）；i18n 收集的 `typeof val === 'string'` 非 string 翼
- *    ——ProFormText 值恒 string|undefined，登记。
- * 7. 编辑 onClick 无 catch——fetchPermissions reject 成 unhandled
- *    rejection 且弹窗不开（修定后先取数后开窗），同族页面既有口径，
- *    不造假 reject 场景。
+ * Status-quo locks / boundaries (honest list; no fabricated cases, no
+ * defensive branch deletions):
+ * 1. fetchSummary's `Array.isArray(res)` right arm -- the getFunctionSummary
+ *    normalize layer always returns FunctionSummary[] (unifying
+ *    FunctionSummaryListResponse | Raw[]); resolving a non-array violates the
+ *    return type and counts as fabrication. Registered.
+ * 2. The `perm || {}` right arm -- getAdminFunctionPermissions always returns
+ *    `res?.permissions || {}`; null/undefined shapes violate the return type,
+ *    registered; the {} shape is genuinely covered via the permissions-missing
+ *    row (empty form state + the empty-form direct-submit chain).
+ * 3. onFinish's three-segment `values.verbs || permDraft.verbs || []` chain --
+ *    fully-configured rows take the left arm (form values directly); a
+ *    permissions-missing row's empty-form direct submit takes the middle+tail
+ *    arms (values.verbs undefined -> draft undefined -> []; scopes/defaults in
+ *    the same family), all genuinely covered. The mixed state "values.verbs is
+ *    a left value while draft has data" existed only in the pre-fix race (the
+ *    modal mounted before the draft landed) and is unreachable after the fix.
+ * 4. `(verbs || [])` (the forEach collection site) -- verbs is the chain result
+ *    and always truthy; the right arm is registered as defensive.
+ * 5. The verbs Select onChange's `(vals as string[]) || []` right arm -- antd
+ *    tags-mode onChange always passes an array. Registered.
+ * 6. reload/onFinish's `e instanceof Error` both arms are genuinely reached
+ *    (Error / string rejects); the i18n collection's non-string arm of
+ *    `typeof val === 'string'` -- ProFormText values are always
+ *    string|undefined. Registered.
+ * 7. The edit onClick has no catch -- a fetchPermissions reject becomes an
+ *    unhandled rejection and the modal never opens (post-fix: fetch first,
+ *    then open); the established stance across sibling pages, no fabricated
+ *    reject scenarios.
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -84,7 +104,7 @@ jest.mock('@/services/api/admin', () => ({
   setAdminFunctionPermissions: jest.fn(),
 }));
 
-// 本页 intl 全部 id-only（无 defaultMessage）——mock 回 id 使文案可见
+// This page's intl is all id-only (no defaultMessage) -- the mock returns the id so copy is visible
 jest.mock('@umijs/max', () => {
   const fmt = (opts: { id?: string; defaultMessage?: string }, values?: Record<string, string>) => {
     let msg = opts.defaultMessage ?? opts.id ?? '';
@@ -115,8 +135,8 @@ const mSetPerms = setAdminFunctionPermissions as jest.MockedFunction<
   typeof setAdminFunctionPermissions
 >;
 
-// 行 1：满配置（verbs/scopes/defaults/i18n_zh）；行 2：缺 permissions 字段
-// （列渲染右翼 + 空表单）；行 3：permissions 空对象（空数组左翼）
+// Row 1: fully configured (verbs/scopes/defaults/i18n_zh); row 2: missing the permissions field
+// (column-render right arm + empty form); row 3: empty permissions object (the empty-array left arm)
 const ROWS = [
   {
     id: 'fn.edit.full',
@@ -136,7 +156,7 @@ function renderPage() {
   return render(<PermissionsPage />);
 }
 
-/** ModalForm 主提交按钮（footer 内主按钮） */
+/** The ModalForm primary submit button (the primary button inside the footer) */
 function footerOk() {
   const footer = document.querySelector('.ant-modal-footer') as HTMLElement;
   return within(footer).getByRole('button', { name: /确\s*认/ });
@@ -164,12 +184,12 @@ describe('函数权限配置 挂载与列表', () => {
     const table = document.querySelector('.ant-table') as HTMLElement;
     expect(within(table).getByText('fn.edit.full')).toBeInTheDocument();
     expect(within(table).getByText('全量函数')).toBeInTheDocument();
-    // verbs/scopes Tag（列 title 均为 id 串，Tag 文本才是业务值）
+    // verbs/scopes Tags (column titles are id strings; the Tag text is the business value)
     expect(within(table).getAllByText('read').length).toBeGreaterThan(0);
     expect(within(table).getByText('write')).toBeInTheDocument();
     expect(within(table).getByText('game')).toBeInTheDocument();
     expect(within(table).getByText('env')).toBeInTheDocument();
-    // 编辑链接按 id 串渲染 ×3（intl id-only）
+    // The edit link renders per id string, x3 (intl id-only)
     expect(screen.getAllByText('pages.permissions.edit.button')).toHaveLength(3);
   });
 
@@ -190,8 +210,8 @@ describe('函数权限配置 挂载与列表', () => {
     renderPage();
     expect(await screen.findByText('summary down')).toBeInTheDocument();
 
-    // 非 Error（字符串）wing：e instanceof Error false → formatMessage(id)
-    // （首个 render 未卸载、其 toast 为 'summary down'，id 文案仅第二渲染 1 份）
+    // Non-Error (string) wing: e instanceof Error false -> formatMessage(id)
+    // (the first render never unmounted and its toast says 'summary down', so the id copy appears once, in the second render)
     mSummary.mockRejectedValueOnce('raw string' as never);
     renderPage();
     expect(await screen.findAllByText('pages.permissions.load.error')).toHaveLength(1);
@@ -214,15 +234,15 @@ describe('函数权限配置 编辑弹窗', () => {
         'pages.permissions.configure：fn.edit.full',
       );
     });
-    // verbs/scopes tags 回显（弹窗内两个 Select 根 textContent）
+    // verbs/scopes tags echoed (the two Select roots' textContent inside the modal)
     const selects = () =>
       Array.from(document.querySelectorAll('.ant-modal .ant-select')) as HTMLElement[];
     await waitFor(() => expect(selects()[0]?.textContent).toContain('read'));
     expect(selects()[0].textContent).toContain('write');
     expect(selects()[1].textContent).toContain('game');
-    // 中文输入回显：read → '读'（write 的 '' 不回显非空值）
+    // zh input echo: read -> the zh label for read (write's '' echoes no non-empty value)
     expect(screen.getByDisplayValue('读')).toBeInTheDocument();
-    // 仅 read/write 两键出输入框（formI18nKeys 空 → permDraft.verbs 右支）
+    // Only the read/write keys get input boxes (empty formI18nKeys -> the permDraft.verbs right branch)
     expect(screen.getAllByDisplayValue('读')).toHaveLength(1);
     const modal = document.querySelector('.ant-modal') as HTMLElement;
     expect(
@@ -246,16 +266,16 @@ describe('函数权限配置 编辑弹窗', () => {
     });
     expect(
       document.querySelectorAll('.ant-modal .ant-select input, .ant-modal input').length,
-    ).toBeGreaterThanOrEqual(2); // verbs + scopes 两个 tags 输入
-    // 中文组无任何 ProFormText 输入（无 placeholder 动态框）
+    ).toBeGreaterThanOrEqual(2); // the verbs + scopes tag inputs
+    // The zh group renders no ProFormText inputs (no placeholder-driven dynamic boxes)
     expect(
       document.querySelectorAll(
         '.ant-modal input[placeholder="pages.permissions.verb.chinese.placeholder"]',
       ).length,
     ).toBe(0);
 
-    // 空表单直提：values.verbs/scopes undefined → `|| permDraft.* || []` 中尾
-    // 翼全链落 []（defaults 同 (draft || []).slice() 右翼）+ i18n_zh 空对象
+    // Empty-form direct submit: values.verbs/scopes undefined -> the middle/tail
+    // arms of `|| permDraft.* || []` land [] across the chain (defaults likewise via the (draft || []).slice() right arm) + i18n_zh as an empty object
     fireEvent.click(footerOk());
     await waitFor(() => expect(mSetPerms).toHaveBeenCalledTimes(1));
     expect(mSetPerms).toHaveBeenCalledWith('fn.bare', {
@@ -284,11 +304,11 @@ describe('函数权限配置 编辑弹窗', () => {
       verbs: ['read', 'write'],
       scopes: ['game', 'env'],
       defaults: [{ role: 'admin', verbs: ['read'] }],
-      i18n_zh: { read: '读' }, // write 的 initialValue '' 为 falsy → 不进 payload
+      i18n_zh: { read: '读' }, // write's initialValue '' is falsy -> stays out of the payload
     });
     expect(await screen.findByText('pages.permissions.save.success')).toBeInTheDocument();
     await waitFor(() => expect(mSummary).toHaveBeenCalledTimes(2));
-    // 关闭（ModalForm 无 destroyOnHidden → display:none 残留或卸载二择）
+    // Close (ModalForm without destroyOnHidden -> either a display:none leftover or unmount)
     await waitFor(() => {
       const modal = document.querySelector('.ant-modal') as HTMLElement | null;
       if (modal) expect(modal.style.display).toBe('none');
@@ -305,7 +325,7 @@ describe('函数权限配置 编辑弹窗', () => {
     fireEvent.click(within(row).getByText('pages.permissions.edit.button'));
     await waitFor(() => expect(screen.getByDisplayValue('读')).toBeInTheDocument());
 
-    // verbs tags 追加 exec：Enter 提交首 token
+    // Appending exec to the verbs tags: Enter submits the first token
     const verbsSelect = document.querySelectorAll('.ant-modal .ant-select')[0] as HTMLElement;
     const input = verbsSelect.querySelector('input') as HTMLInputElement;
     fireEvent.mouseDown(verbsSelect);
@@ -313,7 +333,7 @@ describe('函数权限配置 编辑弹窗', () => {
     fireEvent.keyDown(input, { key: 'Enter', code: 'Enter', keyCode: 13 });
     await waitFor(() => expect(verbsSelect.textContent).toContain('exec'));
 
-    // formI18nKeys → [read, write, exec]，中文组即时渲染第三个输入框
+    // formI18nKeys -> [read, write, exec]; the zh group immediately renders a third input box
     const zhInputs = () =>
       Array.from(
         document.querySelectorAll(
@@ -350,7 +370,7 @@ describe('函数权限配置 编辑弹窗', () => {
     mSetPerms.mockRejectedValueOnce('raw fail' as never);
     fireEvent.click(footerOk());
     expect(await screen.findAllByText('pages.permissions.save.error')).toHaveLength(1);
-    // return false → 弹窗保持
+    // return false -> the modal stays
     expect((document.querySelector('.ant-modal') as HTMLElement).style.display).not.toBe('none');
   });
 

@@ -1,14 +1,18 @@
 /*
- * 探针在线汇总卡测试（agent-health-recovery-review §13.2）
+ * Probe online summary card tests (agent-health-recovery-review §13.2)
  *
- * 回归要点：
- *  - 异常行前置排序（先看有问题的）
- *  - checked=0 不显示 100%（没测过 ≠ 全成功）
- *  - 在线趋势「未接入」灰态常驻，不静默消失
- *  - 加载失败走行内 Alert，清空旧数据不残留陈旧结论
- *  - 协议目标按失败阶段区分 不可达 / 协议失败 / 已验证（§5.5.3 标注面）
- *  - 声明协议期望的 L1 目标标 可达≠可用 + 未接入协议探测（reachable-unverified）
- *  - 旧版 agent 未上报类型时不伪造类型值
+ * Regression points:
+ *  - unhealthy rows sort first (problems surface first)
+ *  - checked=0 shows no 100% (never tested is not all-success)
+ *  - the online trend's not-integrated gray state persists and never silently
+ *    disappears
+ *  - load failure renders the inline Alert and clears stale data without
+ *    leaving stale conclusions
+ *  - protocol targets distinguish unreachable / protocol-failure / verified by
+ *    failure phase (the §5.5.3 label surface)
+ *  - L1 targets declaring protocol expectations are labeled reachable-not-
+ *    usable + not-integrated protocol probing (reachable-unverified)
+ *  - no fabricated type values when a legacy agent reports no type
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -94,8 +98,8 @@ const ROW_NO_SAMPLE = {
   lastReportAt: '2026-10-14T12:00:00Z',
 };
 
-// 协议目标：phase=dial = 未进协议交互（不可达），phase=login = 握手半途失败，
-// 无 phase 且 available = 已验证。
+// Protocol targets: phase=dial = never entered protocol interaction (unreachable),
+// phase=login = handshake failed midway, no phase + available = verified.
 const ROW_PROTOCOL_FAILED = {
   agentId: 'agent-b',
   target: 'mc-login',
@@ -134,8 +138,8 @@ const ROW_PROTOCOL_OK = {
   lastReason: undefined,
 };
 
-// reachable-unverified（§5.5.3 状态 2）：目标声明了协议期望（protocolExpected）
-// 但只落在 tcp 层——L1 探到 ≠ 协议可用，卡上灰态标注而不是伪装成已验证。
+// reachable-unverified (§5.5.3 state 2): the target declares protocol expectations (protocolExpected)
+// but only lands at the tcp layer -- an L1 hit is not protocol usability, so the card shows the gray annotation instead of pretending verified.
 const ROW_REACHABLE_UNVERIFIED = {
   agentId: 'agent-b',
   target: 'gw-tcp',
@@ -166,14 +170,14 @@ describe('Ops/Nodes 探针汇总卡', () => {
 
     await screen.findByText('redis');
     expect(screen.getByText('mysql')).toBeInTheDocument();
-    // 异常证据照实呈现：不可用标签 + 窗口秒数 + 失败原因
+    // Unhealthy evidence presented as-is: the unavailable label + window seconds + the failure reason
     expect(screen.getByText('不可用')).toBeInTheDocument();
     expect(screen.getByText('4.2s')).toBeInTheDocument();
     expect(screen.getByText('dial tcp: i/o timeout')).toBeInTheDocument();
     expect(screen.getByText('可用')).toBeInTheDocument();
 
     const rows = screen.getAllByRole('row');
-    // 表头 + 两行数据，异常行在前
+    // Header + two data rows, unhealthy row first
     expect(rows[1]).toHaveTextContent('redis');
     expect(rows[2]).toHaveTextContent('mysql');
   });
@@ -187,7 +191,7 @@ describe('Ops/Nodes 探针汇总卡', () => {
 
     await screen.findByText('postgres');
     expect(screen.queryByText('100.0%')).not.toBeInTheDocument();
-    // 平台级行标注而不留空
+    // Platform-level rows get a label instead of a blank
     expect(screen.getByText('平台级')).toBeInTheDocument();
   });
 
@@ -231,13 +235,13 @@ describe('Ops/Nodes 探针汇总卡', () => {
     renderSection();
 
     await screen.findByText('mc-login');
-    // dial 失败 = 未进协议交互 → 不可达；登录半途失败 → 协议失败·阶段名
+    // dial failure = never entered protocol interaction -> unreachable; login failing midway -> protocol-failure with the phase name
     expect(screen.getByText('不可达')).toBeInTheDocument();
     expect(screen.getByText('协议失败·login')).toBeInTheDocument();
-    // 协议目标成功 = 已验证（状态 4），不退回含糊的「可用」
+    // Protocol target success = verified (state 4), never regressing to the vague available label
     expect(screen.getByText('已验证')).toBeInTheDocument();
     expect(screen.queryByText('可用')).not.toBeInTheDocument();
-    // 标注不取代证据：失败原因原文仍在同行
+    // The annotation does not replace evidence: the failure reason text stays on the same row
     expect(screen.getByText(/protocol failed at step 2 \(login\)/)).toBeInTheDocument();
   });
 
@@ -250,9 +254,9 @@ describe('Ops/Nodes 探针汇总卡', () => {
 
     await screen.findByText('mc-ok');
     expect(screen.getByText('mysql')).toBeInTheDocument();
-    // 仅协议行携带类型列文本：未上报类型的行不猜类型（恰好一处）
+    // Only protocol rows carry type column text: rows without a reported type get no guessed type (exactly one spot)
     expect(screen.getAllByText('protocol:minecraft')).toHaveLength(1);
-    // 协议行标「已验证」，未声明协议期望的 L1 行仍标「可用」（不误标灰态）
+    // The protocol row is labeled verified; the L1 row without declared protocol expectations still gets the available label (no wrongful gray state)
     expect(screen.getByText('已验证')).toBeInTheDocument();
     expect(screen.getByText('可用')).toBeInTheDocument();
     expect(screen.queryByText('未接入协议探测')).not.toBeInTheDocument();
@@ -266,12 +270,12 @@ describe('Ops/Nodes 探针汇总卡', () => {
     renderSection();
 
     await screen.findByText('gw-tcp');
-    // 只有一处可达未验证 + 一处副灰标签：声明位驱动，不猜类型
+    // Exactly one reachable-unverified + one secondary gray label: declaration-driven, no guessed types
     expect(screen.getByText('可达≠可用')).toBeInTheDocument();
     expect(screen.getByText('未接入协议探测')).toBeInTheDocument();
     expect(screen.getByText('可用')).toBeInTheDocument();
     expect(screen.queryByText('已验证')).not.toBeInTheDocument();
-    // 声明位不污染正常态证据：计数照实、无失败原因
+    // The declaration bit does not pollute healthy evidence: counts as-is, no failure reason
     expect(screen.getAllByText('20 / 0')).toHaveLength(2);
   });
 
@@ -281,7 +285,7 @@ describe('Ops/Nodes 探针汇总卡', () => {
       rows: [
         { ...ROW_OK, target: 'login-gw', targetCategory: 'game' },
         { ...ROW_BAD, target: 'payment', targetCategory: 'third_party' },
-        { ...ROW_NO_SAMPLE, target: 'legacy' }, // 无类别位 = 未分类
+        { ...ROW_NO_SAMPLE, target: 'legacy' }, // no category bit = unclassified
       ],
     });
     renderSection();
@@ -299,12 +303,12 @@ describe('Ops/Nodes 探针汇总卡', () => {
     });
     renderSection();
 
-    // 初次加载：不带类别参数（全部）。
+    // First load: no category param (all).
     await screen.findByText('mysql');
     expect(getOpsProbeSummary).toHaveBeenLastCalledWith(undefined);
 
-    // 打开筛选下拉并选择「游戏」（antd6 无 .ant-select-selector：mouseDown 落
-    // .ant-select 根；option 在 dropdown portal，点可见 content 冒泡触发 onSelect）。
+    // Open the filter dropdown and pick the game option (antd6 has no
+    // .ant-select-selector: mouseDown lands on the .ant-select root; the option lives in the dropdown portal, clicking its visible content bubbles to onSelect).
     fireEvent.mouseDown(document.querySelector('.ant-select') as HTMLElement);
     const dropdown = document.querySelector('.ant-select-dropdown') as HTMLElement;
     expect(dropdown).not.toBeNull();
@@ -315,7 +319,7 @@ describe('Ops/Nodes 探针汇总卡', () => {
     await waitFor(() => {
       expect(getOpsProbeSummary).toHaveBeenLastCalledWith('game');
     });
-    // 筛选后数据照常渲染（mock 复用同一行集）。
+    // After filtering the data renders as usual (the mock reuses the same row set).
     await screen.findByText('mysql');
   });
 
@@ -338,7 +342,7 @@ describe('Ops/Nodes 探针汇总卡', () => {
       expect(getOpsProbeSummary).toHaveBeenLastCalledWith('game');
     });
 
-    // 再切回「全部」：不带类别参数重查。
+    // Switch back to all: re-query without the category param.
     fireEvent.mouseDown(document.querySelector('.ant-select') as HTMLElement);
     dropdown = document.querySelector('.ant-select-dropdown') as HTMLElement;
     fireEvent.click(

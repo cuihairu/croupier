@@ -1,4 +1,4 @@
-/** 预览模拟数据模式：开启时不调用真实函数，按 outputSchema 渲染假数据。 */
+/** Preview mock-data mode: when enabled, real functions are not called and fake data renders per outputSchema. */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -15,8 +15,8 @@ jest.mock('@/services/api/functions', () => ({
   listDescriptors: jest.fn(async () => []),
 }));
 
-// 重 DOM 套件（PreviewRuntime 全量渲染）在 coverage instrumentation 负载下
-// 撞默认 5s 用例预算（隔离跑恒绿），与 Ops/Jobs 等重 suite 同法放宽
+// The heavy DOM suite (full PreviewRuntime rendering) hits the default 5s per-test
+// budget under coverage instrumentation load (isolated runs stay green); widen it the same way as Ops/Jobs and the other heavy suites
 jest.setTimeout(20000);
 
 const mockedInvoke = invokeFunction as unknown as jest.Mock;
@@ -67,7 +67,7 @@ describe('PreviewRuntime 模拟数据模式', () => {
     renderPreview(tree());
     expect(screen.getByText('数据来源')).toBeInTheDocument();
 
-    // 默认开（安全预览）→ 点执行 → 假数据渲染（radio 选择列出现），真实调用未发生
+    // Default on (safe preview) -> click execute -> fake data renders (the radio choice column appears), no real call happened
     fireEvent.click(screen.getByRole('button', { name: /执\s*行/ }));
     await waitFor(() => {
       expect(document.querySelectorAll('input[type="radio"]').length).toBeGreaterThan(0);
@@ -79,22 +79,22 @@ describe('PreviewRuntime 模拟数据模式', () => {
     mockedInvoke.mockResolvedValue({ data: { items: [{ uid: 'real-1' }], total: 1 } });
     renderPreview(tree());
 
-    // 默认模拟开 → 先关，走真实调用路径
-    fireEvent.click(screen.getByRole('switch')); // 关
+    // Mock defaults on -> turn it off first to exercise the real-call path
+    fireEvent.click(screen.getByRole('switch')); // off
     fireEvent.click(screen.getByRole('button', { name: /执\s*行/ }));
     await waitFor(() => expect(screen.getByText('real-1')).toBeInTheDocument());
     expect(mockedInvoke).toHaveBeenCalledTimes(1);
 
-    // 开 → 模拟执行（假数据替换，真实调用不增加）
-    fireEvent.click(screen.getByRole('switch')); // 开
+    // On -> mock execution (fake data substituted, real-call count unchanged)
+    fireEvent.click(screen.getByRole('switch')); // on
     fireEvent.click(screen.getByRole('button', { name: /执\s*行/ }));
     await waitFor(() => {
       expect(document.querySelectorAll('input[type="radio"]').length).toBeGreaterThan(0);
     });
     expect(mockedInvoke).toHaveBeenCalledTimes(1);
 
-    // 关 → 回真实调用
-    fireEvent.click(screen.getByRole('switch')); // 关
+    // Off -> back to real calls
+    fireEvent.click(screen.getByRole('switch')); // off
     fireEvent.click(screen.getByRole('button', { name: /执\s*行/ }));
     await waitFor(() => expect(mockedInvoke).toHaveBeenCalledTimes(2));
   });
@@ -110,7 +110,7 @@ describe('PreviewRuntime 模拟数据空态提示', () => {
       </App>,
     );
     fireEvent.click(screen.getByRole('button', { name: /执\s*行/ }));
-    // 兜底假数据：player.list 匹配 *.list 模式 → 生成 items 数组 → 表格渲染行
+    // Fallback fake data: player.list matches the *.list pattern -> an items array is generated -> the table renders rows
     await waitFor(() => {
       expect(document.querySelectorAll('input[type="radio"]').length).toBeGreaterThan(0);
     });
@@ -118,13 +118,13 @@ describe('PreviewRuntime 模拟数据空态提示', () => {
   });
 });
 
-// BUG-033 回归：内置组件模板（服务端 generator 产物）fnTable 固定 columns: []，
-// mock 假数据已生成但渲染消费端取不到/取错——此前三个病灶：
-// ① 列回退取 outputSchema 顶层属性（列表形态取到 items/total，items 列裸渲染
-//    对象数组崩）；② 行提取只认 payload.items（数组字段名非 items 时永远取不到）；
-// ③ 函数未注册时 schemaProperties(undefined)=[] 零列空表。
+// BUG-033 regression: the built-in component template (server generator output)
+// pins fnTable to columns: [], and the mock fake data was generated but the render
+// consumer could not fetch it or fetched the wrong thing -- three prior lesions:
+// (1) the column fallback took outputSchema top-level properties (list shapes yielded
+// items/total, and a bare-rendered items column of object arrays crashed); (2) row extraction only recognized payload.items (an array field not named items was never found); (3) with the function unregistered, schemaProperties(undefined)=[] produced a zero-column empty table.
 describe('PreviewRuntime 组件模板内置形态（BUG-033）', () => {
-  // 服务端 generator.go 内置模板的 fnTable 形态：columns:[] + autoRun:true
+  // The fnTable shape of the server generator.go built-in template: columns:[] + autoRun:true
   function bareTableTree(): PageNode[] {
     return [
       {
@@ -168,11 +168,11 @@ describe('PreviewRuntime 组件模板内置形态（BUG-033）', () => {
         />
       </App>,
     );
-    // mock 行 0 的 uid = u-1001（mockStringByField 启发式）
+    // Mock row 0's uid = u-1001 (mockStringByField heuristic)
     await waitFor(() => {
       expect(screen.getByText('u-1001')).toBeInTheDocument();
     });
-    // 列头是行字段 uid/nickname，而非顶层 items/total
+    // Column headers are the row fields uid/nickname, not the top-level items/total
     expect(screen.getByText('uid')).toBeInTheDocument();
     expect(screen.getByText('nickname')).toBeInTheDocument();
   });
@@ -183,7 +183,7 @@ describe('PreviewRuntime 组件模板内置形态（BUG-033）', () => {
         <PreviewRuntime tree={bareTableTree()} fnById={new Map()} />
       </App>,
     );
-    // generateFallbackMockData：player.list 命中 *.list → items 3 行，id=mock-1001…
+    // generateFallbackMockData: player.list hits *.list -> items with 3 rows, id=mock-1001...
     await waitFor(() => {
       expect(screen.getByText('mock-1001')).toBeInTheDocument();
     });
@@ -227,7 +227,7 @@ describe('PreviewRuntime 组件模板内置形态（BUG-033）', () => {
               type: 'object',
               properties: {
                 uid: { type: 'string' },
-                // 行内嵌套对象：rowFieldsOf 把它列为列，单元格走 JSON 序列化
+                // Nested object in a row: rowFieldsOf lists it as a column, the cell goes through JSON serialization
                 meta: { type: 'object', properties: { zone: { type: 'string' } } },
               },
             },
@@ -246,7 +246,7 @@ describe('PreviewRuntime 组件模板内置形态（BUG-033）', () => {
     await waitFor(() => {
       expect(screen.getByText('u-1001')).toBeInTheDocument();
     });
-    // meta 列对象值 → JSON 字符串（含 zone），不再是 React 非法子节点（3 行各一）
+    // meta column object value -> JSON string (zone included), no longer an invalid React child (one per row, 3 total)
     expect(screen.getAllByText(/"zone"/).length).toBe(3);
   });
 });

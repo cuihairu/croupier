@@ -1,10 +1,12 @@
-/** CanvasNode（画布节点）覆盖：spanOf 四路（缺省 24/非数字/<4/>24 归 24/
- * 合法原值）、标题回退链（title→content→def.name→type）、sectionKey Tag
- * （空串不显）、button 动作 Tag 两态与点击绑定、autoRun·dialog Tag、
- * 复制/删除/点击选中/手柄 stopPropagation、右键菜单六项（disabled 态与
- * 回调派发）、container 子节点渲染（选中边框/删除/右键 up·down 含边界
- * disabled/未注册子节点 null）、editHint 条件（depth 与类型）、右缘调宽
- * （px→24 栅格·clamp·tabs 无手柄）、未注册类型 null。 */
+/** CanvasNode coverage: the four spanOf arms (missing 24 / non-numeric / <4 and
+ * >24 both clamp to 24 / valid value passes through), the title fallback chain
+ * (title->content->def.name->type), the sectionKey Tag (empty string hidden),
+ * button action Tag two states with click binding, autoRun and dialog Tags,
+ * copy/delete/click-select/handle stopPropagation, the six context-menu entries
+ * (disabled states and callback dispatch), container child rendering (selected
+ * border / delete / context up-down with boundary disabled / unregistered child
+ * null), editHint conditions (depth and type), right-edge resize (px->24 grid,
+ * clamp, tabs without a handle), unregistered type null. */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { CanvasNode } from '../CanvasNode';
@@ -71,15 +73,16 @@ function renderNode(options: RenderOptions = {}) {
   return render(<CanvasNode {...props} />);
 }
 
-/** 右缘调宽手柄（col-resize 定位）。 */
+/** The right-edge resize handle (located by col-resize). */
 const resizeHandle = (c: HTMLElement) => c.querySelector('[style*="col-resize"]') as HTMLElement;
 
-/** jsdom 无 PointerEvent：fireEvent.pointerDown 会丢 clientX，
- * 用 MouseEvent 构造器派发（事件名任意，React 合成事件读 nativeEvent.clientX）。 */
+/** jsdom lacks PointerEvent: fireEvent.pointerDown loses clientX,
+ * so dispatch via the MouseEvent constructor (event name is arbitrary; React
+ * synthetic events read nativeEvent.clientX). */
 const pointer = (el: Element | Window, type: string, x?: number) =>
   el.dispatchEvent(new MouseEvent(type, { clientX: x, bubbles: true }));
 
-/** 打开右键菜单并点菜单项。 */
+/** Open the context menu and click a menu item. */
 const clickMenuItem = (label: string) => {
   const item = screen
     .getAllByText(label)
@@ -100,7 +103,7 @@ describe('渲染', () => {
     expect(screen.getByText('标题优先')).toBeInTheDocument();
 
     const { unmount } = renderNode({ node: { id: 'b', type: 'text', props: {} } });
-    // text 无 title 无 content → def.name（Preview 空态也显示组件名，多元素并存）
+    // text with no title and no content -> def.name (the Preview empty state also shows the component name; multiple elements coexist)
     const textDef = getComponent('text');
     expect(screen.getAllByText(String(textDef?.name ?? '')).length).toBeGreaterThanOrEqual(1);
     unmount();
@@ -152,7 +155,7 @@ describe('渲染', () => {
     expect(screen.getByText('拖手柄排序 · 拖右缘调宽 · 点击配置')).toBeInTheDocument();
     unmount();
 
-    // modal/text/tabs 不显示 editHint
+    // modal/text/tabs show no editHint
     const { unmount: u2 } = renderNode({ node: { id: 't2', type: 'text', props: {} } });
     expect(screen.queryByText('拖手柄排序 · 拖右缘调宽 · 点击配置')).not.toBeInTheDocument();
     u2();
@@ -161,7 +164,7 @@ describe('渲染', () => {
     });
     expect(screen.queryByText('拖手柄排序 · 拖右缘调宽 · 点击配置')).not.toBeInTheDocument();
     u3();
-    // depth>0 也不显示
+    // depth>0 hides it too
     const { unmount: u4 } = renderNode({
       node: { id: 't4', type: 'fnTable', props: {} },
       depth: 1,
@@ -286,7 +289,7 @@ describe('右缘调宽', () => {
     pointer(window, 'pointermove', -2000);
     expect(onSpanChange).toHaveBeenLastCalledWith(4);
     pointer(window, 'pointerup');
-    // up 后监听已移除：后续 move 不再派发
+    // After up the listener is removed: later move events dispatch nothing
     pointer(window, 'pointermove', 5000);
     expect(onSpanChange).toHaveBeenCalledTimes(1);
   });
@@ -335,7 +338,7 @@ describe('container 子节点', () => {
 
   it('渲染子节点（未注册子跳过）；spanOf 作用于 Col', () => {
     const { container } = renderNode({ node: containerNode() });
-    // Preview 与装饰层可能同文本并存，断言存在即可
+    // The Preview and the decoration layer may render the same text side by side; assert existence only
     expect(screen.getAllByText('子一').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('子二').length).toBeGreaterThanOrEqual(1);
     const cols = container.querySelectorAll('.ant-col');
@@ -356,18 +359,20 @@ describe('container 子节点', () => {
     expect(cols[1].className).toContain('ant-col-8');
   });
 
-  /** 子节点交互块（padding:6px 的 dashed div；Container.Preview 空态占位
-   * 也是 dashed 但无 padding——按文本定位会命中两处，块本身才有交互）。 */
+  /** The child interaction block (the dashed div with padding:6px; the
+   * Container.Preview empty-state placeholder is dashed too but without
+   * padding -- text-based lookup would hit two spots; only the block itself
+   * hosts the interactions). */
   const childBlock = (c: HTMLElement, idx: number) =>
     c.querySelectorAll('[style*="padding: 6px"]')[idx] as HTMLElement;
 
-  /** 找子节点右键菜单项（多次 contextMenu 的菜单 portal 共存，取最新一个）。 */
+  /** Find a child context-menu item (menus from repeated contextMenu calls coexist in portals; take the newest). */
   const lastMenuItem = (label: string) => {
     const items = screen.getAllByText(label).filter((el) => el.closest('.ant-dropdown-menu-item'));
     return items[items.length - 1] as HTMLElement;
   };
 
-  /** 点子节点右键菜单项。 */
+  /** Click a child context-menu item. */
   const clickChildMenuItem = (label: string) => {
     fireEvent.click(lastMenuItem(label));
   };
@@ -383,10 +388,10 @@ describe('container 子节点', () => {
     unmount();
 
     const { container: c2 } = renderNode({ node: containerNode() });
-    // 未选中子块为虚线边框
+    // Unselected child block has a dashed border
     expect(c2.querySelectorAll('[style*="dashed"]').length).toBeGreaterThan(0);
 
-    // selectedChildId 命中：实线蓝框
+    // selectedChildId hit: solid blue border
     const { container: c3 } = renderNode({
       node: containerNode(),
       selectedChildId: 'k1',
@@ -398,14 +403,14 @@ describe('container 子节点', () => {
   it('子节点删除按钮（行内 + 右键菜单）', () => {
     const onChildDelete = jest.fn();
     const { container } = renderNode({ node: containerNode(), handlers: { onChildDelete } });
-    // 子块内的行内删除按钮（块内唯一「删除」文本按钮）
+    // The inline delete button inside the child block (the only button whose text is the delete label)
     const del = [...childBlock(container, 1).querySelectorAll('button')].find(
       (btn) => btn.textContent === '删除',
     ) as HTMLElement;
     fireEvent.click(del);
     expect(onChildDelete).toHaveBeenCalledWith('k2');
 
-    // 右键菜单删除
+    // Delete via the context menu
     fireEvent.contextMenu(childBlock(container, 0));
     clickChildMenuItem('删除');
     expect(onChildDelete).toHaveBeenCalledWith('k1');
@@ -413,8 +418,8 @@ describe('container 子节点', () => {
 
   it('子节点右键菜单：上移/下移 + 首末 disabled + 派发方向', () => {
     const onChildMove = jest.fn();
-    // disabled 判定按原始 children 索引：本用例不含未注册占位节点。
-    // 子菜单非受控且互不关闭：每个断言独立渲染，避免上一菜单残留干扰点击。
+    // Disabled decisions use the original children index: this case contains no
+    // unregistered placeholder node. Child menus are uncontrolled and do not close each other: render each assertion independently so a leftover menu cannot interfere with clicks.
     const node = (): PageNode => {
       const n = containerNode();
       (n.children as PageNode[]).pop();
@@ -426,7 +431,7 @@ describe('container 子节点', () => {
       return utils;
     };
 
-    // 首子节点上移禁用（点击不派发）
+    // First child move-up is disabled (the click dispatches nothing)
     let utils = openMenu(0);
     expect(
       (lastMenuItem('上移').closest('.ant-dropdown-menu-item') as HTMLElement).className,
@@ -434,18 +439,18 @@ describe('container 子节点', () => {
     fireEvent.click(lastMenuItem('上移'));
     expect(onChildMove).not.toHaveBeenCalled();
     utils.unmount();
-    // 末子节点下移禁用
+    // Last child move-down is disabled
     utils = openMenu(1);
     expect(
       (lastMenuItem('下移').closest('.ant-dropdown-menu-item') as HTMLElement).className,
     ).toContain('disabled');
     utils.unmount();
-    // 子一向下移动
+    // Move child one down
     utils = openMenu(0);
     clickChildMenuItem('下移');
     expect(onChildMove).toHaveBeenCalledWith('k1', 1);
     utils.unmount();
-    // 子二向上移动
+    // Move child two up
     utils = openMenu(1);
     clickChildMenuItem('上移');
     expect(onChildMove).toHaveBeenCalledWith('k2', -1);

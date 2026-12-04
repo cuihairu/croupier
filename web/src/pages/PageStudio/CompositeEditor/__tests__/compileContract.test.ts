@@ -1,12 +1,14 @@
-/** 契约一致性（「字段对上」硬保证）：compileTree 产物的字段面必须与后端
- * CompositeSectionRequest（internal/service/contract_service.go）的 json tag
- * 完全对齐——多字段会被 Go 静默丢弃，少字段/错形态会被校验拒绝。
- * 本测试用一棵「全特性树」逐区块断言字段白名单与值形态。
+/** Contract consistency (the hard fields-line-up guarantee): compileTree output's
+ * field surface must align exactly with the backend CompositeSectionRequest
+ * (internal/service/contract_service.go) json tags -- extra fields are silently
+ * dropped by Go; missing fields or wrong shapes are rejected by validation.
+ * This test drives a full-feature tree and asserts the field whitelist and
+ * value shapes section by section.
  */
 import { compileTree, decompileToTree } from '../compiler';
 import { type PageNode } from '../model';
 
-/** 后端允许的字段白名单（CompositeSectionRequest json tag 对照）。 */
+/** The backend-allowed field whitelist (mapped against CompositeSectionRequest json tags). */
 const SECTION_ALLOWED_KEYS = [
   'key',
   'group',
@@ -48,9 +50,10 @@ function expectKeysWithin(label: string, value: unknown, allowed: readonly strin
   expect(extra).toEqual([]);
 }
 
-/** 全特性树：覆盖 static / 双函数多实例 / 行操作 / 工具栏按钮 / 事件链 /
- * 显式参数映射（page_state 分支路径 + literal）/ 弹窗分组 / refreshOn /
- * onSuccessRefresh。 */
+/** The full-feature tree: static / two functions with multiple instances / row
+ * actions / toolbar buttons / event chains / explicit param mappings (the
+ * page_state branch path + literal) / modal grouping / refreshOn /
+ * onSuccessRefresh. */
 function buildFullTree(): PageNode[] {
   const table: PageNode = {
     id: 'tbl1',
@@ -167,7 +170,7 @@ function buildFullTree(): PageNode[] {
       functionId: 'player.get',
       title: '玩家详情',
       span: 24,
-      // U10 区块级条件显示：编辑态 {expr,op,value} 编译为 wire 叶子条件
+      // U10 section-level conditional display: the edit-state {expr,op,value} compiles into the wire leaf condition
       visibleWhen: { expr: '{{filterForm.values.mode}}', op: 'equals', value: 'advanced' },
     },
   };
@@ -176,7 +179,7 @@ function buildFullTree(): PageNode[] {
     type: 'fnTable',
     props: { functionId: 'player.list', title: '玩家列表副本', span: 24 },
   };
-  // V2 页签容器：两页（列表页=表格+按钮；筛选页=常量表单）
+  // V2 tab container: two pages (list page = table + button; filter page = always-on form)
   const tabsNode: PageNode = {
     id: 'tabs1',
     type: 'tabs',
@@ -266,12 +269,12 @@ describe('compileTree ↔ CompositeSectionRequest 字段面对齐', () => {
   });
 
   it('各组合特征如实编译', () => {
-    // 表格：行操作 + 事件 + refreshOn（section key 形态）+ 工具栏按钮
+    // Table: row actions + events + refreshOn (section key shape) + toolbar buttons
     const table = byKey['playerListTable'];
     expect(table.view).toBe('table');
     expect(table.columns).toEqual(['uid', 'nickname']);
     expect(table.rowActions).toHaveLength(2);
-    // 行操作目标 = 弹窗 group 名（modal sectionKey，稳定）
+    // The row-action target = the modal group name (the modal sectionKey, stable)
     expect(table.rowActions?.[0]).toMatchObject({
       label: '发邮件',
       targetSection: 'mailSendModal',
@@ -279,7 +282,7 @@ describe('compileTree ↔ CompositeSectionRequest 字段面对齐', () => {
     });
     expect(table.rowActions?.[1].danger).toBe(true);
     expect(table.refreshOn).toContain('filterForm');
-    // 行点击事件 + 链
+    // Row click event + chain
     const rowClick = table.events?.find((e) => e.event === 'rowClick');
     expect(rowClick?.action).toMatchObject({ kind: 'showMessage', params: { message: 'clicked' } });
     expect(rowClick?.chain?.[0]).toMatchObject({
@@ -287,14 +290,14 @@ describe('compileTree ↔ CompositeSectionRequest 字段面对齐', () => {
       target: 'mailSendForm',
       params: { playerId: '{{row.uid}}' },
     });
-    // 选中事件：表达式参数原样透传
+    // Selection event: expression params pass through verbatim
     const rowSelected = table.events?.find((e) => e.event === 'rowSelected');
     expect(rowSelected?.action.params?.playerId).toBe('{{playerListTable.selectedRow.uid}}');
-    // 工具栏按钮（按钮节点编译到最近表格）
+    // Toolbar buttons (button nodes compile onto the nearest table)
     const toolbar = table.toolbarActions ?? [];
     expect(toolbar.map((t) => t.label)).toEqual(['刷新列表', '帮助', '批量发邮件']);
     expect(toolbar[0].chain?.[0].kind).toBe('refreshNode');
-    // 无目标动作按钮：主动作本身编译为 chain[0]，extraChain 随后
+    // Action button without a target: the main action itself compiles to chain[0], extraChain follows
     expect(toolbar[1].chain?.[0]).toMatchObject({
       kind: 'showMessage',
       params: { message: 'hello' },
@@ -303,14 +306,14 @@ describe('compileTree ↔ CompositeSectionRequest 字段面对齐', () => {
       kind: 'navigate',
       params: { url: 'https://example.com' },
     });
-    // openModal 按钮：预填 params 保留（此前编译静默丢弃——契约回归点）
+    // openModal button: prefill params preserved (compilation used to silently drop them -- the contract regression point)
     expect(toolbar[2]).toMatchObject({
       label: '批量发邮件',
       targetSection: 'mailSendModal',
       params: { playerId: '{{playerListTable.selectedRow.uid}}' },
     });
 
-    // 弹窗表单：display/group + 四种参数映射
+    // Modal form: display/group + the four param mapping kinds
     const form = byKey['mailSendForm'];
     expect(form.display).toBe('dialog');
     expect(form.group).toBe('mailSendModal');
@@ -333,13 +336,13 @@ describe('compileTree ↔ CompositeSectionRequest 字段面对齐', () => {
     expect(ia['/title']).toMatchObject({ kind: 'literal', value: '固定标题' });
     expect(form.onSuccessRefresh).toEqual(['playerListTable']);
 
-    // 同函数多实例 key 区分
+    // Multi-instance keys of the same function stay distinct
     expect(sections.filter((s) => s.functionId === 'player.list').map((s) => s.key)).toEqual([
       'playerListTable',
       'player.list',
     ]);
 
-    // U10 显示条件：表达式拆 key/path + 运算符/值如实编译
+    // U10 display condition: the expression splits into key/path with operator/value compiled faithfully
     expect(byKey['playerGetFields'].visibleWhen).toEqual({
       kind: 'equals',
       key: 'filterForm',
@@ -347,8 +350,8 @@ describe('compileTree ↔ CompositeSectionRequest 字段面对齐', () => {
       value: 'advanced',
     });
 
-    // V2 页签容器：页内区块平铺 display=tab + group + tab；页内按钮挂
-    // 页内表格 toolbar；staticForm 落为 tab 区块
+    // V2 tab container: in-page sections flatten to display=tab + group + tab;
+    // in-page buttons attach to the in-page table's toolbar; staticForm lands as a tab section
     const vipTable = byKey['vipListTable'];
     expect(vipTable.display).toBe('tab');
     expect(vipTable.group).toBe('mainTabs');
@@ -362,8 +365,8 @@ describe('compileTree ↔ CompositeSectionRequest 字段面对齐', () => {
   });
 
   it('回读→再编译：字段面与值稳定（round-trip 无损）', () => {
-    // 镜像服务端变换：请求顶层 rowActions/toolbarActions → spec 的
-    // table.rowActions / toolbar.actions（generator 落库形态）
+    // Mirror of the server transform: the request's top-level rowActions/toolbarActions
+    // -> the spec's table.rowActions / toolbar.actions (the generator's persisted shape)
     const stored = sections.map((s) => {
       const { rowActions, toolbarActions, ...rest } = s;
       const next: Record<string, unknown> = { ...rest };
@@ -380,7 +383,7 @@ describe('compileTree ↔ CompositeSectionRequest 字段面对齐', () => {
     const before = sections.find((s) => s.key === 'mailSendForm');
     const after = again.find((s) => s.key === 'mailSendForm');
     expect(after?.display).toBe(before?.display);
-    // group 名经反编译回写 modal sectionKey 后完全稳定（不再随节点 id 漂移）
+    // The group name is fully stable after decompile writes back the modal sectionKey (no longer drifting with node ids)
     expect(after?.group).toBe(before?.group);
     expect(after?.inputAssignments).toEqual(before?.inputAssignments);
     const tBefore = sections.find((s) => s.key === 'playerListTable');
@@ -389,7 +392,7 @@ describe('compileTree ↔ CompositeSectionRequest 字段面对齐', () => {
     expect(tAfter?.events).toEqual(tBefore?.events);
     expect(tAfter?.toolbarActions).toEqual(tBefore?.toolbarActions);
     expect(tAfter?.refreshOn).toEqual(tBefore?.refreshOn);
-    // U10 显示条件 round-trip 稳定
+    // U10 display condition round-trips stably
     const fBefore = sections.find((s) => s.key === 'playerGetFields');
     const fAfter = again.find((s) => s.key === 'playerGetFields');
     expect(fAfter?.visibleWhen).toEqual(fBefore?.visibleWhen);

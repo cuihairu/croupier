@@ -1,11 +1,15 @@
-/** D3 组合页表格服务端分页覆盖。
+/** D3 composite page table server-side pagination coverage.
  *
- * 数据适配层语义：请求携带 page/pageSize 并由渲染器派生 offset=(page-1)*pageSize
- * ——不把偏移量当页码传、也不把页码当偏移量传；结果给 total 则原样使用，缺 total
- * 时按「本页满则可能有下一页」估算上界（不满页即收口），避免缺 total 被误判为
- * 只剩当前页。翻页/改每页条数只变分页参数；上游筛选/查询条件变化回首页；操作
- * 成功后的刷新（onSuccessRefresh）保持当前页码与筛选。未启用分页保持原客户端
- * 分页（请求不带分页参数、翻页为前端切片）。
+ * Data-adapter semantics: requests carry page/pageSize and the renderer derives
+ * offset=(page-1)*pageSize -- never passing the offset as a page number nor the
+ * page number as an offset; if the result carries total it is used verbatim,
+ * and without total the upper bound is estimated as "a full page might have a
+ * next page" (a non-full page closes the range), so a missing total is not
+ * misread as only-the-current-page. Paging/page-size changes touch pagination
+ * params only; upstream filter/query changes reset to the first page; the
+ * post-action refresh (onSuccessRefresh) keeps the current page and filters.
+ * With pagination disabled the original client-side paging stays (requests
+ * carry no pagination params; paging slices on the frontend).
  */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -14,7 +18,7 @@ import { CompositeRenderer, estimateTotal, paginationRequestParams } from '../Co
 import type { CompositeSection } from '@/types/dashboard';
 
 jest.mock('@/services/api/functions', () => ({ invokeFunction: jest.fn() }));
-// SchemaFormRenderer 替身：渲染提交按钮直接触发 onFinish（onSuccessRefresh 路径）
+// SchemaFormRenderer stand-in: its submit button fires onFinish directly (the onSuccessRefresh path)
 jest.mock('@/components/SchemaFormRenderer', () => ({
   __esModule: true,
   default: ({ onFinish }: { onFinish?: (values: Record<string, unknown>) => void }) => (
@@ -24,7 +28,7 @@ jest.mock('@/components/SchemaFormRenderer', () => ({
   ),
 }));
 
-// 重 DOM 套件在 coverage instrumentation 负载下撞默认 5s 用例预算
+// The heavy DOM suite hits the default 5s per-test budget under coverage instrumentation load
 jest.setTimeout(20000);
 
 type ExecForm = { form?: Record<string, unknown> };
@@ -36,8 +40,9 @@ const ROWS25 = Array.from({ length: 25 }, (_, i) => ({
 
 const col = { key: 'name', title: { 'zh-CN': '昵称' }, dataType: 'string' as const };
 
-/** 执行器替身：按 page/offset/pageSize 真实切片（不忽略分页参数），
- * 记录每次请求入参供断言；withTotal=false 时不返回 total（无总数边界）。 */
+/** Executor stand-in: really slices per page/offset/pageSize (never ignoring
+ * pagination params) and records each request's args for assertions;
+ * withTotal=false returns no total (no total boundary). */
 const pagedExecutor = (
   all: Record<string, unknown>[],
   calls: Array<Record<string, unknown>>,
@@ -75,12 +80,12 @@ describe('D3 分页数据适配层', () => {
   });
 
   it('缺 total 时按「本页满则可能有下一页」估算，不满页即收口', () => {
-    expect(estimateTotal(1, 20, 20, undefined)).toBe(21); // 满页 → 可能有下一页
+    expect(estimateTotal(1, 20, 20, undefined)).toBe(21); // full page -> a next page might exist
     expect(estimateTotal(2, 20, 20, undefined)).toBe(41);
-    expect(estimateTotal(2, 20, 5, undefined)).toBe(25); // 不满页 → 收口
+    expect(estimateTotal(2, 20, 5, undefined)).toBe(25); // non-full page -> range closes
     expect(estimateTotal(1, 20, 0, undefined)).toBe(0);
-    expect(estimateTotal(2, 20, 3, 30)).toBe(30); // 有 total 原样使用
-    expect(estimateTotal(2, 20, 3, '30')).toBe(23); // 非数字按缺省估算
+    expect(estimateTotal(2, 20, 3, 30)).toBe(30); // total present -> used verbatim
+    expect(estimateTotal(2, 20, 3, '30')).toBe(23); // non-numeric -> falls back to estimation
   });
 });
 
@@ -151,15 +156,15 @@ describe('D3 组合页表格服务端分页', () => {
     );
 
     const buttons = await screen.findAllByRole('button', { name: '执行' });
-    fireEvent.click(buttons[0]); // 上游第一次 → 表格按新条件重跑（首页）
+    fireEvent.click(buttons[0]); // first upstream hit -> the table reruns with the new conditions (first page)
     await waitFor(() => expect(tableCalls.length).toBe(1));
     expect(tableCalls[0]).toMatchObject({ q: '昵称甲', page: 1, pageSize: 20, offset: 0 });
 
-    fireEvent.click(screen.getByText('2')); // 翻到第 2 页
+    fireEvent.click(screen.getByText('2')); // go to page 2
     await waitFor(() => expect(tableCalls.length).toBe(2));
     expect(tableCalls[1]).toMatchObject({ q: '昵称甲', page: 2, pageSize: 20, offset: 20 });
 
-    fireEvent.click(buttons[0]); // 上游条件变化 → 必须回到首页
+    fireEvent.click(buttons[0]); // upstream conditions change -> must return to the first page
     await waitFor(() => expect(tableCalls.length).toBe(3));
     expect(tableCalls[2]).toMatchObject({ q: '昵称乙', page: 1, pageSize: 20, offset: 0 });
   });
@@ -203,7 +208,7 @@ describe('D3 组合页表格服务端分页', () => {
     await waitFor(() => expect(calls.length).toBe(2));
     expect(calls[1]).toMatchObject({ page: 2, pageSize: 20, offset: 20 });
 
-    fireEvent.click(screen.getByTestId('form-submit')); // 操作成功 → 刷新列表
+    fireEvent.click(screen.getByTestId('form-submit')); // action success -> refresh the list
     await waitFor(() => expect(calls.length).toBe(3));
     expect(calls[2]).toMatchObject({ page: 2, pageSize: 20, offset: 20 });
   });
@@ -225,13 +230,13 @@ describe('D3 组合页表格服务端分页', () => {
     );
 
     await waitFor(() => expect(calls.length).toBe(1));
-    expect(screen.getByText('2')).toBeInTheDocument(); // 满页 → 有下一页
+    expect(screen.getByText('2')).toBeInTheDocument(); // full page -> a next page exists
     expect(screen.queryByText('3')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByText('2'));
     await waitFor(() => expect(calls.length).toBe(2));
     expect(screen.getByText('共 25 条')).toBeInTheDocument();
-    expect(screen.queryByText('3')).not.toBeInTheDocument(); // 不满页 → 收口
+    expect(screen.queryByText('3')).not.toBeInTheDocument(); // non-full page -> range closes
   });
 
   it('未启用分页：请求不带分页参数，翻页为前端切片不重跑', async () => {
@@ -251,13 +256,13 @@ describe('D3 组合页表格服务端分页', () => {
     );
 
     await waitFor(() => expect(calls.length).toBe(1));
-    expect(calls[0]).toEqual({}); // 不分页请求：全量拉取
-    expect(screen.getByText('r10')).toBeInTheDocument(); // 客户端 pageSize 10
+    expect(calls[0]).toEqual({}); // non-paginated request: full fetch
+    expect(screen.getByText('r10')).toBeInTheDocument(); // client-side pageSize 10
     expect(screen.queryByText('r11')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByText('2'));
     await screen.findByText('r11');
-    expect(calls.length).toBe(1); // 翻页不重跑
+    expect(calls.length).toBe(1); // paging does not refetch
   });
 
   it('操作成功刷新相关行与详情：多目标刷新且列表保持页码（D3 验收点）', async () => {
@@ -276,7 +281,7 @@ describe('D3 组合页表格服务端分页', () => {
         detailCalls.push({ ...(context.form ?? {}) });
         return { data: { name: `d${detailCalls.length}` } };
       }
-      return { data: { ok: true } }; // 操作：成功后同时刷新列表与详情
+      return { data: { ok: true } }; // action: on success refresh both list and detail
     };
     renderComposite(
       [
@@ -307,16 +312,16 @@ describe('D3 组合页表格服务端分页', () => {
     );
 
     await waitFor(() => expect(listCalls.length).toBe(1));
-    // 详情无 autoRun/refreshOn：操作前不执行，仅操作成功后刷新
+    // The detail has no autoRun/refreshOn: it does not run before the action and refreshes only after success
     expect(detailCalls.length).toBe(0);
 
     fireEvent.click(screen.getByText('2'));
     await waitFor(() => expect(listCalls.length).toBe(2));
     expect(listCalls[1]).toMatchObject({ page: 2, pageSize: 20, offset: 20 });
 
-    fireEvent.click(screen.getByTestId('form-submit')); // 操作成功 → 刷新列表+详情
+    fireEvent.click(screen.getByTestId('form-submit')); // action success -> refresh list + detail
     await waitFor(() => expect(listCalls.length).toBe(3));
-    expect(listCalls[2]).toMatchObject({ page: 2, pageSize: 20, offset: 20 }); // 列表保持页码
-    expect(detailCalls.length).toBe(1); // 详情一并刷新
+    expect(listCalls[2]).toMatchObject({ page: 2, pageSize: 20, offset: 20 }); // list keeps its page
+    expect(detailCalls.length).toBe(1); // detail refreshed alongside
   });
 });

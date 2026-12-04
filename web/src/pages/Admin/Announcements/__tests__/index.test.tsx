@@ -1,9 +1,11 @@
 /**
- * 系统公告 / 广播管理页回归（docs/BUGS.md BUG-021）。
+ * System announcement / broadcast management page regression (docs/BUGS.md
+ * BUG-021).
  *
- * 后端 `/api/v1/admin/announcements` 的 List/Create/Update/Delete 一直存在，
- * 但前端**零引用**——公告功能此前完全没有入口；唯一的「发送消息」按钮却挂在
- * 所有用户都有的个人中心里。本页是 admin-only 的落地面。
+ * The backend List/Create/Update/Delete at `/api/v1/admin/announcements` always
+ * existed, but the frontend referenced none of it -- announcements had no entry
+ * point at all, while the only "send message" button sat in the personal center
+ * every user has. This page is the admin-only landing surface.
  */
 import React from 'react';
 import { act, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -19,11 +21,11 @@ import { listGamesMeta } from '@/services/api/games';
 import { setScope } from '@/stores/scope';
 import { boundaryTexts, timeEdges } from '../../../../../tests/fixtures/boundaryDataset';
 
-// 负载/串行组合跑时 worker 显著变慢（单独跑 ~21s/套件，跟在 ResourceCatalog/
-// templateUsage 这类重套件后面 90s+，隔离跑稳定绿）——RTL waitFor 默认 1s、
-// jest 每 test 默认 5s 都会 whiplash（同用例先后报过「waitFor 内 Unable to
-// find」与「Exceeded timeout」两种症状）。放宽到与 MenuManagement 同款预算
-// （086e1f4 先例），断言逻辑零改动。
+// Workers slow down markedly in combined/serial runs under load (~21s per
+// suite solo, 90s+ after heavy suites like ResourceCatalog/templateUsage;
+// isolated runs stay green) -- RTL waitFor's default 1s and jest's default 5s
+// per test both whiplash (the same case reported "Unable to find" inside
+// waitFor and then "Exceeded timeout" in different runs). Widen to the same budget as MenuManagement (precedent 086e1f4); assertion logic unchanged.
 configure({ asyncUtilTimeout: 5000 });
 jest.setTimeout(30000);
 
@@ -65,7 +67,7 @@ function renderPage() {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  // store 是模块级单例：显式清空（merge 语义下空对象不会清掉旧值）
+  // The store is a module-level singleton: clear it explicitly (an empty object does not clear old values under merge semantics)
   setScope({ gameId: undefined, env: undefined });
   mList.mockResolvedValue({ items: [], total: 0 });
   mGames.mockResolvedValue({
@@ -91,8 +93,8 @@ describe('AnnouncementsPage 列表', () => {
     expect(mList).toHaveBeenCalled();
   });
 
-  // 数据集驱动示范（web/tests/fixtures/boundaryDataset.ts）：整组边界字段
-  // 灌入列表，断言渲染健壮性与 XSS 转义，替代「单条写死假数据」的旧形态。
+  // Dataset-driven demo (web/tests/fixtures/boundaryDataset.ts): a whole set of
+  // boundary fields feeds the list, asserting render robustness and XSS escaping, replacing the old single hard-coded row form.
   it('边界数据集：超长/空白/emoji/RTL 渲染不崩，XSS 原样转义', async () => {
     mList.mockResolvedValue({
       items: [
@@ -110,15 +112,15 @@ describe('AnnouncementsPage 列表', () => {
       total: 10,
     });
     const { container } = renderPage();
-    // 超长/emoji/中日韩/RTL 全部渲染（文本在文档中可见，页面不崩）
+    // Very long strings/emoji/CJK/RTL all render (text visible in the document, page does not crash)
     expect(await screen.findByText(boundaryTexts.emoji)).toBeInTheDocument();
     expect(screen.getByText(boundaryTexts.cjk)).toBeInTheDocument();
     expect(screen.getByText(boundaryTexts.rtl)).toBeInTheDocument();
     expect(screen.getByText(boundaryTexts.long)).toBeInTheDocument();
-    // XSS：文本原样转义出现，且不产生 script 元素
+    // XSS: text appears escaped verbatim and produces no script element
     expect(screen.getByText(boundaryTexts.xss)).toBeInTheDocument();
     expect(container.querySelectorAll('script')).toHaveLength(0);
-    // 同 CreatedAt 三条全部渲染（同秒排序不丢行）
+    // All three rows sharing a CreatedAt render (same-second sorting drops no row)
     expect(screen.getByText('同秒排序-A')).toBeInTheDocument();
     expect(screen.getByText('同秒排序-B')).toBeInTheDocument();
     expect(screen.getByText('同秒排序-C')).toBeInTheDocument();
@@ -151,7 +153,7 @@ describe('AnnouncementsPage 列表', () => {
     mList.mockRejectedValue(new Error('boom'));
     renderPage();
     await waitFor(() => expect(mList).toHaveBeenCalled());
-    // 失败后仍渲染页面（空表），不白屏
+    // After a failure the page still renders (empty table), no blank screen
     expect(await screen.findByText('还没有公告')).toBeInTheDocument();
   });
 });
@@ -182,13 +184,13 @@ describe('AnnouncementsPage 发布', () => {
     fireEvent.change(await screen.findByTestId('announcement-content'), {
       target: { value: 'Y' },
     });
-    // 切到「指定角色」
+    // Switch to the specific-roles option
     fireEvent.mouseDown(await screen.findByTestId('announcement-audience'));
     fireEvent.click(await screen.findByTitle('指定角色'));
     fireEvent.click(screen.getByTestId('announcement-save'));
     await waitFor(() => expect(screen.getAllByText('请填写角色名').length).toBeGreaterThan(0));
     expect(mCreate).not.toHaveBeenCalled();
-    // 校验失败不得变成 unhandled rejection（submit 必须接住 validateFields 的 reject）
+    // A validation failure must not become an unhandled rejection (submit must catch the validateFields reject)
     expect(screen.getByTestId('announcement-save')).toBeInTheDocument();
   });
 
@@ -226,7 +228,7 @@ describe('AnnouncementsPage 编辑 / 删除', () => {
   });
 });
 
-// #45：公告↔游戏绑定——一公告可绑定多游戏，未绑定=全服可见。
+// #45: announcement-game binding -- one announcement binds multiple games; unbound = visible to all servers.
 describe('AnnouncementsPage 适用游戏绑定', () => {
   it('适用游戏列：绑定展示游戏 Tag，未绑定展示「全服可见」', async () => {
     mList.mockResolvedValue({
@@ -247,7 +249,7 @@ describe('AnnouncementsPage 适用游戏绑定', () => {
     setScope({ gameId: 'demo', env: 'prod' });
     renderPage();
     await waitFor(() => expect(mList).toHaveBeenCalledWith({ gameId: 'demo' }));
-    // 过滤下拉展示选中的游戏（label=aliasName）
+    // The filter dropdown shows the selected game (label=aliasName)
     expect(await screen.findByText('Demo')).toBeInTheDocument();
 
     act(() => {
@@ -260,12 +262,12 @@ describe('AnnouncementsPage 适用游戏绑定', () => {
     renderPage();
     await waitFor(() => expect(mList).toHaveBeenCalledTimes(1));
 
-    // 手选过滤到 rpg（下拉选项来自 games 列表）
+    // Manually filter to rpg (dropdown options come from the games list)
     fireEvent.mouseDown(screen.getByTestId('announcement-game-filter'));
     fireEvent.click(await screen.findByTitle('rpg'));
     await waitFor(() => expect(mList).toHaveBeenLastCalledWith({ gameId: 'rpg' }));
 
-    // 顶栏切游戏 → 覆盖手选值
+    // Switching games from the top bar -> overrides the manual pick
     act(() => {
       setScope({ gameId: 'demo', env: 'prod' });
     });
@@ -294,11 +296,11 @@ describe('AnnouncementsPage 适用游戏绑定', () => {
     renderPage();
     fireEvent.click(await screen.findByTestId('announcement-edit-5'));
     await waitFor(() => expect(screen.getByTestId('announcement-title')).toBeInTheDocument());
-    // 回填的绑定以选中项呈现（label=aliasName）
+    // Backfilled bindings present as selected items (label=aliasName)
     expect(screen.getByText('Demo')).toBeInTheDocument();
 
-    // 多选项逐项点移除图标（antd multiple 的 ant-select-selection-item-remove；
-    // Modal 挂在 body portal，不在 render container 内，故用 document 查询）
+    // Remove multi-select items one by one via the remove icon (antd multiple's
+    // ant-select-selection-item-remove; the Modal hangs on the body portal, outside the render container, so query via document)
     const removes = document.querySelectorAll('.ant-select-selection-item-remove');
     expect(removes.length).toBeGreaterThan(0);
     removes.forEach((el) => fireEvent.click(el));
