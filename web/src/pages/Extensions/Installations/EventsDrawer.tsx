@@ -11,8 +11,8 @@ import {
 import { adaptEventListResponse } from '@/services/adapters/extensions';
 import { formatUnix } from './shared';
 
-/** 扩展事件抽屉：关键词/级别筛选 + 分页事件表（筛选与拉取自包含）。
- * 打开同一安装时重置筛选；关闭态不拉取（抽屉内容未挂载时不发起请求）。 */
+/** The extension events drawer: keyword/level filters + a paginated events table (filtering and fetching are
+ * self-contained). Filters reset when the same installation reopens; no fetch while closed (no request while the drawer content is unmounted). */
 export default function EventsDrawer({
   open,
   installation,
@@ -22,7 +22,7 @@ export default function EventsDrawer({
   installation: ExtensionInstallationItem | null;
   onClose: () => void;
 }) {
-  // 事件总数副本：抽屉顶部概览依赖它，在 request 成功后同步
+  // The event-total copy: the drawer-top overview depends on it, synced after a request succeeds
   const intl = useIntl();
   const [total, setTotal] = useState(0);
   const [keyword, setKeyword] = useState('');
@@ -33,7 +33,7 @@ export default function EventsDrawer({
     ? `${installation.displayName || installation.extensionId} (#${installation.id})`
     : '';
 
-  // 关键词/级别筛选的展示文案：概览 chips 与「已生效条件」拼接共用
+  // The display copy for keyword/level filters: shared by the overview chips and the "effective conditions" concatenation
   const keywordText = keyword.trim()
     ? intl.formatMessage(
         {
@@ -62,8 +62,8 @@ export default function EventsDrawer({
     .filter(Boolean)
     .join(' / ');
 
-  // 打开（或切换安装实例）时重置筛选并重新拉取（对齐原 reset + load 行为；
-  // 首次打开时表格随抽屉挂载自动请求，reload 的双触发由内部 abort 合并）
+  // On open (or switching installation instances) reset filters and refetch (aligned with the original reset + load behavior;
+  // on first open the table requests automatically as the drawer mounts, and reload's double trigger is merged by the internal abort)
   useEffect(() => {
     if (open && installation) {
       setKeyword('');
@@ -124,8 +124,8 @@ export default function EventsDrawer({
           })}
           value={keyword}
           onChange={(e) => {
-            // 筛选变化回第 1 页：params 变化与 setPageInfo 的双触发由
-            // ProTable 内部 debounce + abort 合并，不会出现错序数据
+            // Filter changes return to page 1: the double trigger of params change and setPageInfo is
+            // merged by ProTable's internal debounce + abort; out-of-order data cannot occur
             setKeyword(e.target.value);
             actionRef.current?.setPageInfo?.({ current: 1 });
           }}
@@ -190,7 +190,7 @@ export default function EventsDrawer({
         params={{ installationId: installation?.id, keyword, level }}
         request={async ({ current = 1, pageSize = 10, installationId, keyword: kw, level: lv }) => {
           if (!installationId) {
-            // 对齐原 loadEvents guard：无安装实例时不发起请求
+            // Aligned with the original loadEvents guard: no request without an installation instance
             return { data: [], total: 0, success: true };
           }
           try {
@@ -204,7 +204,7 @@ export default function EventsDrawer({
             setTotal(vm.total);
             return { data: vm.items, total: vm.total, success: true };
           } catch {
-            // 原实现不本地弹错（全局请求拦截器已 toast），保持该语义
+            // The original implementation shows no local error toast (the global request interceptor already toasts); keep that semantics
             return { data: [], total: 0, success: false };
           }
         }}

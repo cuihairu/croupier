@@ -82,13 +82,13 @@ export default function ExtensionsStorePage() {
   >(undefined);
   const [installForm] = Form.useForm<InstallFormValues>();
 
-  // 管理动作（#46 批次 3 写路径 UI 接线）：登记 / 上下架 / 发布版本 / 删除
+  // Admin actions (#46 batch 3 write-path UI wiring): register / list-unlist / publish version / delete
   const [registerOpen, setRegisterOpen] = useState(false);
   const [registerSubmitting, setRegisterSubmitting] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
   const [publishSubmitting, setPublishSubmitting] = useState(false);
   const [publishItem, setPublishItem] = useState<ExtensionCatalogItem | undefined>(undefined);
-  // pack(.tgz) 导入（#46 批次 6）：上传即登记 + 发布版本
+  // pack(.tgz) import (#46 batch 6): upload registers + publishes the version
   const [importing, setImporting] = useState(false);
 
   const openDetail = async (item: ExtensionCatalogItem) => {
@@ -266,11 +266,11 @@ export default function ExtensionsStorePage() {
     }
   };
 
-  /** HTTP 状态读取（409 冲突分支按状态码分支，body message 兜底透出） */
+  /** HTTP status reading (the 409 conflict branch switches on the status code, with the body message as the surfaced fallback) */
   const statusOf = (err: unknown): number =>
     (err as { response?: { status?: number } })?.response?.status ?? 0;
 
-  // pack(.tgz) 导入（#46 批次 6）：上传即服务端登记 + 发布版本。
+  // pack(.tgz) import (#46 batch 6): upload means server-side registration + version publish.
   const importUploadProps: UploadProps = {
     accept: '.tgz',
     showUploadList: false,
@@ -429,7 +429,7 @@ export default function ExtensionsStorePage() {
     try {
       manifest = JSON.parse(values.manifestJson) as Record<string, JSONValue>;
     } catch {
-      // 表单 validator 已拦截，此处兜底
+      // The form validator already intercepts; this is the backstop
       message.error(
         intl.formatMessage({
           id: 'pages.extensionsStore.manage.manifestJsonInvalid',
@@ -730,9 +730,9 @@ export default function ExtensionsStorePage() {
           <Button
             type="primary"
             onClick={() => {
-              // 提交筛选草稿并回第 1 页；params 变化与 setPageInfo 的双触发
-              // 由 ProTable 内部 debounce + abort 合并；reload 兜底「筛选值
-              // 未变时点击查询也重查」的原语义（params 不变不会触发请求）
+              // Submit the filter draft and return to page 1; the double trigger of params change and setPageInfo
+              // is merged by ProTable's internal debounce + abort; reload backstops the original semantics of "a query click
+              // re-queries even when the filter values are unchanged" (unchanged params trigger no request)
               actionRef.current?.setPageInfo?.({ current: 1 });
               setKeyword(keywordDraft.trim());
               setKind(kindDraft);
@@ -801,7 +801,7 @@ export default function ExtensionsStorePage() {
               const vm = adaptCatalogListResponse(resp);
               return { data: vm.items, total: vm.total, success: true };
             } catch {
-              // 原实现不本地弹错（全局请求拦截器已 toast），保持该语义
+              // The original implementation shows no local error toast (the global request interceptor already toasts); keep that semantics
               return { data: [], total: 0, success: false };
             }
           }}
