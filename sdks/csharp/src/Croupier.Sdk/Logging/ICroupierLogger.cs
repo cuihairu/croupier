@@ -17,33 +17,33 @@ using Microsoft.Extensions.Logging;
 namespace Croupier.Sdk.Logging;
 
 /// <summary>
-/// Croupier SDK 日志接口
+/// The Croupier SDK logging interface
 /// </summary>
 public interface ICroupierLogger
 {
     /// <summary>
-    /// 记录调试日志
+    /// Logs a debug message
     /// </summary>
     void LogDebug(string component, string message);
 
     /// <summary>
-    /// 记录信息日志
+    /// Logs an information message
     /// </summary>
     void LogInfo(string component, string message);
 
     /// <summary>
-    /// 记录警告日志
+    /// Logs a warning message
     /// </summary>
     void LogWarning(string component, string message);
 
     /// <summary>
-    /// 记录错误日志
+    /// Logs an error message
     /// </summary>
     void LogError(string component, string message, Exception? exception = null);
 }
 
 /// <summary>
-/// 基于 ILogger 的 Croupier 日志实现
+/// The ILogger-based Croupier logging implementation
 /// </summary>
 public class CroupierLogger : ICroupierLogger
 {
@@ -79,7 +79,7 @@ public class CroupierLogger : ICroupierLogger
 }
 
 /// <summary>
-/// 控制台日志实现
+/// The console logging implementation
 /// </summary>
 public class ConsoleCroupierLogger : ICroupierLogger
 {

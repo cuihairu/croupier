@@ -30,7 +30,7 @@ function updateField(
   );
 }
 
-/** 基础字段与风格覆盖（SUI-034）共用的控件候选集。 */
+/** The control candidate set shared by base fields and style overrides (SUI-034). */
 export function formWidgetChoices(
   intl: ReturnType<typeof useIntl>,
 ): Array<{ value: FormWidget; label: string }> {
@@ -123,7 +123,7 @@ export function formWidgetChoices(
 }
 
 /** Edits only presentation metadata; JSON Schema and binding selectors remain immutable here.
- *  拖拽直接重排 fields 数组——渲染端按数组顺序生成 ui:order，保存后顺序即生效。 */
+ *  Drag-and-drop reorders the fields array directly -- the renderer generates ui:order from the array order, so the order takes effect after saving. */
 export default function FormPresentationEditor({
   value,
   onChange,
@@ -132,8 +132,8 @@ export default function FormPresentationEditor({
   const intl = useIntl();
   const fields = value.fields || [];
   const groups = value.groups || [];
-  /** SUI-029：新建分组的 key 在当前草稿内唯一；已在用则顺延编号，避免
-   *  服务端 groups.key 重复校验拦截。 */
+  /** SUI-029: a new group's key is unique within the current draft; if taken, the number increments to avoid
+   *  the server's groups.key duplicate check rejecting the save. */
   const nextGroupKey = (existing: FormGroupSpec[]): string => {
     const used = new Set(existing.map((group) => group.key));
     let index = existing.length + 1;
@@ -150,7 +150,7 @@ export default function FormPresentationEditor({
     );
   const widgetOptions = formWidgetChoices(intl).map((option) => ({
     ...option,
-    // SUI-020：原生 title 提示（无需额外弹层），值仍保持原有 12 项不变。
+    // SUI-020: native title tooltips (no extra overlay); the values keep the original 12 items unchanged.
     title: widgetCapabilityHint(option.value),
   }));
   const applyField = (index: number, updates: Partial<FormFieldSpec>) =>
@@ -318,8 +318,8 @@ export default function FormPresentationEditor({
           )}
         </SortableList>
       )}
-      {/* SUI-029：分组编辑——创建/重命名/移动/删除、字段归属和折叠行为。
-       * 分组保存到 FormPresentationSpec.groups，草稿重开原样回读（顺序即数组顺序）。 */}
+      {/* SUI-029: group editing -- create/rename/move/delete, field membership and collapse behavior.
+       * Groups save into FormPresentationSpec.groups and the draft reopens reading them back as-is (order = array order). */}
       {fields.length > 0 && (
         <Card
           size="small"
@@ -486,7 +486,7 @@ export default function FormPresentationEditor({
                         options={fields.map((field) => ({
                           value: field.key,
                           label: field.key,
-                          // 已被其他分组认领的字段不可再选（服务端 form_group_field_conflict）
+                          // Fields already claimed by another group cannot be picked again (the server's form_group_field_conflict)
                           disabled: groups.some(
                             (other, otherIndex) =>
                               otherIndex !== index && other.fields.includes(field.key),
@@ -504,9 +504,9 @@ export default function FormPresentationEditor({
           )}
         </Card>
       )}
-      {/* SUI-034：命名展示风格管理——新增/改名/删除/设默认 + 逐风格预览。
-          风格是纯展示覆盖（列宽/控件/布局），与绑定 selector（如「从选中行
-          取 playerId」）是两类操作；重开草稿随 FormPresentationSpec 原样回读。 */}
+      {/* SUI-034: named presentation style management -- add/rename/delete/set-default + per-style preview.
+          Styles are pure display overrides (column width / control / layout), a different kind of operation from
+          binding selectors (like "take playerId from the selected row"); the draft reopens reading them back as-is via FormPresentationSpec. */}
       {fields.length > 0 && (
         <FormVariantsEditor value={value} onChange={onChange} readonly={readonly} />
       )}
