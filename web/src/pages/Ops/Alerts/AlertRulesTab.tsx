@@ -99,7 +99,7 @@ const LEVEL_COLOR: Record<AlertRuleItem['level'], string> = {
   critical: 'red',
 };
 
-/** 规则表单值：编辑回填自 AlertRuleItem（operator/level 为具体字面量），新增取弹窗默认值 */
+/** The rule form values: edit refills from AlertRuleItem (operator/level are concrete literals); create takes the dialog defaults */
 type AlertRuleFormValues = {
   name: string;
   description?: string;
@@ -189,7 +189,7 @@ export default function AlertRulesTab() {
       load();
       return true;
     } catch (error) {
-      // 原语义：提交失败本地 toast（校验失败由 ModalForm 内置拦截，不走到这里）
+      // Original semantics: a failed submit shows a local toast (validation failures are intercepted inside ModalForm and never reach here)
       message.error(
         extractErrorMessage(
           error,
@@ -409,8 +409,8 @@ export default function AlertRulesTab() {
           },
         }}
         layout="vertical"
-        // destroyOnHidden 使弹窗每次关闭即卸载表单，重开时按最新 initialValues
-        // 重新挂载，新增/编辑切换不会残留上一次的预填值
+        // destroyOnHidden unmounts the form whenever the dialog closes; on reopen it remounts
+        // with the newest initialValues, so switching between create/edit leaves no stale prefill from the previous one
         initialValues={
           editing ?? {
             operator: 'gt',
@@ -480,8 +480,8 @@ export default function AlertRulesTab() {
                 }
                 rules={[
                   { required: true },
-                  // addonBefore 仅是装饰，值不带前缀提交后规则永不命中，
-                  // 改为校验拦截（值本身含前缀，避免 addon 再叠一层显示）。
+                  // addonBefore is decoration only; a value submitted without the prefix never matches the rule,
+                  // so it is caught by validation instead (the value carries the prefix itself, avoiding the addon stacking another layer of display).
                   ...(isCustom
                     ? [
                         {

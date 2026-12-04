@@ -9,7 +9,7 @@ import { localizedText } from '@/utils/localizedText';
 
 type DomainType = TermItem['domain'];
 
-/** 弹窗表单值：upsertTerm 按 domain+alias 定位，id 可选不参与提交 */
+/** The dialog form values: upsertTerm locates by domain+alias; id is optional and never submits */
 type TermFormValues = Omit<TermItem, 'id'>;
 
 const domainOptions: { label: string; value: DomainType }[] = [
@@ -17,8 +17,8 @@ const domainOptions: { label: string; value: DomainType }[] = [
   { label: 'Operation', value: 'operation' },
 ];
 
-// load 的 useCallback 不能引组件 intl（mock 下每渲染新实例会与 useEffect 成无限请求循环），
-// 错误兜底文案经 getIntl() 在调用时解析
+// load's useCallback cannot reference the component's intl (under the mock a fresh instance per render forms an endless request loop with useEffect),
+// so the error-fallback copy is resolved through getIntl() at call time
 const getErrorMessage = (error: unknown) =>
   extractErrorMessage(
     error,
@@ -182,8 +182,8 @@ export default function TermsPage() {
             }),
           },
         }}
-        // 新增时以当前筛选 domain 为默认值；destroyOnHidden 保证重开按最新
-        // initialValues 重挂载，上次编辑的 termKey/alias/display 不会残留进新增
+        // Creation defaults to the currently filtered domain; destroyOnHidden guarantees a reopen remounts
+        // with the newest initialValues, so the previous edit's termKey/alias/display never leaks into a new term
         initialValues={editing ?? { domain, order: 100 }}
         onFinish={async (values) => {
           try {
@@ -197,7 +197,7 @@ export default function TermsPage() {
             load();
             return true;
           } catch {
-            // 原实现无本地弹错（全局拦截器已 toast），失败时弹窗保持开启
+            // The original implementation had no local error display (the global interceptor toasts); on failure the dialog stays open
             return false;
           }
         }}
