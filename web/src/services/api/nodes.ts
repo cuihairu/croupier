@@ -2,7 +2,7 @@ import { request } from '@umijs/max';
 import type { NodeCronJob } from './ops';
 
 // ============================================================================
-// 类型定义
+// type definitions
 // ============================================================================
 
 export interface Node {
@@ -35,11 +35,11 @@ export interface NodeCommandsResponse {
 }
 
 // ============================================================================
-// API 函数
+// API functions
 // ============================================================================
 
 /**
- * 获取节点列表
+ * Fetches the node list
  */
 export async function listNodes(params?: NodesListParams) {
   return request<NodesListResponse>('/api/v1/nodes', {
@@ -49,7 +49,7 @@ export async function listNodes(params?: NodesListParams) {
 }
 
 /**
- * 排空节点
+ * Drains a node
  */
 export async function drainNode(id: string, timeout?: number) {
   return request<void>(`/api/v1/nodes/${id}/drain`, {
@@ -59,7 +59,7 @@ export async function drainNode(id: string, timeout?: number) {
 }
 
 /**
- * 取消排空节点
+ * Cancels a node drain
  */
 export async function undrainNode(id: string) {
   return request<void>(`/api/v1/nodes/${id}/undrain`, {
@@ -68,7 +68,7 @@ export async function undrainNode(id: string) {
 }
 
 /**
- * 重启节点
+ * Restarts a node
  */
 export async function restartNode(id: string) {
   return request<void>(`/api/v1/nodes/${id}/restart`, {
@@ -77,7 +77,7 @@ export async function restartNode(id: string) {
 }
 
 /**
- * 获取节点命令列表
+ * Fetches the node command list
  */
 export async function getNodeCommands() {
   return request<NodeCommandsResponse>('/api/v1/nodes/commands', {
@@ -86,12 +86,12 @@ export async function getNodeCommands() {
 }
 
 // ============================================================================
-// 宿主机定时任务聚合（#24：/ops/schedules 来源分组展示）
+// Host-machine scheduled-job aggregation (#24: /ops/schedules grouped-by-source display)
 // ============================================================================
 
-/** 单条宿主机定时任务复用 ops.ts 的 NodeCronJob（agent 采集：crontab / 计划任务） */
+/** A single host-machine scheduled job reuses ops.ts's NodeCronJob (agent collection: crontab / scheduled tasks) */
 
-/** 单节点的宿主机任务采集报告；不可达节点 ok=false 并携带原因 */
+/** A single node's host-task collection report; unreachable nodes get ok=false plus a reason */
 export interface NodeCronJobsReport {
   nodeId: string;
   nodeName: string;
@@ -107,8 +107,8 @@ export interface NodeCronJobsAllResponse {
 }
 
 /**
- * 聚合全部节点的宿主机定时任务（GET /api/v1/nodes/cron-jobs）。
- * 服务端并行经 agent 会话采集并缓存 30s；离线节点不中断整体。
+ * Aggregates host-machine scheduled jobs across all nodes (GET /api/v1/nodes/cron-jobs).
+ * The server collects in parallel over agent sessions and caches for 30s; offline nodes do not break the whole.
  */
 export async function listNodesCronJobsAll(): Promise<NodeCronJobsAllResponse> {
   return request<NodeCronJobsAllResponse>('/api/v1/nodes/cron-jobs', {
