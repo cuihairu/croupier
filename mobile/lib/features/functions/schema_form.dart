@@ -1,7 +1,7 @@
-/// 描述符驱动动态表单渲染（设计稿 §2.6 映射表）。
+/// Descriptor-driven dynamic form rendering (design doc §2.6 mapping table).
 ///
-/// 与 [SchemaFormSpec] 配套：spec 负责分类/默认值/校验（纯逻辑），本文件
-/// 负责控件渲染与值收集。提交前由 [SchemaFormController.validate] 统一校验。
+/// Paired with [SchemaFormSpec]: the spec handles classification / defaults / validation (pure logic),
+/// this file handles widget rendering and value collection. [SchemaFormController.validate] validates uniformly before submit.
 library;
 
 import 'package:flutter/material.dart';
@@ -9,7 +9,7 @@ import 'package:flutter/services.dart';
 
 import 'schema_form_model.dart';
 
-/// 表单值 + 校验状态载体。页面持有一份，提交时读 [payload]。
+/// Form values + validation state holder. The page holds one and reads [payload] on submit.
 class SchemaFormController extends ChangeNotifier {
   SchemaFormController(SchemaFormSpec spec)
     : values = spec.defaults(),
@@ -18,13 +18,13 @@ class SchemaFormController extends ChangeNotifier {
   final Map<String, Object?> values;
   final Map<String, String?> _errors;
 
-  /// 文本字段控制器缓存：避免每次 build 重建控制器导致光标跳到末尾。
+  /// Text-field controller cache: avoids rebuilding controllers on every build, which would jump the cursor to the end.
   final Map<String, TextEditingController> _textControllers = {};
 
-  /// 原始 JSON 编辑器文本（rawEditor 模式）；非该模式为 null。
+  /// Raw JSON editor text (rawEditor mode); null outside that mode.
   String? rawJson;
 
-  /// 取（或懒建）指定字段的文本控制器，初值取自当前表单值。
+  /// Gets (or lazily creates) the text controller for the field, initialized from the current form value.
   TextEditingController textController(String name, {Object? initial}) {
     return _textControllers.putIfAbsent(
       name,
@@ -57,13 +57,13 @@ class SchemaFormController extends ChangeNotifier {
     super.dispose();
   }
 
-  /// 校验全部表单字段。返回 null = 通过；否则返回首个错误文案并刷新
-  /// 各字段内联错误。
+  /// Validates all form fields. Returns null = pass; otherwise returns the first error text and refreshes
+  /// each field's inline error.
   String? validate(SchemaFormSpec spec) {
     var firstError = '';
     for (final field in spec.fields) {
       if (field.kind == FieldKind.simpleObject) {
-        // 简单 object 逐子属性校验（required 只作用于子属性自身声明）。
+        // simple objects are validated child property by child property (required only applies to the child's own declaration).
         final obj = values[field.name];
         if (obj is Map) {
           obj.forEach((key, value) {
@@ -88,8 +88,8 @@ class SchemaFormController extends ChangeNotifier {
     return firstError.isEmpty ? null : firstError;
   }
 
-  /// 提交载荷：coerce 标量 + 过滤空值。rawEditor 模式在此不参与
-  /// （页面按 rawJson 单独解析），只读参数由页面合并。
+  /// Submit payload: coerce scalars + filter empty values. rawEditor mode does not take part here
+  /// (the page parses rawJson separately); read-only params are merged by the page.
   Map<String, Object?> payload(SchemaFormSpec spec) {
     final out = <String, Object?>{};
     for (final field in spec.fields) {
@@ -349,7 +349,7 @@ class _FieldTile extends StatelessWidget {
   }
 }
 
-/// 简单 object 的子控件（string/number/boolean 三种简单类型）。
+/// Child widgets of a simple object (the three simple types: string/number/boolean).
 class _SimpleObjectField extends StatelessWidget {
   const _SimpleObjectField({
     required this.label,
@@ -414,7 +414,7 @@ class _ReadOnlyNote extends StatelessWidget {
   }
 }
 
-/// rawEditor 模式：原始 JSON 编辑器（jsonDecode 校验由页面在提交时执行）。
+/// rawEditor mode: the raw JSON editor (jsonDecode validation is done by the page on submit).
 class _RawJsonField extends StatelessWidget {
   const _RawJsonField({required this.controller});
 

@@ -1,18 +1,18 @@
-/// 函数调用服务（设计稿 §2.5）：同步/异步 invoke + 异步任务跟进。
+/// The function-invocation service (design doc §2.5): sync/async invoke + async task follow-up.
 ///
-/// 契约来源：
+/// Contract endpoints:
 /// - `POST /api/v1/functions/:id/invoke`（scoped）body
 ///   `{payload, mode?, route?, targetServiceId?, hashKey?}`；
-///   gameId/env 由拦截器以 X-Game-ID/X-Env 注入，服务端忽略 body 内 scope
-///   字段（防重定向到别的 agent scope）。
-/// - `GET /api/v1/tasks/:id`（scoped）任务详情；
-/// - `POST /api/v1/tasks/:id/cancel`（scoped）取消。
+///   gameId/env are injected by the interceptor via X-Game-ID/X-Env; the server ignores scope
+///   fields inside the body (preventing redirection to another agent's scope).
+/// - `GET /api/v1/tasks/:id` (scoped) task details;
+/// - `POST /api/v1/tasks/:id/cancel` (scoped) cancellation.
 library;
 
 import '../../core/api/api_client.dart';
 
-/// 调用结果：同步直达 [result]；异步带 [taskId]；
-/// approvalRequired 为真时带 [approvalId]（已提交审批，等第二审批人）。
+/// Invocation result: [result] directly for sync; [taskId] for async;
+/// when approvalRequired is true it also carries [approvalId] (approval submitted, waiting for the second approver).
 class InvokeResult {
   const InvokeResult({
     this.taskId = '',
@@ -43,7 +43,7 @@ class InvokeResult {
   }
 }
 
-/// 异步任务状态（GET /tasks/:id）。
+/// Async task status (GET /tasks/:id).
 class TaskStatus {
   const TaskStatus({
     required this.id,
@@ -63,7 +63,7 @@ class TaskStatus {
   final Object? result;
   final String error;
 
-  /// 终态：success/failed/canceled 三种均停止轮询。
+  /// Terminal states: success/failed/canceled all stop the polling.
   bool get isDone =>
       status == 'success' || status == 'failed' || status == 'canceled';
   bool get isSuccess => status == 'success';
@@ -93,8 +93,8 @@ class FunctionInvokeService {
 
   final ApiClient client;
 
-  /// 调用函数。[mode] 空串时后端按函数执行类型默认（sync/task）。
-  /// route 默认省略（服务端 lb）；targetServiceId/hashKey 为高级路由。
+  /// Invokes a function. With an empty [mode] string the backend defaults by the function's execution type (sync/task).
+  /// route is omitted by default (server lb); targetServiceId/hashKey are advanced routing.
   Future<InvokeResult> invoke({
     required String functionId,
     Map<String, Object?> payload = const {},
@@ -117,7 +117,7 @@ class FunctionInvokeService {
     return InvokeResult.fromJson(data);
   }
 
-  /// 任务详情（未命中 404 → ApiError；缺 id fail-fast）。
+  /// Task details (a 404 miss -> ApiError; a missing id fails fast).
   Future<TaskStatus> taskDetail(String taskId) async {
     final data = await client.get<Map<String, Object?>>(
       '/api/v1/tasks/$taskId',
@@ -127,7 +127,7 @@ class FunctionInvokeService {
     return parsed;
   }
 
-  /// 取消任务（后端返回 200 `{message}`）。
+  /// Cancels the task (the backend returns 200 `{message}`).
   Future<void> cancelTask(String taskId) async {
     await client.post<Map<String, Object?>>('/api/v1/tasks/$taskId/cancel');
   }
