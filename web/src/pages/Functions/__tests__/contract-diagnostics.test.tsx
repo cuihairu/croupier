@@ -1,13 +1,14 @@
 /**
- * F13 验收测试：Functions 详情页契约诊断告警条
+ * F13 acceptance test: the Functions detail page's contract
+ * diagnostics alert bar
  */
 import { render, screen } from '@testing-library/react';
 import { deriveRuntimeSchema } from '@/components/SchemaFormRenderer';
 
-// 组件级：直接渲染告警列表逻辑的等价物会耦合页面，改为验证
-// useFunctionDetailPage 返回的 contractDiagnostics 数据链路 —— 用
-// descriptorIndexItem.diagnostics → contractDiagnostics 的透传在 hook
-// 内部，此处验证 UI 分支：有 diagnostics 渲染告警，无则不渲染。
+// component level: rendering an equivalent of the alert-list logic directly would couple the page; instead verify
+// the contractDiagnostics data chain returned by useFunctionDetailPage -- the
+// descriptorIndexItem.diagnostics -> contractDiagnostics pass-through lives inside the hook,
+// so here the UI branch is verified: diagnostics render the alert, none means no alert.
 
 function DiagnosticsAlert({
   diagnostics,

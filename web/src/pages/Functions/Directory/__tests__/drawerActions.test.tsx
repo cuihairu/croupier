@@ -1,8 +1,13 @@
 /**
- * 函数目录行详情抽屉动作（hook 级，避开整页重型组件）：
- * 「变更历史」直达该函数详情页 ?tab=versions（契约版本历史），
- * 「详情页」保持跳转详情首页。此前抽屉只有「详情页/调用函数」，
- * 用户无法从目录页一步进入变更历史。
+ * The function-directory row detail drawer actions (hook
+ * level, avoiding the whole-page heavy components):
+ * the "version history" action goes straight to that
+ * function's detail page ?tab=versions (the contract
+ * version history), while the "detail page" action keeps
+ * jumping to the detail home. The drawer previously offered
+ * only "detail page / invoke function", so the user could
+ * not reach the version history from the directory page in
+ * one step.
  */
 import React from 'react';
 import { App as AntdApp } from 'antd';
@@ -22,8 +27,8 @@ jest.mock('@umijs/max', () => {
         defaultMessage,
       ),
   );
-  // 必须返回稳定引用：useDirectoryPage 的拉数 effect 依赖 intl，
-  // 每次渲染新建对象会无限重建（Maximum update depth）。
+  // a stable reference must be returned: useDirectoryPage's fetch effect depends on intl,
+  // and a fresh object per render would rebuild it endlessly (Maximum update depth).
   const intl = { formatMessage };
   return {
     __esModule: true,
@@ -43,8 +48,8 @@ jest.mock('@/services/api/functions-enhanced', () => ({
   getFunctionSummary: jest.fn().mockResolvedValue([]),
 }));
 
-// PageSchemaRenderer 依赖图过重（整页 schema 渲染链），测试目标是
-// drawerActions 的 key 路由分支而非渲染器本身——按行为最小化复刻。
+// PageSchemaRenderer's dependency graph is too heavy (the whole-page schema render chain); the test target is
+// drawerActions' key-routing branch rather than the renderer itself -- replicated minimally by behavior.
 jest.mock('@/components/page-schema/PageSchemaRenderer', () => ({
   renderSchemaActions: (
     props: { onAction: (key: string) => void; flags: Record<string, boolean> },

@@ -9,8 +9,8 @@ import {
 
 jest.mock('@/services/api/executionLogs');
 
-// 重 DOM 套件在 coverage instrumentation 负载下撞默认 5s 用例预算
-// （隔离跑恒绿），与 Ops/Jobs 等重 suite 同法放宽
+// the heavy-DOM suite hits the default 5s per-case budget under coverage instrumentation load
+// (isolated runs stay green); relaxed the same way as Ops/Jobs and the other heavy suites
 jest.setTimeout(20000);
 
 const mockedLogs = jest.mocked(listExecutionLogs);
@@ -78,7 +78,7 @@ describe('ServerHistoryPanel', () => {
     expect(await screen.findByText(/"playerId": "p1"/)).toBeInTheDocument();
     expect(screen.getByText(/"success": true/)).toBeInTheDocument();
 
-    // 收起再展开：走缓存，不重复请求
+    // collapse then expand: served from the cache, no repeated request
     expandRow(container, 0);
     expandRow(container, 0);
     await screen.findByText(/"playerId": "p1"/);
@@ -113,10 +113,10 @@ describe('ServerHistoryPanel 补充分支', () => {
     const { container } = render(<ServerHistoryPanel />);
     expect(await screen.findByText('服务端记录加载失败')).toBeInTheDocument();
     expect(screen.getByText('backend down')).toBeInTheDocument();
-    // 空数据兜底
+    // the empty-data fallback
     expect(container.querySelector('tbody tr.ant-table-placeholder')).toBeTruthy();
 
-    // 重试 → reload 重新请求并渲染行
+    // retry -> reload re-requests and renders the rows
     fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
     expect(await screen.findByText('mail.send')).toBeInTheDocument();
     expect(mockedLogs.mock.calls.length).toBeGreaterThanOrEqual(2);

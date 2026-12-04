@@ -1,6 +1,11 @@
-/** 函数目录列构建（buildDirectoryColumns）：各列 formatter 空态回退、
- * 摘要 50 字截断、标签 >3 折叠、版本/状态过滤器、行操作回调路由。
- * 按列子集渲染（真实宿主为 ProTable，resource 列 filters:true 仅 ProTable 识别）。 */
+/** The function-directory column building
+ * (buildDirectoryColumns): each column's formatter
+ * empty-state fallback, the 50-char summary truncation,
+ * folding when there are more than 3 tags, the
+ * version/status filters, and the row-action callback
+ * routing. Rendered by column subsets (the real host is
+ * ProTable; the resource column's filters:true is recognized
+ * by ProTable only). */
 import React from 'react';
 import { ProTable } from '@ant-design/pro-components';
 import type { ProColumns } from '@ant-design/pro-components';
@@ -9,8 +14,8 @@ import { buildDirectoryColumns } from '../columns';
 import type { DirectoryPageSchema } from '../schema';
 import type { SummaryRow } from '../types';
 
-// minVersion 列（#26）内嵌 VersionFloorSelect，其 useIntl 走 @umijs/max——
-// 真实模块无 IntlProvider 会抛错，按 defaultMessage 透传即可
+// the minVersion column (#26) embeds VersionFloorSelect, whose useIntl comes from @umijs/max --
+// the real module throws without an IntlProvider, so passing defaultMessage through is enough
 jest.mock('@umijs/max', () => ({
   __esModule: true,
   useIntl: () => ({
@@ -147,7 +152,7 @@ function renderTable(
   };
 }
 
-/** ProColumns.onFilter 可能是 true/false/函数：取函数后断言 */
+/** ProColumns.onFilter may be true/false/a function: take the function, then assert */
 function filterFn(
   col: ReturnType<typeof buildColumns>[number] | undefined,
 ): (value: unknown, record: SummaryRow) => boolean {
@@ -210,7 +215,7 @@ describe('buildDirectoryColumns 列 formatter', () => {
     await waitFor(() => {
       expect(screen.getByTitle('≥ v2.1.0')).toBeInTheDocument();
     });
-    // 1.4.0 已在当前值上；下拉列出全部历史版本供切换
+    // 1.4.0 is already the current value; the dropdown lists all the historical versions to switch to
     fireEvent.click(screen.getByTitle('≥ v2.1.0'));
     expect(handlers.onFloorChange).toHaveBeenCalledWith('player.kick', '2.1.0');
   });

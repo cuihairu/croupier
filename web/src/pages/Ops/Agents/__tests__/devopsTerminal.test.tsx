@@ -5,7 +5,7 @@ import DevopsTerminal from '../DevopsTerminal';
 import { openDevopsSessionStream, sendDevopsSessionInput } from '@/services/api/devopsSessions';
 import type { SSEStream } from '@/services/core/http';
 
-// xterm mock + antd 链路在本机高负载下可超 jest 默认 5s。
+// the xterm mock + antd chain can exceed jest's default 5s under high local load.
 jest.setTimeout(30000);
 
 jest.mock('@xterm/xterm', () => ({
@@ -34,7 +34,7 @@ const mockedOpenStream = openDevopsSessionStream as jest.MockedFunction<
 >;
 const mockedInput = sendDevopsSessionInput as jest.MockedFunction<typeof sendDevopsSessionInput>;
 
-/** FetchSSEStream 消费面最小替身：记录监听器，测试手工派发帧。 */
+/** The minimal stand-in for the FetchSSEStream consumer surface: records the listeners; the tests dispatch frames by hand. */
 function makeFakeStream(): SSEStream & {
   listeners: Map<string, Array<(event: MessageEvent) => void>>;
 } {
@@ -58,7 +58,7 @@ function makeFakeStream(): SSEStream & {
   };
 }
 
-// jsdom 没有 ResizeObserver：终端容器首帧 fit 依赖它。
+// jsdom has no ResizeObserver: the terminal container's first-frame fit depends on it.
 class ResizeObserverStub {
   observe(): void {}
   unobserve(): void {}
@@ -119,7 +119,7 @@ describe('DevopsTerminal', () => {
     expect(mockedInput).toHaveBeenCalledTimes(1);
   });
 
-  // 中继/网络注入的畸形帧不能炸掉终端：output 帧丢弃、end 帧仍收束会话。
+  // malformed frames injected by the relay/network must not crash the terminal: output frames are dropped, and an end frame still closes the session.
   it('survives malformed SSE frames without throwing', () => {
     const stream = makeFakeStream();
     mockedOpenStream.mockReturnValue(stream);
@@ -136,7 +136,7 @@ describe('DevopsTerminal', () => {
 
     const endListener = stream.listeners.get('end')![0];
     expect(() => endListener({ data: '{broken' } as MessageEvent)).not.toThrow();
-    // end 帧畸形也必须收束：流关闭 + ended 状态（outcome 缺省）。
+    // a malformed end frame must still close things down: the stream closes + the ended state (the outcome defaulted).
     expect(stream.close).toHaveBeenCalled();
     expect(onStatus).toHaveBeenCalledWith('ended', undefined);
 

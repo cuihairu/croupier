@@ -1,9 +1,15 @@
-/** Assignments 三 Tab 展示收口（覆盖率批次：RouteTab 27.5% / CategoryTab 39.13% /
- * ListTab 45.12%——三文件此前零单测）：
- * 1. RouteTab：数据行 + 归属说明 Alert（title/description）渲染；空数据不崩；
- * 2. CategoryTab：资源分组行渲染；空数据不崩；
- * 3. ListTab：分组卡片 + 计数 Tag + 顶部操作条渲染；renderResourceActions
- *    按组调用（操作条 + 卡片 extra）；行选择 onChange 上抛；空分组仅留操作条。 */
+/** The Assignments three-Tab display closure (the coverage
+ * batch: RouteTab 27.5% / CategoryTab 39.13% / ListTab
+ * 45.12% -- the three files previously had zero unit tests):
+ * 1. RouteTab: the data rows + the ownership Alert
+ *    (title/description) render; empty data does not crash;
+ * 2. CategoryTab: the resource-group rows render; empty data
+ *    does not crash;
+ * 3. ListTab: the group cards + the count Tags + the top
+ *    action bar render; renderResourceActions is called per
+ *    group (the action bar + the card extra); row-selection
+ *    onChange is raised; an empty group keeps only the action
+ *    bar. */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { App } from 'antd';
@@ -26,7 +32,7 @@ jest.mock('@umijs/max', () => ({
 }));
 
 const item = (overrides: Partial<AssignmentItem> = {}): AssignmentItem => {
-  // id 与名称刻意不同值：两列（ID/名称）同值会导致 getByText 命中多 cell。
+  // the id and the name deliberately differ: identical values in the two columns (ID/name) would make getByText hit multiple cells.
   const { id = 'fn.a', name, ...rest } = overrides;
   return {
     id,
@@ -136,9 +142,9 @@ describe('ListTab', () => {
     const { onSelectionChange } = renderList();
     await screen.findByText('fn.a');
     const checkboxes = screen.getAllByRole('checkbox');
-    // 首个为全选框，取首个数据行勾选框
+    // the first one is the select-all box; take the first data row's checkbox
     fireEvent.click(checkboxes[1]);
-    // ProTable rowSelection onChange 透传 antd 三参（keys/rows/info），只断言首参
+    // ProTable rowSelection onChange passes antd's three args through (keys/rows/info); only the first is asserted
     expect(onSelectionChange.mock.calls[0][0]).toEqual(['fn.a']);
   });
 
@@ -154,7 +160,7 @@ describe('ListTab', () => {
     });
     await screen.findByText('fn.a');
     const checkboxes = screen.getAllByRole('checkbox');
-    // [0]=全选框 [1]=fn.a [2]=fn.b（目录禁用）
+    // [0]=the select-all box [1]=fn.a [2]=fn.b (the directory one disabled)
     expect(checkboxes[1]).not.toBeDisabled();
     expect(checkboxes[2]).toBeDisabled();
   });

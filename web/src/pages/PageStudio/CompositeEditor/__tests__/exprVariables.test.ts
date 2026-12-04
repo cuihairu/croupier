@@ -1,4 +1,4 @@
-/** V5 T5.4：表达式变量空间构建测试。 */
+/** V5 T5.4: the expression variable-space building tests. */
 import { buildExprVariables, buildPathRoots } from '../exprVariables';
 import type { PageNode } from '../model';
 import type { FunctionDescriptor } from '@/services/api/functions';
@@ -202,14 +202,14 @@ describe('schemaTree / itemsElementTree 残缺形态矩阵', () => {
     const roots = buildPathRoots(fieldsNode, new Map([['demo.fn', arrFn]]));
     const data = roots[0].children ?? [];
     expect(data.map((c) => c.segment)).toEqual(['tags', 'ids', 'total']);
-    // array 字段缺元素 schema → 不展开 children
+    // an array field missing the item schema -> children not expanded
     expect(data.every((c) => c.children === undefined)).toBe(true);
   });
 
   it('fnTable selectedRow：outputSchema 逐步残缺 → selectedRow 无候选字段', () => {
-    // 1) 无 outputSchema：properties 缺省
+    // 1) no outputSchema: properties left undefined
     const noSchema: FunctionDescriptor = { id: 'demo.fn' } as unknown as FunctionDescriptor;
-    // 2) properties 无 items 数组字段
+    // 2) properties has no items array field
     const noItems: FunctionDescriptor = {
       id: 'demo.fn',
       outputSchema: {
@@ -217,7 +217,7 @@ describe('schemaTree / itemsElementTree 残缺形态矩阵', () => {
         properties: { total: { type: 'number' } },
       } as JSONValue,
     } as unknown as FunctionDescriptor;
-    // 3) items 数组字段缺元素 schema
+    // 3) the items array field missing the item schema
     const noElem: FunctionDescriptor = {
       id: 'demo.fn',
       outputSchema: {

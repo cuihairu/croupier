@@ -1,9 +1,12 @@
 /**
- * 执行留痕页残余分支：
- * 1. 列表拉取以「非 Error」形态拒绝 → loadError 走国际化「加载失败」
- *    （既有用例只覆盖了 Error 形态）；
- * 2. 分页器 showTotal 文案拼接（ProTable 桩显式调用 pagination.showTotal）。
- * ProTable / RangePicker 用行为桩，参照 index.test.tsx 先例。
+ * The execution-logs page's residual branches:
+ * 1. the list fetch rejects with a non-Error shape ->
+ *    loadError goes through the localized load-failed copy
+ *    (the existing cases only covered the Error shape);
+ * 2. the paginator's showTotal copy assembly (the ProTable
+ *    stub invokes pagination.showTotal explicitly).
+ * ProTable / RangePicker use behavior stubs, per the
+ * index.test.tsx precedent.
  */
 import React from 'react';
 import { App as AntdApp } from 'antd';
@@ -59,9 +62,9 @@ jest.mock('@/services/api/executionLogs', () => ({
   listExecutionLogOperators: jest.fn(),
 }));
 
-// ProTable 桩：挂载触发一次 request，并把 pagination.showTotal 的返回值
-// 渲染出来（真实 ProTable 只在有数据且分页开启时求值，此处无条件求值以
-// 覆盖 showTotal 拼接分支）
+// the ProTable stub: mounting triggers one request, and the value returned by pagination.showTotal
+// is rendered (the real ProTable evaluates it only with data and pagination on; here it is evaluated unconditionally
+// to cover the showTotal assembly branch)
 jest.mock('@ant-design/pro-components', () => {
   const React = require('react') as typeof import('react');
   const { useEffect } = React;
@@ -261,7 +264,7 @@ describe('执行留痕页残余分支', () => {
   });
 });
 
-/** 打开第 comboIndex 个 Select 下拉并点选 optionText */
+/** Open the comboIndex-th Select dropdown and click optionText */
 async function chooseSelectOption(comboIndex: number, optionText: string): Promise<void> {
   fireEvent.mouseDown(screen.getAllByRole('combobox')[comboIndex]);
   const option = await waitFor(() => {

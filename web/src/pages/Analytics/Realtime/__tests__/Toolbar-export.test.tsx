@@ -1,13 +1,19 @@
 /**
- * 实时大屏工具栏：导出路径的残余分支
- * 1. RangePicker 选定区间 → 窗口 CSV 带 start/end 查询参数（expRange 双分支）；
- * 2. 序列缺失/键不齐 → `s?.x || []`、`idx[k] || {ts}`、`?? ''` 各侧；
- * 3. fetch 返回 undefined → 可选链取值走空态；
- * 4. exportToCSV 抛错 → 两个 try/catch 静默吞掉；
- * 5. 近 10 分钟导出传入未初始化序列 → `arr || []` 空态侧。
+ * The realtime dashboard toolbar: the residual branches of
+ * the export paths.
+ * 1. RangePicker picks a range -> the window CSV carries the
+ *    start/end query params (the expRange two branches);
+ * 2. missing series / mismatched keys -> the `s?.x || []`,
+ *    `idx[k] || {ts}`, `?? ''` sides;
+ * 3. fetch returns undefined -> the optional-chain reads fall
+ *    to the empty states;
+ * 4. exportToCSV throws -> both try/catch silently swallow it;
+ * 5. the recent-10-minute export passes an uninitialized
+ *    series -> the `arr || []` empty-state side.
  *
- * RangePicker 在 jsdom 里带 showTime 的面板交互极不可靠，用受控桩替换
- * （参照 LoginLogs.test.tsx 先例）。
+ * The RangePicker panel interaction with showTime is extremely
+ * unreliable in jsdom; replaced with a controlled stub
+ * (the LoginLogs.test.tsx precedent).
  */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -67,8 +73,8 @@ describe('Toolbar 窗口 CSV 导出残余分支', () => {
 
   it('选定导出区间 → 请求带 start/end；序列键不齐与缺列走空态合并', async () => {
     const t = 1_700_000_000_000;
-    // online 为空、仅 active5MSum 有键 → idx[k] 首次建项；
-    // active15MSum / revenueCents 缺失 → `s?.x || []` 落到空数组侧
+    // online empty, only active5MSum has keys -> idx[k] creates the entry on the first hit;
+    // active15MSum / revenueCents missing -> `s?.x || []` falls to the empty-array side
     mockFetchSeries.mockResolvedValue({
       online: [],
       active5MSum: [[t, 5]],
@@ -86,7 +92,7 @@ describe('Toolbar 窗口 CSV 导出残余分支', () => {
     await waitFor(() => expect(mockExport).toHaveBeenCalledTimes(1));
     expect(mockExport).toHaveBeenCalledWith('realtime_window.csv', [
       ['ts', 'online', 'active_5m_sum', 'active_15m_sum', 'revenue_cents'],
-      // online / a15 / rev 均缺 → `?? ''` 取空串
+      // online / a15 / rev all missing -> `?? ''` takes the empty string
       [t, '', 5, '', ''],
     ]);
   });
@@ -117,7 +123,7 @@ describe('Toolbar 窗口 CSV 导出残余分支', () => {
 
     await waitFor(() => expect(mockFetchSeries).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(mockExport).toHaveBeenCalledTimes(1));
-    // 不向外抛出即为通过（catch 分支被执行）
+    // nothing thrown outward means pass (the catch branch executed)
     expect(screen.getByRole('button', { name: /导出窗口 CSV/ })).toBeInTheDocument();
   });
 });
