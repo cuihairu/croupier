@@ -1,12 +1,17 @@
 /**
- * SecurityTab 通知通道回归（docs/BUGS.md BUG-016）。
+ * The SecurityTab notification-channel regression
+ * (docs/BUGS.md BUG-016).
  *
- * 修复前「登录通知」是一个假开关：只要 `hasPhone` 为真就渲染
- * `<Tag color="success">已开启</Tag>`，且辅助文案写「用于登录提醒和短信验证」——
- * 而仓内根本没有短信服务商。用户据此以为自己在收短信登录提醒。
+ * Before the fix the login-notification entry was a fake switch:
+ * whenever `hasPhone` was true it rendered a success-colored Tag
+ * claiming "already on", with helper copy reading "for login
+ * notices and SMS verification" -- while the repo has no SMS
+ * provider at all. Users were led to believe they were receiving
+ * SMS login notices.
  *
- * 现在：通道状态完全由后端 GET /api/v1/profile/notification-channels 下发，
- * 未接入的通道显示「未接入」+ 原因，且开关 disabled。
+ * Now: channel state comes entirely from the backend's GET
+ * /api/v1/profile/notification-channels; channels not wired up
+ * show "not connected" plus a reason, and the switch is disabled.
  */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
@@ -96,7 +101,7 @@ describe('SecurityTab 通知通道渲染', () => {
     expect(row).toHaveTextContent('短信通知');
     expect(row).toHaveTextContent('未接入短信服务');
     expect(screen.getByTestId('channel-status-sms')).toHaveTextContent('未接入');
-    // 关键：绝不能再出现「已开启」
+    // the key point: the old "already on" copy must never appear again
     expect(row).not.toHaveTextContent('已开启');
     const sw = screen.getByTestId('channel-switch-sms');
     expect(sw).toBeDisabled();
@@ -109,7 +114,7 @@ describe('SecurityTab 通知通道渲染', () => {
         available: false,
         reason: 'sms provider not configured',
         requiresTarget: true,
-        hasTarget: true, // 旧逻辑正是只看这个就显示「已开启」
+        hasTarget: true, // the old logic showed "already on" by looking at exactly this
       }),
     ]);
     const row = screen.getByTestId('channel-row-sms');
@@ -130,14 +135,14 @@ describe('SecurityTab 通知通道渲染', () => {
     ]);
     expect(screen.getByTestId('channel-status-sms')).toHaveTextContent('已开启');
     const sw = screen.getByTestId('channel-switch-sms');
-    // 开关是 userEnabled 的只读呈现：可点击但无效的假交互同样是被禁的假状态
+    // the switch is a read-only presentation of userEnabled: a clickable-but-inert fake interaction is just as much a disabled fake state
     expect(sw).toBeDisabled();
     expect(sw).toBeChecked();
   });
 
   it('通道可达但平台未开启：显示「已关闭」，不得渲染成绿色「已开启」', () => {
-    // SMTP 已配置（可达）但 emailEnabled=false：旧实现会走到「已开启」分支，
-    // 与未勾选的开关自相矛盾
+    // SMTP configured (reachable) but emailEnabled=false: the old implementation reached the "already on" branch,
+    // contradicting the unchecked switch
     renderTab([
       ch({
         key: 'email',

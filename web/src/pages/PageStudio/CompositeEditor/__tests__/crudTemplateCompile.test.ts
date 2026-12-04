@@ -1,13 +1,18 @@
-/** C1：服务端组件生成器产出的 CRUD 组合模板树必须能编译为可发布的组合页——
- * 新建入口编译为表格工具栏按钮、行操作（详情/编辑/删除）带行身份参数映射
- * 且删除带危险确认、写操作弹窗成功后刷新表格。缺写能力时不生成对应入口。 */
+/** C1: the CRUD composite template tree produced by the
+ * server-side component generator must compile into a
+ * publishable composite page -- the create entry compiles into a
+ * table toolbar button, the row actions (detail/edit/delete)
+ * carry row-identity param mappings and delete carries a danger
+ * confirmation, and a write dialog's success refreshes the
+ * table. Without the write capability the matching entries are
+ * not generated. */
 import { compileTree } from '../compiler';
 import type { PageNode } from '../model';
 import type { CompositeSection } from '@/types/dashboard';
 
 type CrudOpts = { create: boolean; update: boolean; delete: boolean };
 
-/** 与 internal/api/component/generator.go:buildCRUDTree 的输出同构。 */
+/** Isomorphic with the output of internal/api/component/generator.go:buildCRUDTree. */
 function crudTree(opts: CrudOpts): PageNode[] {
   const nodes: PageNode[] = [
     {
@@ -126,7 +131,7 @@ describe('C1 生成的 CRUD 组合模板树可编译', () => {
     expect(warnings).toEqual([]);
 
     const tableSection = sections.find((s) => s.view === 'table') as CompositeSection;
-    // 行操作全部保留（不被「未配置目标的行操作」告警剔除），行身份映射编译为 row.字段
+    // row actions all kept (not culled by the "row action with an unconfigured target" warning); row identity mappings compile into row.<field>
     expect(tableSection.rowActions).toEqual([
       { label: '查看详情', targetSection: 'detail-modal', params: { uid: 'row.uid' } },
       { label: '编辑', targetSection: 'edit-modal', params: { uid: 'row.uid' } },
@@ -137,9 +142,9 @@ describe('C1 生成的 CRUD 组合模板树可编译', () => {
         danger: true,
       },
     ]);
-    // 新建入口编译为表格工具栏按钮
+    // the create entry compiles into a table toolbar button
     expect(tableSection.toolbarActions).toEqual([{ label: '新建', targetSection: 'create-modal' }]);
-    // 四个弹窗区块（详情 + 三个写操作），行操作 target 各自解析到独立弹窗组
+    // the four dialog sections (detail + three write ops); the row actions' targets each resolve to an independent dialog group
     const dialogSections = sections.filter((s) => s.display === 'dialog');
     expect(dialogSections.map((s) => s.functionId)).toEqual([
       'player.get',
@@ -153,7 +158,7 @@ describe('C1 生成的 CRUD 组合模板树可编译', () => {
       'edit-modal',
       'delete-modal',
     ]);
-    // 写操作成功事件链刷新表格（编译为 success 事件 → refreshNode 目标区块）
+    // the write op's success event chain refreshes the table (compiled into a success event -> the refreshNode target section)
     for (const s of dialogSections.filter((x) => x.view === 'form')) {
       expect(s.events).toEqual([
         { event: 'success', action: { kind: 'refreshNode', target: 'player.list' } },

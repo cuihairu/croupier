@@ -1,7 +1,11 @@
 /**
- * PageStudio #13 资源过滤下拉：选项由服务端聚合接口（GET /pages/resources）
- * 提供（不从当前列表推导），选中后把 resourceKey 下推给列表接口重拉。
- * #30 起列表请求携带服务端分页窗口（page/pageSize），过滤全部下推。
+ * The PageStudio #13 resource filter dropdown: the options come
+ * from the server-side aggregation endpoint (GET
+ * /pages/resources), not derived from the current list; picking
+ * one pushes resourceKey down to the list endpoint for a
+ * re-fetch. Since #30 the list request carries the server-side
+ * pagination window (page/pageSize) and all filters are pushed
+ * down.
  */
 import React from 'react';
 import { App as AntdApp } from 'antd';
@@ -55,7 +59,7 @@ jest.mock('@/services/api/versioning', () => ({
   rollbackPublish: jest.fn(),
 }));
 
-// 重子组件替身：本用例只关心过滤下拉与列表参数
+// the heavy child-component stand-in: this case only cares about the filter dropdown and the list params
 jest.mock('@/components/ProposalInbox', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/PageWorkflowGuide', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/MergeConflictModal', () => ({ __esModule: true, default: () => null }));
@@ -85,7 +89,7 @@ const pageResult = (items: PageSpecDraftSummary[]): PageDraftListResult => ({
   pageSize: 20,
 });
 
-/** 当前 UI 发出的完整列表参数（#30：过滤 + 分页窗口同请求下发） */
+/** The full list params the current UI emits (#30: filter + pagination window sent in the same request) */
 const fullParams = (overrides: Partial<PageDraftListParams> = {}): PageDraftListParams => ({
   resourceKey: undefined,
   status: undefined,
@@ -95,7 +99,7 @@ const fullParams = (overrides: Partial<PageDraftListParams> = {}): PageDraftList
   ...overrides,
 });
 
-/** 资源过滤下拉是工具栏第二个 combobox（第一个是状态过滤，#30）。 */
+/** The resource filter dropdown is the toolbar's second combobox (the first is the status filter, #30). */
 const resourceCombobox = (): HTMLElement => screen.getAllByRole('combobox')[1] as HTMLElement;
 
 const openDropdownLabels = async (): Promise<(string | null)[]> => {
@@ -108,7 +112,7 @@ const openDropdownLabels = async (): Promise<(string | null)[]> => {
   );
 };
 
-/** 按展示文本点选下拉项（antd 选项内容可能被拆分节点，用 textContent 匹配）。 */
+/** Click a dropdown option by its display text (antd option content may be split across nodes; match with textContent). */
 const clickOptionByText = async (text: string) => {
   fireEvent.mouseDown(resourceCombobox());
   await waitFor(() => {
@@ -177,7 +181,7 @@ describe('PageStudio 资源过滤（#13）', () => {
       expect(mockedListDrafts).toHaveBeenLastCalledWith(fullParams({ resourceKey: 'player' })),
     );
 
-    // antd 的清除手柄是 span.ant-select-clear（内含 close-circle 图标），不是 button
+    // antd's clear handle is span.ant-select-clear (containing a close-circle icon), not a button
     fireEvent.mouseEnter(resourceCombobox());
     const clearBtn = await waitFor(() => {
       const el = document.querySelector('.ant-select-clear');

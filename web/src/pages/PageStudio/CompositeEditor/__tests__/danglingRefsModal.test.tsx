@@ -1,7 +1,11 @@
-/** DanglingRefsModal（模板联动断链提示）覆盖：refs 渲染（kind 四类标签、
- * detailLabel 四态——无 detail 主动作/链第 N 步/第 N 个映射/第 N 个行操作、
- * count 插值、重连下拉过滤自身）、选择重连（choices 更新→应用收集 fixes：
- * 未选/选自身/清空跳过，选择他节点入列）、onClose 取消。 */
+/** The DanglingRefsModal (the template-linkage broken-link
+ * notice) coverage: the refs rendering (the four kind labels,
+ * detailLabel's four states -- no detail main action / step N of
+ * a chain / mapping N / row action N, the count interpolation,
+ * the reconnect dropdown filtering itself), picking a reconnect
+ * (the choices update -> applying collects fixes: unselected /
+ * picking itself / blanked skipped, picking another node
+ * enqueued), and the onClose cancel. */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import DanglingRefsModal from '../DanglingRefsModal';
@@ -39,7 +43,7 @@ function renderModal(
   return { onApply, onClose, ...utils };
 }
 
-/** 点击 rc-select 的 option（content div 才派发）。 */
+/** Click an rc-select option (only the content div dispatches). */
 const clickOption = (label: string) => {
   const option = screen
     .getAllByText(label)
@@ -63,7 +67,7 @@ describe('渲染', () => {
       { ...baseRef, nodeTitle: '行按钮', detail: 'rowAction 5' },
     ]);
     expect(screen.getByText(/以下 4 处联动/)).toBeInTheDocument();
-    // detailLabel 四态（formatMessage mock 做 {n} 插值）
+    // detailLabel's four states (the formatMessage mock does {n} interpolation)
     expect(screen.getByText('主动作目标 · refreshOn')).toBeInTheDocument();
     expect(screen.getByText('链第 3 步 · rowActions')).toBeInTheDocument();
     expect(screen.getByText('第 2 个映射 · onClick')).toBeInTheDocument();
@@ -78,7 +82,7 @@ describe('渲染', () => {
   it('重连下拉：候选过滤悬空节点自身', () => {
     renderModal([baseRef]);
     fireEvent.mouseDown(screen.getByText('保持断开'));
-    // btn1 是悬空节点自身被过滤；tbl1/frm1 可选（选中值与 option 同名并存）
+    // btn1 is the dangling node itself and gets filtered; tbl1/frm1 are selectable (the selected value coexists with the same-named option)
     clickOption('玩家表（fnTable）');
     expect(screen.getAllByText('玩家表（fnTable）').length).toBeGreaterThanOrEqual(1);
   });
@@ -114,7 +118,7 @@ describe('应用重连', () => {
     renderModal([baseRef], { onApply });
     fireEvent.mouseDown(screen.getByText('保持断开'));
     clickOption('玩家表（fnTable）');
-    // allowClear 清除：choices 置空串
+    // the allowClear clear: choices set to the empty string
     const clear = document.querySelector('.ant-select-clear') as HTMLElement;
     fireEvent.mouseDown(clear);
     fireEvent.click(clear);
@@ -138,7 +142,7 @@ describe('应用重连', () => {
       ],
       { onApply },
     );
-    // 先持 placeholder 引用（选中后该 div 被选中值替换，live 查询会缺）
+    // hold the placeholder reference first (after selecting, that div is replaced by the selected value; a live query would miss it)
     const placeholders = screen.getAllByText('保持断开');
     fireEvent.mouseDown(placeholders[0]);
     clickOption('筛选表单（staticForm）');

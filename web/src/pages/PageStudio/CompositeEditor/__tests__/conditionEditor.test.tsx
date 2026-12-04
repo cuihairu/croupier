@@ -1,14 +1,18 @@
-/** ConditionEditor（U10 区块条件显示编辑器）覆盖：无值态（dashed 按钮
- * → onChange 初始条件）、有值态（提示/表达式接线/三运算符切换/比较值
- * Input 仅非 exists 显示/patch 合并）、移除条件 → undefined、rootsOf 经
- * sectionKey 索引（trim/缺省回落）与子树递归。 */
+/** The ConditionEditor (the U10 block conditional-display editor)
+ * coverage: the valueless state (the dashed button -> onChange
+ * with the initial condition), the valued state (the hint / the
+ * expression wiring / the three-operator switch / the
+ * comparison-value Input shown only for non-exists / the patch
+ * merge), removing a condition -> undefined, and rootsOf indexed
+ * by sectionKey (trim / default falling back) with subtree
+ * recursion. */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import ConditionEditor, { type VisibleWhenProp } from '../ConditionEditor';
 import type { FunctionDescriptor } from '@/services/api/functions';
 import type { PageNode } from '../model';
 
-// 轻替身：表达式输入透传 value/onChange，暴露 rootsOf 供断言
+// the light stand-in: the expression input passes value/onChange through and exposes rootsOf for assertions
 jest.mock('../ExpressionInput', () => {
   const Mock = (props: {
     value: string;
@@ -57,7 +61,7 @@ const clickOption = (label: string) => {
   fireEvent.click(screen.getByTitle(label));
 };
 
-// 受控包装：onChange 回灌 state，验证受控重渲染行为
+// the controlled wrapper: onChange feeds back into state, verifying the controlled re-render behavior
 function Controlled({ initial }: { initial?: VisibleWhenProp }) {
   const [v, setV] = React.useState<VisibleWhenProp | undefined>(initial);
   return <ConditionEditor value={v} onChange={setV} nodes={nodes} selfId="self" fnById={fnById} />;
@@ -87,7 +91,7 @@ describe('ConditionEditor', () => {
     const { onChange } = renderEditor({ expr: '', value: '' });
     const input = screen.getByPlaceholderText('比较值') as HTMLInputElement;
     fireEvent.change(input, { target: { value: 'vip' } });
-    // 显示回退 equals，但 patch 展开保持原 value 形态（无 op 键）
+    // the display falls back to equals, but the patch spread keeps the original value shape (no op key)
     expect(onChange).toHaveBeenLastCalledWith({ expr: '', value: 'vip' });
   });
 
@@ -118,8 +122,8 @@ describe('ConditionEditor', () => {
 
   it('rootsOf：sectionKey trim 索引（缺省/子树均可解析不炸）', () => {
     renderEditor({ expr: '', op: 'equals', value: '' });
-    // mock 的表达式输入 mousedown 即触发 rootsOf('probe')——未知变量
-    // 返回空路径数组（nodeByVar 无命中），不应抛错
+    // the mocked expression input fires rootsOf('probe') on mousedown -- an unknown variable
+    // returns an empty path array (nodeByVar misses); it must not throw
     fireEvent.mouseDown(screen.getByLabelText('expr'));
     expect(screen.getByLabelText('expr')).toBeInTheDocument();
   });

@@ -1,8 +1,10 @@
-/*
- * Ops/Nodes 节点维护页回归测试
+/**
+ * The Ops/Nodes node-maintenance page regression test.
  *
- * #27④：支持 ?agentId= 深链（OpenAPI Sources 运行时导入的来源 Agent
- * 跳转），进入页面即把 agentId 预填进关键字过滤，列表只剩匹配节点。
+ * #27 item 4: the ?agentId= deep link (the source-Agent jump from
+ * OpenAPI Sources' runtime imports) is supported; entering the
+ * page prefills agentId into the keyword filter and the list
+ * keeps only the matching nodes.
  */
 import React from 'react';
 import { act, configure, fireEvent, render, screen } from '@testing-library/react';
@@ -13,8 +15,8 @@ jest.setTimeout(30000);
 configure({ asyncUtilTimeout: 5000 });
 
 jest.mock('@/services/api/ops', () => ({
-  // requireActual 展开：SupervisorDrawer 关闭态渲染也消费导出常量
-  // （SUPERVISOR_EVENT_TYPES），部分 mock 缺键会让页面渲染直接炸。
+  // the requireActual spread: the SupervisorDrawer closed-state rendering also consumes the exported constant
+  // (SUPERVISOR_EVENT_TYPES); a partial mock missing that key would crash the page render outright.
   ...jest.requireActual('@/services/api/ops'),
   listOpsNodes: jest.fn(),
   drainOpsNode: jest.fn(),
@@ -24,7 +26,7 @@ jest.mock('@/services/api/ops', () => ({
 jest.mock('@/services/api/registry', () => ({
   fetchRegistry: jest.fn(),
 }));
-// 探针汇总卡同页装配：mock 掉数据源，页面不因真实请求降级成行内错误条。
+// the probe summary card is assembled on the same page: its data source is mocked so the page does not degrade into an inline error bar on a real request.
 jest.mock('@/services/api/opsProbe', () => ({
   getOpsProbeSummary: jest.fn(),
 }));
@@ -51,7 +53,7 @@ const { getOpsProbeSummary } = jest.requireMock('@/services/api/opsProbe') as {
   getOpsProbeSummary: jest.Mock;
 };
 
-// 由用例改写以模拟不同入口 URL
+// rewritten by the cases to simulate different entry URLs
 let mockLocationSearch = '';
 
 const NODES = [
@@ -126,7 +128,7 @@ describe('Ops/Nodes 节点维护页（#27④ 深链）', () => {
     expect(input.value).toBe('agent-42');
     expect(screen.queryByText('agent-7')).not.toBeInTheDocument();
 
-    // 深链只是预填，用户仍可手动改关键字恢复全量视图
+    // the deep link only prefills; the user can still change the keyword by hand to restore the full view
     fireEvent.change(input, { target: { value: '' } });
     await screen.findByText('agent-7');
   });

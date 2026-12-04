@@ -1,12 +1,17 @@
 /**
- * 日志维护子 Tab 单测（OPEN-ISSUES #54）。
+ * The log-maintenance sub-Tab unit test (OPEN-ISSUES #54).
  *
- * 锁定契约：retentionDays 回填与来源徽标、保存提交 'log.retentionDays' 键、
- * 清理预设按钮（7 天前 → 168 小时）+ Popconfirm 确认后提交 (scope, hours)、
- * 服务器日志只读渲染、留痕表体量渲染、加载/清理失败 message 提示。
+ * Locked contract: the retentionDays backfill and its source
+ * badge, saving submits the 'log.retentionDays' key, the cleanup
+ * preset button (7 days ago -> 168 hours) + submitting (scope,
+ * hours) after the Popconfirm confirm, the server-log read-only
+ * rendering, the audit-trail table volume rendering, and the
+ * load/cleanup failure message toasts.
  *
- * mock 口径沿用同目录 PerformanceTab.test.tsx：services 层 jest.mock、
- * @umijs/max 本地 mock；message 经真实 antd App 渲染进 portal。
+ * Mock conventions follow the same directory's
+ * PerformanceTab.test.tsx: the services layer jest.mocked,
+ * @umijs/max a local mock; message renders into the portal
+ * through the real antd App.
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -103,13 +108,13 @@ describe('LogsTab（OPEN-ISSUES #54）', () => {
 
     expect(await screen.findByDisplayValue(30)).toBeInTheDocument();
     expect(screen.getByText('UI')).toBeInTheDocument();
-    // 生效保留期（L3 覆盖 30 → 两类同值）
+    // the effective retention (L3 covers 30 -> both categories share the value)
     expect(screen.getAllByText('30 天')).toHaveLength(2);
-    // 服务器日志只读
+    // the server log is read-only
     expect(screen.getByText('/var/log/croupier')).toBeInTheDocument();
     expect(screen.getByText('file')).toBeInTheDocument();
     expect(screen.getByText('3')).toBeInTheDocument();
-    // 表体量
+    // the table volume
     expect(screen.getByText('execution_logs')).toBeInTheDocument();
     expect(screen.getByText('task_events')).toBeInTheDocument();
   });
@@ -140,9 +145,9 @@ describe('LogsTab（OPEN-ISSUES #54）', () => {
     fireEvent.click(await screen.findByText('确认清理'));
 
     await waitFor(() => expect(mCleanup).toHaveBeenCalledWith('all', 168));
-    // 成功提示（mock formatMessage 不替换占位符）
+    // the success toast (the mock formatMessage does not substitute placeholders)
     expect(await screen.findByText(/已清理：执行留痕 \{exec\} 条/)).toBeInTheDocument();
-    // 清理后刷新快照
+    // the snapshot refreshes after cleanup
     await waitFor(() => expect(mFetch).toHaveBeenCalledTimes(2));
   });
 

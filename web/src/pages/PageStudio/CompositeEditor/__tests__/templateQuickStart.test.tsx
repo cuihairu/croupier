@@ -1,7 +1,12 @@
-/** TemplateQuickStart（空白画布模板引导）覆盖：外部模板直用、自行拉取
- * （数组/信封 items/失败空表/loading Spin）、单节点模板同样展示（D1）、
- * 卡片内容（name 本地化/内置 Tag/描述回退区块数/函数标签截 3 + 溢出 +N）、
- * 点击实例化（id 重映射 + onPick 三参）、从空白开始、空态文案。 */
+/** The TemplateQuickStart (blank-canvas template bootstrap)
+ * coverage: external templates used directly, self-fetching (an
+ * array / an envelope's items / a failure's empty table / a
+ * loading Spin), single-node templates displayed the same way
+ * (D1), the card content (the name localization / the built-in
+ * Tag / the description falling back to the block count /
+ * function tags truncated to 3 with an overflow +N), clicking
+ * instantiate (id remapping + onPick's three args), starting
+ * from blank, and the empty-state copy. */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import TemplateQuickStart from '../TemplateQuickStart';
@@ -27,7 +32,7 @@ jest.mock('@umijs/max', () => {
   };
 });
 
-// 模板树：两区块 + 一个引用第二区块的动作（实例化后 id 重映射）
+// the template tree: two sections + an action referencing the second (ids remap after instantiation)
 const tree: PageNode[] = [
   { id: 'src-1', type: 'staticForm', props: {} },
   {
@@ -88,12 +93,12 @@ describe('TemplateQuickStart', () => {
         onPick={jest.fn()}
       />,
     );
-    // D1：单函数区块页面合法——单节点/无 tree 模板不作过滤
+    // D1: a single-function-section page is legal -- single-node / tree-less templates are not filtered
     expect(container.querySelectorAll('.ant-card-hoverable').length).toBeGreaterThan(0);
     expect(screen.getByText('1 个区块')).toBeInTheDocument();
     expect(screen.getByText('0 个区块')).toBeInTheDocument();
 
-    // 空表才显示空态文案
+    // only an empty table shows the empty-state copy
     unmount();
     render(<TemplateQuickStart templates={[]} onPick={jest.fn()} />);
     expect(
@@ -112,9 +117,9 @@ describe('TemplateQuickStart', () => {
       unknown,
     ];
     expect(picked.key).toBe('combo-1');
-    // id 全部重映射（不再含模板原 id）
+    // ids fully remapped (the templates' original ids no longer appear)
     expect(nodes.map((n) => n.id)).not.toContain('src-1');
-    // 动作 target 跟随重映射
+    // the action targets follow the remap
     const target = (nodes[1].props.onClick as { target: string }).target;
     expect(target).toBe(nodes[0].id);
     expect(dangling).toEqual([]);
