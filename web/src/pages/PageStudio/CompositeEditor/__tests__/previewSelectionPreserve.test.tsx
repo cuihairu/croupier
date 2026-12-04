@@ -1,7 +1,11 @@
-/** PreviewRuntime 选中态跨重跑保留（对齐发布端表格选中不随刷新丢失）：
- * mock / 真实两条响应分支各自维护 selectedRow/selectedRows，
- * 重跑后 selectedRow 仍可被 {{var.selectedRow.uid}} 表达式取到。
- * 覆盖 PreviewRuntime.tsx L184-194（模拟分支）与 L203-215（真实分支）。 */
+/** PreviewRuntime's selection state preserved across re-runs
+ * (aligned with the publish side: table selections do not
+ * get lost on refresh): the mock and real response branches
+ * each maintain selectedRow/selectedRows, and after a
+ * re-run selectedRow is still readable by the
+ * {{var.selectedRow.uid}} expression. Covers
+ * PreviewRuntime.tsx L184-194 (the mock branch) and
+ * L203-215 (the real branch). */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -68,7 +72,7 @@ function tree(): PageNode[] {
       },
     },
   };
-  // 重跑后读取选中态的观察点：表达式命中 → 预填 u-1001
+  // the observation point reading the selection after the re-run: the expression hits -> prefilled with u-1001
   const probe: PageNode = {
     id: 'btn1',
     type: 'button',
@@ -151,7 +155,7 @@ describe('PreviewRuntime 选中态跨重跑保留', () => {
 
   it('模拟模式：选中 → 重跑 → selectedRow 仍可被表达式取到', async () => {
     renderPreview();
-    // 未选中重跑：prev 存在但无选中态 → 不进入保留分支
+    // a re-run with nothing selected: prev exists but has no selection -> the preserve branch is not entered
     await runTable();
     await runTable();
     await selectFirstRow();
@@ -163,7 +167,7 @@ describe('PreviewRuntime 选中态跨重跑保留', () => {
 
   it('真实模式：选中 → 重跑 → selectedRow 仍可被表达式取到', async () => {
     renderPreview();
-    fireEvent.click(screen.getByRole('switch')); // 关模拟 → 真实调用
+    fireEvent.click(screen.getByRole('switch')); // mock off -> the real call
     await waitFor(() => expect(screen.getByText('真实调用')).toBeInTheDocument());
 
     await runTable();

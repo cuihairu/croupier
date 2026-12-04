@@ -6,7 +6,7 @@ import type { PageNode } from './model';
 const fnForm = (id: string): PageNode => ({ id, type: 'fnForm', props: {} });
 const fnTable = (id: string): PageNode => ({ id, type: 'fnTable', props: {} });
 const container = (id: string): PageNode => ({ id, type: 'container', props: {}, children: [] });
-/** V2：页签容器（children=页 container，props.activeTab=编辑期激活页）。 */
+/** V2: the tabs container (children = page containers, props.activeTab = the editing-time active page). */
 const tabs = (id: string, pageIds: string[], activeTab?: string): PageNode => ({
   id,
   type: 'tabs',
@@ -15,7 +15,7 @@ const tabs = (id: string, pageIds: string[], activeTab?: string): PageNode => ({
 });
 
 describe('planTemplateDrop', () => {
-  // 容器落点契约校验依赖组件注册表（allowedChildren 声明）
+  // the container drop-target contract validation depends on the component registry (the allowedChildren declarations)
   beforeAll(() => {
     resetRegistryForTest();
     registerBuiltinComponents();
@@ -58,7 +58,7 @@ describe('planTemplateDrop', () => {
 
   it('落点是容器但含不允许的子类型 → 拦截（allowedChildren 契约）', () => {
     const c = container('box');
-    // #94 起容器 allowedChildren 含 fnForm/staticForm——用 modal 仍被拦（保住契约校验路径）
+    // since #94 the container's allowedChildren includes fnForm/staticForm -- using a modal is still blocked (keeping the contract-validation path)
     const withModal = [fnTable('b'), { id: 'm', type: 'modal', props: {}, children: [] }];
     const plan = planTemplateDrop(withModal, 'box', null, c);
     expect(plan.kind).toBe('blocked');
@@ -110,7 +110,7 @@ describe('planTemplateDrop V2：页签容器（tabs）落激活页', () => {
 
   it('含页签页不允许的子类型 → 拦截并点名类型（契约同容器）', () => {
     const t = tabs('tb3', ['p1']);
-    // #94 起页容器（container）allowedChildren 含 fnForm/staticForm——用 modal 仍被拦
+    // since #94 the page container's allowedChildren includes fnForm/staticForm -- using a modal is still blocked
     const withModal = [fnTable('t'), { id: 'm', type: 'modal', props: {}, children: [] }];
     const plan = planTemplateDrop(withModal, 'tb3', null, t);
     expect(plan.kind).toBe('blocked');

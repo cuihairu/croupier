@@ -1,7 +1,11 @@
-/** InsertTemplateModal（带参模板插入配置）覆盖：关闭态（null 不渲染）、
- * 标题 name 插值与回退 key、params 三控件（autoRun→Switch checked·
- * span→InputNumber·其他→Input）、label 回退 key、default 初值、
- * 确认（值收集→onConfirm 契约→onClose+重置）、取消、无 params 空表单。 */
+/** The InsertTemplateModal (parameterized template insertion
+ * config) coverage: the closed state (null renders nothing),
+ * the title's name interpolation and the fallback key, the
+ * params' three controls (autoRun -> a checked Switch /
+ * span -> an InputNumber / others -> an Input), the label
+ * fallback key, the default initial values, confirm (the
+ * value collection -> the onConfirm contract -> onClose +
+ * reset), cancel, and the empty form with no params. */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import InsertTemplateModal from '../InsertTemplateModal';
@@ -53,11 +57,11 @@ describe('渲染', () => {
     // span → InputNumber（default 12）
     const num = screen.getByRole('spinbutton') as HTMLInputElement;
     expect(num.value).toBe('12');
-    // 无 label 的参数回退 key；有 label 用 label
+    // a parameter without a label falls back to the key; with a label the label is used
     expect(screen.getByText('auto')).toBeInTheDocument();
     expect(screen.getByText('宽度')).toBeInTheDocument();
     expect(screen.getByText('标题')).toBeInTheDocument();
-    // 其他 prop → Input（maxLength 60）
+    // other props -> an Input (maxLength 60)
     const text = screen.getByDisplayValue('玩家') as HTMLInputElement;
     expect(text.maxLength).toBe(60);
   });
@@ -85,7 +89,7 @@ describe('确认与取消', () => {
 
   it('确认：收集表单值 → onConfirm 契约 → onClose', () => {
     const { onConfirm, onClose } = renderModal(state());
-    // 改 Switch 与 Input
+    // change the Switch and the Input
     fireEvent.click(screen.getByRole('switch'));
     fireEvent.change(screen.getByDisplayValue('旧值'), { target: { value: '新值' } });
     fireEvent.click(screen.getByText('插 入'));

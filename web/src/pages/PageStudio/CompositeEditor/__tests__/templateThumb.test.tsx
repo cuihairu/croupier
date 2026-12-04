@@ -1,7 +1,12 @@
-/** TemplateThumb（模板结构缩略图）覆盖：空树 null、各节点形态线框
- * （button/text/modal/container 有无 children/fnTable 表头+行线/
- * fnFields/fnForm·staticForm 兜底 form）、span 宽度换算（合法区间/
- * 缺省·非法·越界回退 24）、子节点截前 3、根级截前 4 + 溢出 +N。 */
+/** The TemplateThumb (template structure thumbnail)
+ * coverage: an empty tree -> null, the wireframes for each
+ * node shape (button/text/modal/container with or without
+ * children / the fnTable header+row lines / fnFields / the
+ * fnForm/staticForm form fallback), the span width
+ * conversion (the legal range / missing, illegal and
+ * out-of-range falling back to 24), children truncated to
+ * the first 3, and root level truncated to the first 4 +
+ * an overflow +N. */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import TemplateThumb from '../TemplateThumb';
@@ -62,7 +67,7 @@ describe('TemplateThumb', () => {
     expect(container.querySelectorAll('.tpl-thumb__trow')).toHaveLength(3);
     expect(container.querySelector('.tpl-thumb__table')).not.toBeNull();
     expect(container.querySelector('.tpl-thumb__fields')).not.toBeNull();
-    // 非表格无表头线（rows=2）
+    // a non-table has no header line (rows=2)
     expect(container.querySelectorAll('.tpl-thumb__frow')).toHaveLength(2);
   });
 
@@ -87,10 +92,10 @@ describe('TemplateThumb', () => {
         ]}
       />,
     );
-    // 有 children 的渲染 container 线框；无 children 的走 form 兜底
+    // with children the container wireframe renders; without children the form fallback runs
     const boxes = container.querySelectorAll('.tpl-thumb__container');
     expect(boxes).toHaveLength(1);
-    // 只渲染前 3 个子节点（第 4 个 modal 不出现）
+    // only the first 3 child nodes render (the 4th modal does not appear)
     expect(boxes[0].querySelector('.tpl-thumb__btn')).not.toBeNull();
     expect(boxes[0].querySelector('.tpl-thumb__modal')).toBeNull();
     const forms = container.querySelectorAll('.tpl-thumb__form');

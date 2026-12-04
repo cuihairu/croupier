@@ -1,5 +1,8 @@
-/** V2 页签容器组件：scaffoldTabsNode 构造（两入口共用）与编辑期 Preview
- * 的页签切换（activeTab 写 node.props——drop 落点定位依赖此 UI 态）。 */
+/** The V2 tabs container component: the scaffoldTabsNode
+ * construction (shared by both entries) and the
+ * editing-time Preview's tab switching (activeTab writes
+ * node.props -- the drop-target resolution depends on this
+ * UI state). */
 import { render, screen, fireEvent } from '@testing-library/react';
 import { App } from 'antd';
 import { resetRegistryForTest } from '../registry';
@@ -17,7 +20,7 @@ describe('scaffoldTabsNode（tabs 节点构造入口）', () => {
     expect(node.children!.every((p) => p.type === 'container')).toBe(true);
     expect(node.children![0].props.title).toBe('页签 1');
     expect(node.children![1].props.title).toBe('页签 2');
-    // 每页 children 就位（空数组，可 drop）
+    // each page's children in place (an empty array, droppable)
     expect(node.children!.every((p) => Array.isArray(p.children))).toBe(true);
   });
 });
@@ -52,7 +55,7 @@ describe('Tabs Preview（编辑期页签渲染与切换）', () => {
     );
     expect(screen.getByRole('tab', { name: '页签 1' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: '页签 2' })).toBeInTheDocument();
-    // FnTable Preview 渲染列名（不渲染 title）
+    // the FnTable Preview renders the column names (not the title)
     expect(screen.getByText('uid')).toBeInTheDocument();
     expect(screen.getByText('gold')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: '页签 2' }));
@@ -80,7 +83,7 @@ describe('Tabs Preview（编辑期页签渲染与切换）', () => {
     fireEvent.click(screen.getByRole('tab', { name: '页签 2' }));
     expect(node.props.activeTab).toBe(node.children![1].id);
     first.unmount();
-    // activeTab 失效（指向已删页）→ 回落首页展示
+    // activeTab stale (pointing at a deleted page) -> falls back to showing the first page
     node.props.activeTab = 'gone';
     render(
       <App>

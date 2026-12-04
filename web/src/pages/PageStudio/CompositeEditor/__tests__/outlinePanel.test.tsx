@@ -1,6 +1,8 @@
-/** OutlinePanel（大纲树）覆盖：空页面 Empty、节点标签三态取值（title 优先/
- * content/functionId/组件名/type 兜底）、sectionKey 附加、children 递归、
- * 点击选中回调与取消选中不触发。 */
+/** The OutlinePanel (outline tree) coverage: the empty
+ * page's Empty, the node label's three-state resolution
+ * (title first / content/functionId/component name/type
+ * fallbacks), the sectionKey suffix, children recursion,
+ * the click-select callback, and deselect not firing. */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import OutlinePanel from '../OutlinePanel';
@@ -46,11 +48,11 @@ it('节点标签：title 优先并附加 sectionKey；content/functionId/组件�
   render(<OutlinePanel tree={tree} selectedId={null} onSelect={jest.fn()} />);
   // title + (sectionKey)
   expect(screen.getByText('玩家列表 (players)')).toBeInTheDocument();
-  // 无 title：text 组件用 content；fnForm 用 functionId；staticForm 用组件名「常量表单」
+  // no title: the text component uses content; fnForm uses the functionId; staticForm uses the component name "constant form"
   expect(screen.getByText('公告文案')).toBeInTheDocument();
   expect(screen.getByText('player.ban')).toBeInTheDocument();
   expect(screen.getByText(getComponent('staticForm')!.name)).toBeInTheDocument();
-  // children 递归可见（button 无 title/content → 组件名「按钮」——此处被 content 覆盖）
+  // children recursion visible (button has no title/content -> the component name "button" -- overwritten by content here)
 });
 
 it('点击节点触发 onSelect(id)（受控单选：重复点击仍派发选中）', () => {
@@ -58,7 +60,7 @@ it('点击节点触发 onSelect(id)（受控单选：重复点击仍派发选中
   render(<OutlinePanel tree={tree} selectedId={null} onSelect={onSelect} />);
   fireEvent.click(screen.getByText('公告文案'));
   expect(onSelect).toHaveBeenCalledWith('t2');
-  // selectedKeys 受控为 null → Tree 视为未选中，二次点击仍回调
+  // selectedKeys controlled as null -> Tree treats it as unselected; a second click still fires the callback
   fireEvent.click(screen.getByText('公告文案'));
   expect(onSelect).toHaveBeenCalledTimes(2);
 });

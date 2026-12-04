@@ -1,8 +1,13 @@
-/** useEditorHistory（树历史 hook）覆盖：setTree（函数式/直设/同引用跳过/
- * past 50 步上限截断/future 清空）、undo（空栈静默/恢复快照/future 前插/
- * 选择态清理三路——悬空 selectedId 清 null·multiIds 过滤·editingModalId
- * 悬空清存活留）、redo（空栈静默/恢复/past 追加）、快捷键（Ctrl+Z 撤销·
- * Ctrl+Shift+Z 与 Ctrl+Y 重做·无修饰键或非 z 忽略）。 */
+/** The useEditorHistory (tree history hook) coverage:
+ * setTree (functional / direct set / same-reference skipped
+ * / the past capped at 50 steps with truncation / future
+ * cleared), undo (empty-stack silence / snapshot restore /
+ * future prepend / the selection-cleanup trio -- a dangling
+ * selectedId cleared to null / multiIds filtered / a
+ * dangling editingModalId cleared while the surviving one
+ * stays), redo (empty-stack silence / restore / past
+ * append), and the shortcuts (Ctrl+Z undo / Ctrl+Shift+Z
+ * and Ctrl+Y redo / no modifier or a non-z key ignored). */
 import { act, fireEvent, renderHook } from '@testing-library/react';
 import { useEditorHistory } from '../useEditorHistory';
 import type { PageNode } from '../model';
@@ -15,7 +20,7 @@ const n = (id: string, children: PageNode[] = []): PageNode => ({
 });
 
 function setup() {
-  // 选择态以函数式 updater 语义手工维护（hook 只依赖 Dispatch 契约）
+  // the selection state is maintained by hand with functional updater semantics (the hook depends only on the Dispatch contract)
   const state = {
     selectedId: null as string | null,
     multiIds: new Set<string>(),
@@ -73,7 +78,7 @@ describe('setTree：统一树写入通道', () => {
     }
     expect(h.result.current.past).toHaveLength(50);
     expect(h.result.current.tree[0].id).toBe('v54');
-    // 最早可撤销到 v4（逐次独立 act：undo 闭包依赖最新 past）
+    // undoable down to v4 at the earliest (independent act per step: undo's closure depends on the latest past)
     for (let i = 0; i < 50; i += 1) {
       act(() => h.result.current.undo());
     }
@@ -119,7 +124,7 @@ describe('undo/redo：快照栈与选择态清理', () => {
     h.state.editingModalId = 'root';
     act(() => h.result.current.setTree([n('x')]));
     act(() => h.result.current.undo());
-    // undo 回到空树——先用含嵌套的快照验证
+    // undo back to the empty tree -- verified with a snapshot containing nesting first
     expect(h.state.selectedId).toBeNull();
   });
 

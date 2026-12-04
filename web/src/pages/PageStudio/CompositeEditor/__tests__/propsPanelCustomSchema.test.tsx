@@ -1,7 +1,11 @@
-/** PropsPanel 自定义 propSchema 路径（registry 隔离直渲）：
- * 内置组件的 propSchema 恒产 properties，无法覆盖「无 properties 的分桶空侧」
- * 与「分桶标题 ?? key 兜底」——本文件 reset 后重注册同名类型（'text'/'button'）
- * 用自定义 schema 精确触发这两条兜底链。 */
+/** The PropsPanel custom propSchema path (registry-isolated
+ * direct rendering): the built-in components' propSchema
+ * always produces properties, so the empty-bucket side
+ * with no properties and the bucket-title ?? key fallback
+ * cannot be covered -- this file resets and re-registers
+ * the same-named types ('text'/'button') with custom
+ * schemas to trigger these two fallback chains precisely.
+ */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { App } from 'antd';
@@ -14,7 +18,7 @@ const stubPreview = ({ node }: PreviewProps) => <div data-testid={`preview-${nod
 
 beforeAll(() => {
   resetRegistryForTest();
-  // 裸 text：propSchema 无 properties → 分桶全空（Empty 兜底路径）
+  // bare text: the propSchema has no properties -> the buckets all empty (the Empty fallback path)
   registerComponent({
     type: 'text',
     name: '裸文本',
@@ -24,7 +28,7 @@ beforeAll(() => {
     scaffold: () => ({}),
     Preview: stubPreview,
   });
-  // 裸 button：staticSchema/condition 字段均无 title → 分桶标题回退 key
+  // bare button: the staticSchema/condition fields both lack titles -> the bucket titles fall back to the key
   registerComponent({
     type: 'button',
     name: '裸按钮',
@@ -70,7 +74,7 @@ describe('分桶标题兜底（字段无 title → 显示 key）', () => {
     renderPanel({ id: 'b-fallback', type: 'button', props: {} });
     expect(await screen.findByText('rawStatic')).toBeInTheDocument();
     expect(screen.getByText('rawCond')).toBeInTheDocument();
-    // plainKeys 空 + staticSchemaKeys 非空 → Empty 条件不成立
+    // plainKeys empty + staticSchemaKeys non-empty -> the Empty condition does not hold
     expect(screen.queryByText('无配置字段')).not.toBeInTheDocument();
   });
 });
