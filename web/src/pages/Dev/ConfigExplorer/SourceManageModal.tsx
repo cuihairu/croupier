@@ -10,7 +10,7 @@ import {
 } from '@/services/api/configExplorer';
 import { FormattedMessage, useIntl } from '@umijs/max';
 
-/** 数据源表单值：id/gameId/env 不在表单中，提交时由编辑行与弹窗上下文补齐 */
+/** Data-source form values: id/gameId/env are not in the form; they are filled in at submit from the edited row and the modal context */
 type SourceFormValues = {
   name: string;
   type: ConfigSourceBinding['type'];
@@ -25,7 +25,7 @@ export type SourceManageModalProps = {
   onChanged: () => void;
 };
 
-// 各类型的连接配置模板（JSON）——与后端适配器 schema 对齐
+// The connection config templates per type (JSON) -- aligned with the backend adapter schemas
 const CONFIG_TEMPLATES: Record<ConfigSourceBinding['type'], string> = {
   git: JSON.stringify(
     { repoUrl: '', branch: 'main', subPath: '', username: '', password: '' },
@@ -52,7 +52,7 @@ const CONFIG_TEMPLATES: Record<ConfigSourceBinding['type'], string> = {
   croupier: JSON.stringify({ namespaces: [] }, null, 2),
 };
 
-// 类型选项：value 是后端契约枚举不动，label 文案经 intl 解析（textId/textDefault）
+// Type options: value is the backend contract enum and stays; label copy resolves through intl (textId/textDefault)
 const TYPE_OPTIONS: {
   value: ConfigSourceBinding['type'];
   textId: string;
@@ -97,7 +97,7 @@ export default function SourceManageModal({
   const [rows, setRows] = useState<ConfigSourceBinding[]>([]);
   const [editing, setEditing] = useState<ConfigSourceBinding | null>(null);
   const [formOpen, setFormOpen] = useState(false);
-  // 类型切换 → 刷新 config 模板的字段联动需要写回表单实例，经 formRef 拿 ModalForm 托管实例
+  // Type switch -> refreshing the config template's field linkage needs to write back to the form instance; get the ModalForm-hosted instance via formRef
   const formRef = useRef<FormInstance<SourceFormValues>>(undefined);
 
   const load = async () => {
@@ -119,8 +119,8 @@ export default function SourceManageModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, gameId, env]);
 
-  // destroyOnHidden 使弹窗每次关闭即卸载表单，重开时按最新 initialValues
-  // 重新挂载，新增/编辑切换不会残留上一次的预填值
+  // destroyOnHidden unmounts the form each time the modal closes; on reopen it remounts with the newest initialValues
+  // and create/edit switching never keeps the previous prefill values
   const openCreate = () => {
     setEditing(null);
     setFormOpen(true);
@@ -303,8 +303,8 @@ export default function SourceManageModal({
             }),
           },
         }}
-        // 编辑时展示脱敏 config；后端 Update 逻辑：config 为空则保留原值，
-        // 脱敏值需用户重填或保持 ****** 原样提交沿用旧值
+        // On edit the masked config is shown; the backend's Update logic: an empty config keeps the original value,
+        // so a masked value means the user either refills it or submits the ****** as-is to keep the old value
         initialValues={
           editing
             ? { name: editing.name, type: editing.type, config: editing.config }

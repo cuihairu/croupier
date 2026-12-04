@@ -5,21 +5,21 @@ import { useIntl } from '@umijs/max';
 const { Text } = Typography;
 
 type VersionFloorSelectProps = {
-  /** 当前门槛值（空串/undefined = 未设置） */
+  /** The current floor value (empty string/undefined = not set) */
   value?: string;
-  /** 候选版本：只允许选历史出现过的版本（#26，服务端契约版本流聚合） */
+  /** Candidate versions: only versions that have appeared historically are selectable (#26, aggregated from the server's contract version stream) */
   options: string[];
   submitting?: boolean;
-  /** 允许清空（行内编辑 = 清除门槛；批量弹窗清除走独立按钮时传 false） */
+  /** Allow clearing (inline edit = clearing the floor; pass false when the bulk modal clears via a separate button) */
   allowClear?: boolean;
   placeholder?: string;
   style?: React.CSSProperties;
   onChange: (next: string | undefined) => void;
 };
 
-// 版本门槛下拉（#26）：门槛编辑改下拉而非手输，选项来自服务端函数历史
-// 版本索引——杜绝手拼不存在的版本号。数据源异常（options 为空）时仍可
-// 清空，不可编造选项。
+// The version-floor dropdown (#26): floor editing is a dropdown rather than free input; options come from the server's function history
+// version index -- hand-assembling nonexistent version numbers is eliminated. On a data-source anomaly (empty options) clearing
+// is still possible, but options are never fabricated.
 export default function VersionFloorSelect({
   value,
   options,
@@ -36,8 +36,8 @@ export default function VersionFloorSelect({
       id: 'pages.functionsDirectory.floorSelect.placeholder',
       defaultMessage: '未设置',
     });
-  // 当前门槛可能来自历史手输（不在服务端历史索引里）——补进选项，避免
-  // rc-select 回退成裸值显示（丢「≥ v」前缀）且无法重新选中当前值。
+  // The current floor may come from historical free input (absent from the server's history index) -- add it to the options to avoid
+  // rc-select falling back to a bare value display (losing the ">= v" prefix) and being unable to re-select the current value.
   const items = value && !options.includes(value) ? [value, ...options] : options;
   return (
     <Select
