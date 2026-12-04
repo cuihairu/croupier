@@ -12,12 +12,12 @@ import type {
 import { localizedText } from '@/utils/localizedText';
 import { formatDateTime } from '@/utils/format';
 
-/** ProposalInbox 共享常量与纯函数。 */
+/** Shared constants and pure functions of ProposalInbox. */
 
-/** 标签 Map 的展示文案以 id + defaultMessage 双字段承载，渲染处经 intl 解析 */
+/** Label Map display copy is carried as the id + defaultMessage pair, resolved via intl at the render site */
 export type IntlMessage = { id: string; defaultMessage: string };
 
-/** 纯函数接收 intl 的最小结构（@umijs/max 未导出 IntlShape 类型） */
+/** The minimal intl structure the pure functions accept (@umijs/max does not export the IntlShape type) */
 export type IntlFormatter = {
   formatMessage: (
     descriptor: { id: string; defaultMessage: string },
@@ -86,9 +86,9 @@ export function formatDate(value?: string): string {
 }
 
 /**
- * 诊断计数标签（OPEN-ISSUES #29）：传入 onJump 时错误/警告/信息标签可点击，
- * 直达对应处理位置（提案详情/编辑器/资源目录/同步报告，由调用方决定落点）；
- * 未传时保持纯展示计数。
+ * Diagnostic count labels (OPEN-ISSUES #29): when onJump is passed, the error/warning/info labels become clickable and
+ * jump straight to the matching handling spot (proposal detail / editor / resource catalog / sync report, with the caller
+ * deciding the destination); without it they stay pure display counts.
  */
 export function diagnosticSummary(
   intl: IntlFormatter,

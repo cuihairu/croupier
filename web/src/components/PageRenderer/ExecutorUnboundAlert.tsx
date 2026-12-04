@@ -1,22 +1,22 @@
 /**
- * ExecutorUnboundAlert — T8/D2 执行边界空态。
+ * ExecutorUnboundAlert -- the T8/D2 execution-boundary empty state.
  *
- * binding 指向的契约 unbound（上传物料未绑定运行时执行器）时服务端以
- * 409 executor_unbound 阻断（见 console/service.go ensureExecutorBound）；
- * 本组件是该错误码的统一前端呈现：显式空态 + 去绑定入口，禁止伪数据
- * 兜底或静默失败。入口暂跳 OpenAPI Sources 页（T9 编辑器内绑定抽屉
- * 落地后可升级为原地绑定）。
+ * When the contract a binding points at is unbound (uploaded material not bound to a runtime executor), the server
+ * blocks with 409 executor_unbound (see console/service.go ensureExecutorBound); this component is the unified
+ * frontend rendering of that error code: an explicit empty state + a go-to-bindings entry, with fake-data fallbacks
+ * or silent failure forbidden. The entry currently jumps to the OpenAPI Sources page (once the T9 in-editor binding
+ * drawer lands it can upgrade to in-place binding).
  */
 import React from 'react';
 import { FormattedMessage, getIntl, history } from '@umijs/max';
 import { Alert, Button, Typography } from 'antd';
 import { extractApiErrorCode } from '@/utils/apiError';
 
-/** 服务端 409 稳定码（与 internal/api/console/service.go ensureExecutorBound 对齐） */
+/** The server 409 stable code (aligned with internal/api/console/service.go ensureExecutorBound) */
 export const EXECUTOR_UNBOUND_CODE = 'executor_unbound';
 
 export interface ExecutorUnboundAlertProps {
-  /** 触发阻断的函数（可选，展示引导定位） */
+  /** The function that triggered the block (optional, shown to guide localization) */
   functionId?: string;
   style?: React.CSSProperties;
 }
@@ -64,8 +64,8 @@ const ExecutorUnboundAlert: React.FC<ExecutorUnboundAlertProps> = ({ functionId,
 
 export default ExecutorUnboundAlert;
 
-/** 执行失败 toast 文案：unbound 阻断给专属指引，其余回退调用方通用文案。
- * 供无内联错误展示位的提交路径（弹窗提交 / 行操作）复用。 */
+/** The execution-failure toast copy: an unbound block gets its own guidance, everything else falls back to the caller's generic copy.
+ * Reused by submit paths without an inline error slot (modal submits / row actions). */
 export function executeErrorToastText(err: unknown, fallback: string): string {
   if (extractApiErrorCode(err) === EXECUTOR_UNBOUND_CODE) {
     return getIntl().formatMessage({
