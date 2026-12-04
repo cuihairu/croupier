@@ -1,8 +1,11 @@
 /**
- * OPEN-ISSUES #19 回归：新增用户角色下拉带简短中文说明。
+ * The OPEN-ISSUES #19 regression: the create-user role dropdown
+ * carries short Chinese descriptions.
  *
- * 下拉选项由 buildRoleOptions 构造（label=角色名用于选中 tag，description
- * 走 optionRender 副行），搜索经 roleOptionFilter 同时命中名称与描述。
+ * The dropdown options are built by buildRoleOptions (label = the
+ * role name for the selected tag, description going to the
+ * optionRender's sub-row); the search hits both the name and the
+ * description via roleOptionFilter.
  */
 import { buildRoleOptions, roleOptionFilter } from '../roleOptions';
 
@@ -53,12 +56,12 @@ describe('roleOptionFilter', () => {
   });
 
   it('option 缺失或键缺失：安全兜底为空串，不命中即过滤（antd 索引签名形状容错）', () => {
-    expect(roleOptionFilter('admin')).toBe(false); // option 未传
-    expect(roleOptionFilter('admin', null)).toBe(false); // option 为 null
-    expect(roleOptionFilter('admin', {})).toBe(false); // value/description 均缺失
-    expect(roleOptionFilter('admin', { value: 'ops' })).toBe(false); // 仅 description 缺失
-    expect(roleOptionFilter('admin', { description: '运营' })).toBe(false); // 仅 value 缺失
-    expect(roleOptionFilter('运营', { description: '运营' })).toBe(true); // 仅描述可命中
-    expect(roleOptionFilter('ops', { value: 'ops' })).toBe(true); // 仅名称可命中
+    expect(roleOptionFilter('admin')).toBe(false); // the option not passed
+    expect(roleOptionFilter('admin', null)).toBe(false); // the option is null
+    expect(roleOptionFilter('admin', {})).toBe(false); // both value and description missing
+    expect(roleOptionFilter('admin', { value: 'ops' })).toBe(false); // only the description missing
+    expect(roleOptionFilter('admin', { description: '运营' })).toBe(false); // only the value missing
+    expect(roleOptionFilter('运营', { description: '运营' })).toBe(true); // the description alone can match
+    expect(roleOptionFilter('ops', { value: 'ops' })).toBe(true); // the name alone can match
   });
 });

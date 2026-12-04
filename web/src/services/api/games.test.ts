@@ -54,7 +54,7 @@ describe('games API adapters', () => {
 
       const { games } = await listGamesMeta();
 
-      // 1) gameId/aliasName 直取 + 非空 envs 原样保留
+      // 1) gameId/aliasName taken directly + non-empty envs kept as-is
       expect(games[0]).toEqual({
         id: 1,
         name: 'demo',
@@ -62,8 +62,8 @@ describe('games API adapters', () => {
         envs: ['dev', 'prod'],
         envMeta: [{ env: 'dev' }, { env: 'prod' }],
       });
-      // 2) name 走 raw.name 兜底、aliasName 走 displayName 兜底；
-      //    envs 为空数组时从 envMeta 派生，envMeta 内 null 行/缺 env 行被剔除
+      // 2) name falls back to raw.name, aliasName falls back to displayName;
+      //    empty-array envs derive from envMeta, dropping envMeta's null rows and env-less rows
       expect(games[1]).toEqual({
         id: undefined,
         name: 'by-name',
@@ -71,11 +71,11 @@ describe('games API adapters', () => {
         envs: ['staging'],
         envMeta: [{ env: 'staging' }],
       });
-      // 3) aliasName 最后兜底 gameName；无 envs/envMeta → undefined
+      // 3) aliasName's last fallback is gameName; no envs/envMeta -> undefined
       expect(games[2]).toEqual({ ...EMPTY_GAME, aliasName: 'legacy-game-name' });
-      // 4) envs 为空数组且无 envMeta → envs 归一 undefined
+      // 4) empty-array envs without envMeta -> envs normalizes to undefined
       expect(games[3]).toEqual(EMPTY_GAME);
-      // 5) null 行整体归一为空形态
+      // 5) a null row normalizes wholesale into the empty shape
       expect(games[4]).toEqual(EMPTY_GAME);
 
       expect(mockedRequest).toHaveBeenCalledWith('/api/v1/games');
@@ -195,7 +195,7 @@ describe('games API adapters', () => {
   });
 });
 
-// ---- uploadGameIcon：Fake XHR 拦截（同 storage.test.ts 先例）----
+// ---- uploadGameIcon: Fake XHR interception (the storage.test.ts precedent) ----
 class IconFakeXHR {
   onload: (() => void) | null = null;
   onerror: (() => void) | null = null;
@@ -278,7 +278,7 @@ describe('uploadGameIcon', () => {
       loaded: 25,
       total: 100,
     } as ProgressEvent);
-    // 不可计算时不汇报
+    // no progress reported when it cannot be computed
     lastIconXHR.upload.onprogress?.({
       lengthComputable: false,
       loaded: 50,

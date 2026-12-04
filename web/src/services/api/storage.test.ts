@@ -19,9 +19,9 @@ jest.mock('@umijs/max', () => ({
 
 const mockedRequest = request as jest.MockedFunction<typeof request>;
 
-// ---- Fake XHR：拦截 uploadObjectMultipart 的原生 XMLHttpRequest ----
-// 实例自身即状态载体：storage.ts 的回调读 xhr.status/xhr.responseText，
-// 用例直接对 lastXHR 赋值后再触发 onload/onerror。
+// ---- Fake XHR: intercepting uploadObjectMultipart's native XMLHttpRequest ----
+// the instance itself is the state carrier: storage.ts's callbacks read xhr.status/xhr.responseText,
+// and the cases assign onto lastXHR directly, then trigger onload/onerror.
 class FakeXHR {
   onload: (() => void) | null = null;
   onerror: (() => void) | null = null;
@@ -48,7 +48,7 @@ class FakeXHR {
 
 let lastXHR: FakeXHR;
 
-// 构造器里登记 lastXHR 的包装：在替换全局类时包裹原生构造行为
+// the wrapper registering lastXHR in the constructor: wrap the native construction when replacing the global class
 class FakeXHRTracked extends FakeXHR {
   constructor() {
     super();
@@ -72,13 +72,13 @@ describe('storage API adapters', () => {
 
   beforeEach(() => {
     mockedRequest.mockReset();
-    // setupTests 将 localStorage 替换为纯 jest.fn（不存值）：经 mockReturnValue 供 token
+    // setupTests replaces localStorage with a bare jest.fn (storing nothing): supply the token via mockReturnValue
     (localStorage.getItem as unknown as jest.Mock).mockReturnValue('tok-1');
   });
 
   describe('buildAvatarObjectKey', () => {
     afterEach(() => {
-      // 恢复被替身的 randomUUID（回退分支用例会删掉它）
+      // restore the stand-in's randomUUID (the fallback-branch cases delete it)
       Object.defineProperty(crypto, 'randomUUID', {
         value: jest.fn(),
         writable: true,
@@ -95,7 +95,7 @@ describe('storage API adapters', () => {
       expect(buildAvatarObjectKey(new File(['x'], 'noext'))).toMatch(/\.bin$/);
       expect(buildAvatarObjectKey(new File(['x'], 'dotted.'))).toMatch(/\.bin$/);
       expect(buildAvatarObjectKey(new File(['x'], '.hidden'))).toMatch(/\.bin$/);
-      // 空文件名：getFileExtension 的 (name || '') 兜底侧
+      // an empty filename: the (name || '') fallback side of getFileExtension
       expect(buildAvatarObjectKey(new File(['x'], ''))).toMatch(/\.bin$/);
     });
 
@@ -263,7 +263,7 @@ describe('storage API adapters', () => {
   });
 
   it('uploadAsset surfaces getIntl only through the mocked intl shape', () => {
-    // getIntl 已在模块 mock 中定型为 defaultMessage 透传；这里锁定契约存在性
+    // getIntl is already pinned in the module mock as a defaultMessage pass-through; this locks the contract's existence
     expect(typeof getIntl().formatMessage).toBe('function');
   });
 });

@@ -1,12 +1,18 @@
 /**
- * ResourceDetailModal 分支补齐：
- * 1. 语义信息四项能力位的 `id || (has* ? 已配置 : 未配置)` 三分支
- *    （collection/create/update/delete 各自的真值与两个兜底）；
- * 2. 可选字段全缺省时的 `-` 回退（identityFieldType/collectionPath/…）；
- * 3. 受影响页面行的状态徽标（status/proposalQuality/stale）、版本列
- *    draft/published 缺修订号回退、updatedAt 缺省；
- * 4. 语义来源表 provenance 行（source 标签渲染）、诊断 severity 非
- *    error/warning 的蓝标分支、task 无 cancel、report 无 datasetPath。
+ * The ResourceDetailModal branch completion:
+ * 1. the semantic info's four capability bits' `id || (has* ?
+ *    configured : not configured)` three branches
+ *    (collection/create/update/delete each with its truthy and two
+ *    fallback shapes);
+ * 2. the `-` fallback when every optional field is absent
+ *    (identityFieldType/collectionPath/...);
+ * 3. the affected-pages rows' status badges (status/proposalQuality/
+ *    stale), the version column's draft/published fallback when the
+ *    revision number is absent, updatedAt absent;
+ * 4. the semantic-source table's provenance rows (the source label
+ *    rendering), the diagnostics' blue-badge branch for severity
+ *    other than error/warning, a task without cancel, a report
+ *    without datasetPath.
  */
 import React from 'react';
 import { render, screen, within } from '@testing-library/react';
@@ -92,8 +98,8 @@ describe('ResourceDetailModal 语义能力位三分支', () => {
     } as unknown as SemanticsInfo;
     renderModal({ resource: bareResource({ semantics }) });
 
-    // identityField + actions + tasks + reports 四处「未配置」，
-    // collection/create/update/delete 四项均为「已配置」
+    // the four "not configured" spots across identityField + actions + tasks + reports,
+    // and the four collection/create/update/delete items all "configured"
     expect(screen.getAllByText('未配置')).toHaveLength(4);
     expect(screen.getAllByText('已配置')).toHaveLength(4);
   });
@@ -114,7 +120,7 @@ describe('ResourceDetailModal 语义能力位三分支', () => {
     } as unknown as SemanticsInfo;
     renderModal({ resource: bareResource({ semantics }) });
 
-    expect(screen.getAllByText('已配置')).toHaveLength(1); // identityField 走 hasIdentity
+    expect(screen.getAllByText('已配置')).toHaveLength(1); // identityField goes through hasIdentity
     expect(screen.getAllByText('未配置').length).toBeGreaterThanOrEqual(4);
   });
 
@@ -166,7 +172,7 @@ describe('ResourceDetailModal 可选字段回退', () => {
     } as unknown as SemanticsInfo;
     renderModal({ resource: bareResource({ semantics }) });
 
-    // identityFieldType / collectionPath / itemsFieldName / totalFieldName 四处 '-'
+    // the four '-' spots: identityFieldType / collectionPath / itemsFieldName / totalFieldName
     expect(screen.getAllByText('-').length).toBeGreaterThanOrEqual(4);
     expect(screen.getAllByText('未配置').length).toBeGreaterThanOrEqual(7);
   });
@@ -236,9 +242,9 @@ describe('ResourceDetailModal 受影响页面与来源表', () => {
 
     expect(within(scope).getByText('drafting')).toBeInTheDocument();
     expect(within(scope).getByText('good')).toBeInTheDocument();
-    // status 列 stale 徽标 + Freshness 列 stale 汇总
+    // the status column's stale badge + the Freshness column's stale summary
     expect(within(scope).getAllByText('stale').length).toBeGreaterThanOrEqual(2);
-    // draft 无 draftRevision、published 无 publishedVersion、proposal 非二者
+    // draft without draftRevision, published without publishedVersion, proposal being neither
     expect(within(scope).getAllByText('-').length).toBeGreaterThanOrEqual(3);
     expect(within(scope).getAllByText('无').length).toBeGreaterThanOrEqual(1);
   });
@@ -250,7 +256,7 @@ describe('ResourceDetailModal 受影响页面与来源表', () => {
       }),
     });
     expect(screen.getByText('prop-page')).toBeInTheDocument();
-    // updatedAt 缺省 → formatDateTime('') 兜底
+    // updatedAt absent -> the formatDateTime('') fallback
     expect(screen.getAllByText('-').length).toBeGreaterThanOrEqual(3);
   });
 });

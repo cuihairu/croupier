@@ -1,13 +1,18 @@
 /**
- * Permissions/UsersV2 新增/编辑用户表单（OPEN-ISSUES #20）
+ * The Permissions/UsersV2 create/edit user form (OPEN-ISSUES #20)
  *
- * 1. 新增表单字段顺序：角色为第二项（用户名之后）；「登录后必须修改密码」
- *    「密码有效期」两个密码策略字段仅新增时出现；
- * 2. 提交载荷携带 mustChangePassword / passwordExpiresDays（编辑不携带）；
- * 3. 编辑表单：无密码策略字段，角色保持在末尾。
+ * 1. the create form's field order: role is the second item (after
+ *    the username); the two password-policy fields "must change
+ *    password after login" and "password expires days" appear only
+ *    on create;
+ * 2. the submit payload carries mustChangePassword /
+ *    passwordExpiresDays (edit does not carry them);
+ * 3. the edit form: no password-policy fields, role stays at the
+ *    end.
  *
- * ModalForm 以 antd Form 替身复刻 open/onFinish/initialValues 契约
- * （GamesEnvs/__tests__/index.test.tsx 先例）。
+ * ModalForm replicates the open/onFinish/initialValues contract
+ * with an antd Form stand-in (the GamesEnvs/__tests__/index.test.tsx
+ * precedent).
  */
 import React from 'react';
 import { App as AntdApp, Form } from 'antd';
@@ -18,7 +23,7 @@ configure({ asyncUtilTimeout: 5000 });
 jest.setTimeout(30000);
 
 jest.mock('@/services/api/permissions', () => ({
-  // 常量随模块一起被工厂 mock：页面 import 的状态常量必须在此保真
+  // constants get mocked along with the module in the factory: the status constants the page imports must be faithful here
   ADMIN_STATUS_DISABLED: 0,
   ADMIN_STATUS_ACTIVE: 1,
   ADMIN_STATUS_UNCHANGED: -1,
@@ -49,7 +54,7 @@ jest.mock('@umijs/max', () => ({
     },
   }),
 }));
-// ModalForm 以 antd Form 替身复刻：open 才挂载、onFinish 成功才 onOpenChange(false)
+// ModalForm replicates via the antd Form stand-in: mounts only when open, calls onOpenChange(false) only on a successful onFinish
 jest.mock('@ant-design/pro-components', () => ({
   __esModule: true,
   PageContainer: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
@@ -115,11 +120,11 @@ const ROLES = [
   { id: 2, name: 'ops', description: '运营执行' },
 ];
 
-/** 当前挂载表单的 label 顺序（字段次序断言用） */
+/** The currently mounted form's label order (for field-order assertions) */
 const labelOrder = () =>
   Array.from(document.querySelectorAll('.ant-form-item label')).map((n) => n.textContent ?? '');
 
-/** 按表单项 label 取控件（Form.Item 内多子节点写法不注入控件 id，不能按 #name 找） */
+/** Take a control by its form item's label (a Form.Item with multiple children does not inject the control id; cannot find by #name) */
 const fieldByLabel = (label: string): HTMLElement => {
   const item = Array.from(document.querySelectorAll('.ant-form-item')).find((n) =>
     n.querySelector('label')?.textContent?.includes(label),
@@ -130,7 +135,7 @@ const fieldByLabel = (label: string): HTMLElement => {
   return control as HTMLElement;
 };
 
-/** 等待弹窗表单挂载（等 label；表格列头在 .ant-form-item 外，不会误判） */
+/** Wait for the dialog form to mount (wait on the label; table column headers sit outside .ant-form-item and will not mislead) */
 const waitForField = async (label: string) => {
   await waitFor(() => {
     const mounted = Array.from(document.querySelectorAll('.ant-form-item')).some((n) =>
@@ -206,13 +211,13 @@ describe('UsersV2 新增用户表单（OPEN-ISSUES #20）', () => {
     fireEvent.change(fieldByLabel('用户名'), { target: { value: 'flagged' } });
     fireEvent.change(fieldByLabel('初始密码'), { target: { value: 'initPass123' } });
 
-    // Switch：勾选「登录后必须修改密码」
+    // Switch: check "must change password after login"
     const flagSwitch = fieldByLabel('登录后必须修改密码');
     expect(flagSwitch.getAttribute('aria-checked')).toBe('false');
     fireEvent.click(flagSwitch);
     expect(flagSwitch.getAttribute('aria-checked')).toBe('true');
 
-    // Select：密码有效期 0 → 90 天
+    // Select: password expires days 0 -> 90
     fireEvent.mouseDown(fieldByLabel('密码有效期'));
     fireEvent.click(await screen.findByText('90 天'));
     await waitFor(() => expect(fieldByLabel('密码有效期').textContent).toContain('90 天'));

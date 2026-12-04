@@ -213,15 +213,15 @@ describe('buildMenuFromConsoleSpec', () => {
     ]);
     const ops = consoleNode.children![1];
     expect(ops.name).toBe('运营');
-    // icon 字符串经 resolveMenuIcon 解析为 ReactNode（ProLayout 需要），
-    // 未知名兜底 AppstoreOutlined
+    // the icon strings resolve into ReactNodes via resolveMenuIcon (ProLayout needs it),
+    // unknown names fall back to AppstoreOutlined
     expect(ops.icon).toBeTruthy();
     expect(ops.locale).toBe(false);
     expect(ops.children?.[0].name).toBe('页一');
     expect(ops.children?.[0].path).toBe('/console/ops/p1');
-    // 无 children 的类目 → 空数组
+    // a category without children -> an empty array
     expect(consoleNode.children![2].children).toEqual([]);
-    // en-US locale 取英文标签
+    // the en-US locale takes the English labels
     const outEn = buildMenuFromConsoleSpec(menu(), spec(), 'en-US');
     expect(outEn[0].children![1].name).toBe('Ops');
   });
@@ -252,9 +252,9 @@ describe('buildMenuFromConsoleSpec', () => {
   it('非 console 节点：有 children 递归、无 children / 空 children 原样返回', () => {
     const base = menu();
     const out = buildMenuFromConsoleSpec(base, spec(), 'zh-CN');
-    // /ops 递归（内部无 console 节点 → 结构不变）
+    // the /ops recursion (no console nodes inside -> the structure is unchanged)
     expect(out[1].children?.map((c) => c.key)).toEqual(['/ops/a']);
-    // 叶子与空 children 保持原引用
+    // leaves and empty children keep their original references
     expect(out[2]).toBe(base[2]);
     expect(out[3]).toBe(base[3]);
   });
@@ -291,7 +291,7 @@ describe('buildMenuFromConsoleSpec', () => {
   });
 
   it('子项为子菜单（带 children）时递归展开任意层级', () => {
-    // menu_items 驱动后 consoleMenu 子项可能是子菜单而非页面
+    // once menu_items drives it, a consoleMenu child can be a submenu rather than a page
     const nested = {
       items: [
         {
@@ -320,7 +320,7 @@ describe('buildMenuFromConsoleSpec', () => {
       '/console/sub-audit',
       '/console/root/page-y',
     ]);
-    // 子菜单展开嵌套 children；叶子页面无 children 键
+    // submenus expand nested children; leaf pages have no children key
     expect(root.children![0].children?.[0].path).toBe('/console/sub-audit/page-x');
     expect(root.children![1]).not.toHaveProperty('children');
   });

@@ -1,10 +1,14 @@
 /**
- * HistoryTab（函数详情 · 调用历史）回归：
- * 数据源必须是真实执行留痕 execution-logs（操作人为发起调用的登录账号），
- * 而不是旧的合成生命周期事件（operator 恒为 system）。
- * 1. 列表展示真实 actor 与状态/耗时/来源；
- * 2. actor 为空（SDK 直连调用无控制台身份）显示 '-'；
- * 3. 点详情打开 Drawer 并展示请求参数/执行结果 JSON。
+ * The HistoryTab (function detail, invoke history) regression:
+ * the data source must be the real execution traces
+ * (execution-logs, with the operator being the logged-in account
+ * that initiated the invoke), not the legacy synthetic lifecycle
+ * events (whose operator is always system).
+ * 1. the list shows the real actor and status/duration/source;
+ * 2. an empty actor (SDK direct invokes have no console identity)
+ *    shows '-';
+ * 3. clicking details opens the Drawer showing the request params
+ *    and the execution result JSON.
  */
 import React from 'react';
 import { render, screen, fireEvent, waitFor, configure } from '@testing-library/react';
@@ -157,9 +161,9 @@ describe('HistoryTab 调用历史数据源', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: /详情|Detail/ }));
     expect(await screen.findByText('失败')).toBeInTheDocument();
-    // 「页面执行」同时出现在列表来源列与 Drawer 描述中
+    // "page execution" appears both in the list's source column and the Drawer's description
     expect(await screen.findAllByText('页面执行').then((els) => els.length >= 2)).toBe(true);
-    // durationMs 缺省渲染 '-'
+    // a missing durationMs renders '-'
     expect(await screen.findAllByText('-')).not.toHaveLength(0);
   });
 
@@ -177,8 +181,8 @@ describe('HistoryTab 调用历史数据源', () => {
     render(<HistoryTab functionId="player.ban" />);
 
     fireEvent.click(await screen.findByRole('button', { name: /详情|Detail/ }));
-    // detail 为 null：标题回退无 functionId 形态，描述区整体不渲染
-    //（「操作人」等 label 与列表表头同名，按 Descriptions 容器断言）
+    // detail null: the title falls back to the no-functionId shape and the description area does not render at all
+    // (labels like "operator" share names with the list headers; assert inside the Descriptions container)
     expect(await screen.findByText('调用详情')).toBeInTheDocument();
     expect(document.querySelector('.ant-descriptions')).toBeNull();
   });
@@ -194,11 +198,11 @@ describe('HistoryTab 调用历史数据源', () => {
     mockGet.mockResolvedValueOnce(bad).mockResolvedValueOnce(bad2);
     render(<HistoryTab functionId="player.ban" />);
 
-    // 第一次：createdAt 缺省 + actor 空串 → '-' 兜底
+    // the first: createdAt absent + an empty actor string -> the '-' fallback
     fireEvent.click(await screen.findByRole('button', { name: /详情|Detail/ }));
     expect(await screen.findAllByText('-')).not.toHaveLength(0);
 
-    // 第二次：非法时间串同样兜底 '-'
+    // the second: an invalid time string also falls back to '-'
     fireEvent.click(await screen.findByRole('button', { name: /详情|Detail/ }));
     expect(await screen.findAllByText('-')).not.toHaveLength(0);
   });
@@ -216,7 +220,7 @@ describe('HistoryTab 调用历史数据源', () => {
     fireEvent.click(await screen.findByRole('button', { name: /详情|Detail/ }));
     // null payload → '-'
     await screen.findAllByText('-');
-    // BigInt 无法 JSON.stringify → catch 回退 String(value) = "10"
+    // BigInt cannot JSON.stringify -> the catch falls back to String(value) = "10"
     expect(await screen.findByText('10')).toBeInTheDocument();
   });
 

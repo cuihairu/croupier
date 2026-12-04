@@ -1,11 +1,17 @@
-/** 内置画布组件 Preview 渲染与 shared schema 片段覆盖。
+/** The built-in canvas components' Preview rendering and shared schema
+ * fragment coverage.
  *
- * 覆盖路径：StaticForm（JSON 无效/空字段/枚举下拉/布尔开关/普通输入/对象
- * 形态 schema/无 title 字段）、Modal（无子提示/标题缺省/子节点渲染）、
- * Container（标题有无/子节点与空提示/publishAs）、FnFields（无输出 schema/
- * 字段卡渲染/scaffold 标题回退）、FnForm（无参数/必填星标/超 8 参数截断/
- * 弹窗·行内文案）、FnTable（columns 覆盖/scheme 兜底/空态）、Button（三样式/
- * 文案缺省）、Text（h2/h3/p 三级/内容缺省）、builtin 辅助与 shared 三态。 */
+ * Covered paths: StaticForm (invalid JSON / empty fields / the enum
+ * dropdown / the boolean switch / a plain input / object-shaped
+ * schema / a title-less field), Modal (the no-children hint / title
+ * fallback / children rendering), Container (with and without a
+ * title / children and the empty hint / publishAs), FnFields (no
+ * output schema / field card rendering / the scaffold title
+ * fallback), FnForm (no params / the required star / truncating
+ * beyond 8 params / the dialog and inline copy), FnTable (columns
+ * coverage / the scheme fallback / the empty state), Button (three
+ * styles / copy fallback), Text (h2/h3/p levels / content
+ * fallback), the builtin helpers and the shared three states. */
 import { render, screen } from '@testing-library/react';
 import { App } from 'antd';
 import { resetRegistryForTest, getComponent, allComponents } from '../../registry';
@@ -34,7 +40,7 @@ const renderPreview = (n: PageNode, fn?: FunctionDescriptor) => {
   );
 };
 
-/** 指定类型组件的 rerender 片段 */
+/** The rerender fragment of a component of the given type */
 const fragmentOf = (type: PageNode['type'], n: PageNode, fn?: FunctionDescriptor) => {
   const Comp = PreviewOf(type);
   return (
@@ -85,7 +91,7 @@ describe('StaticForm Preview', () => {
   });
 
   it('枚举→下拉 / 布尔→开关 / 普通→输入框；对象形态 schema 直取；无 title 用 key', () => {
-    // raw 为对象（非字符串）分支 + 字段 title 缺省回退 key
+    // the raw-is-object (not a string) branch + the field title falling back to the key
     renderPreview(
       node('staticForm', {
         staticSchema: {
@@ -106,7 +112,7 @@ describe('StaticForm Preview', () => {
     expect(screen.getByRole('checkbox')).toBeInTheDocument();
     expect(screen.getByText('VIP')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('string')).toBeInTheDocument();
-    // 无 title 字段用 key 作 label；integer 类型占位
+    // a title-less field uses the key as its label; the integer type placeholder
     expect(screen.getByText('plain', { exact: false })).toBeInTheDocument();
     expect(screen.getByPlaceholderText('integer')).toBeInTheDocument();
   });
@@ -137,7 +143,7 @@ describe('Modal Preview', () => {
       listFn,
     );
     expect(screen.getByText('封禁弹窗')).toBeInTheDocument();
-    // fnForm 子 Preview 渲染（Modal 子渲染只传 node 不传 fn → 无参数提示）
+    // the fnForm child Preview renders (Modal's child render passes only node, no fn -> the no-params hint)
     expect(screen.getByText('该函数无输入参数')).toBeInTheDocument();
   });
 
@@ -285,7 +291,7 @@ describe('Text Preview', () => {
     expect(screen.getByRole('heading', { level: 5, name: '小标题' })).toBeInTheDocument();
 
     rerender(<App>{fragmentOf('text', node('text', {}))}</App>);
-    // level 缺省 p + content 缺省 ''：无 heading，渲染 Typography 文本节点
+    // level defaulting to p + content defaulting to '': no heading, the Typography text node renders
     expect(screen.queryByRole('heading')).not.toBeInTheDocument();
     expect(document.querySelector('.ant-typography')).toBeInTheDocument();
   });
@@ -322,12 +328,12 @@ describe('shared schema 片段', () => {
     expect(fnId.enumNames).toEqual(['inventory.list', 'other.fn（其他函数）']);
     expect(fnId.default).toBe('inventory.list');
 
-    // pool 空 → 回退当前 fn
+    // an empty pool -> falls back to the current fn
     const lone = commonFnSchema(listFn, []);
     const loneId = lone.properties?.functionId as { enum?: string[] };
     expect(loneId.enum).toEqual(['inventory.list']);
 
-    // 两者皆无 → 空枚举，无 default
+    // neither present -> an empty enum, no default
     const none = commonFnSchema(undefined, []);
     const noneId = none.properties?.functionId as { enum?: string[]; default?: string };
     expect(noneId.enum).toEqual([]);

@@ -1,6 +1,8 @@
 /**
- * B2：VersionsTab（契约变更历史）组件行为——列表渲染、快照 Drawer、
- * 两版对比（含 breaking 告警）、接口失败静默空表。
+ * B2: the VersionsTab (contract change history) component behavior
+ * -- list rendering, the snapshot Drawer, the two-version diff
+ * (including the breaking-change warning), and a silent empty
+ * table on API failure.
  */
 import React from 'react';
 import { fireEvent, render, screen, waitFor, configure } from '@testing-library/react';
@@ -152,8 +154,8 @@ describe('VersionsTab', () => {
     render(<VersionsTab functionId="player.ban" />);
     await screen.findByText('破坏性');
 
-    // 门槛下拉（VersionFloorSelect）恒为 DOM 首个 combobox，
-    // 两版对比 from/to 顺延为 index 1/2
+    // the floor dropdown (VersionFloorSelect) is always the DOM's first combobox,
+    // and the two-version diff's from/to follow at index 1/2
     const selects = screen.getAllByRole('combobox');
     fireEvent.mouseDown(selects[1]);
     let options = await screen.findAllByText('#1');
@@ -165,7 +167,7 @@ describe('VersionsTab', () => {
 
     await waitFor(() => expect(mockDiff).toHaveBeenCalledWith('player.ban', 1, 2));
     expect(await screen.findByText(/存在破坏性 schema 变更/)).toBeInTheDocument();
-    // findings 单元格内 path 与 reason 是兄弟文本节点，用子串匹配
+    // inside the findings cell path and reason are sibling text nodes; match by substring
     expect(screen.getByText(/已声明字段被删除/)).toBeInTheDocument();
     expect(screen.getByText('breaking')).toBeInTheDocument();
   });
@@ -183,21 +185,21 @@ describe('VersionsTab 版本门槛设置', () => {
     renderTab();
     await waitFor(() => expect(mockGetFloor).toHaveBeenCalledWith('player.ban'));
     expect(await screen.findByText('当前门槛', { exact: false })).toBeInTheDocument();
-    // 门槛是下拉而非输入框：选中项渲染为「≥ v{当前值}」
+    // the floor is a dropdown, not an input: the selected item renders as a ">= v{current}" label
     expect(screen.getByText('≥ v0.3.0')).toBeInTheDocument();
   });
 
   it('选择新版本并保存 → PUT 并更新回显', async () => {
     renderTab();
     await waitFor(() => expect(mockGetFloor).toHaveBeenCalled());
-    // 候选来自版本流（rows.version 去重）——选历史版本而非手输
+    // the candidates come from the version stream (rows.version deduped) -- pick a historical version rather than typing one
     fireEvent.mouseDown(screen.getAllByRole('combobox')[0]);
     fireEvent.click(await screen.findByText('≥ v1.2.0'));
     fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
     await waitFor(() => expect(mockPutFloor).toHaveBeenCalledWith('player.ban', '1.2.0'));
     expect(await screen.findByText('当前门槛', { exact: false })).toBeInTheDocument();
-    // 下拉关闭后回显选中项「≥ v1.2.0」（与 option 标签同文本，取多实例）
-    // + 当前门槛 Tag 带新值（Tag 内 FormattedMessage 与拼接文本分节点，按容器断言）
+    // after the dropdown closes the selection echoes back (same text as the option label; take from multiple instances)
+    // + the current floor Tag carries the new value (inside the Tag the FormattedMessage and the concatenated text are separate nodes; assert by container)
     expect((await screen.findAllByText('≥ v1.2.0')).length).toBeGreaterThan(0);
     const floorTag = Array.from(document.querySelectorAll('.ant-tag')).find((t) =>
       t.textContent?.includes('当前门槛'),
