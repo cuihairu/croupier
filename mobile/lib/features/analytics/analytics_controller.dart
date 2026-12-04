@@ -1,5 +1,5 @@
-/// 分析大盘控制器（MOB-ANA-001）：summary 拉取 / 刷新 /
-/// scope 切换联动重查。gameId 取会话作用域（analytics 是 scoped 端）。
+/// Analytics dashboard controller (MOB-ANA-001): summary fetch / refresh /
+/// scope-switch linked re-query. gameId comes from the session scope (analytics is a scoped endpoint).
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -37,19 +37,19 @@ final analyticsControllerProvider =
     );
 
 class AnalyticsController extends Notifier<AnalyticsState> {
-  /// 请求序号（AUD-003）：每次 refresh 递增；只有序号仍是当前值的响应可写
-  /// 状态。作用域切换会递增它，使在途请求全部过期——乱序响应无法把旧作用
-  /// 域的摘要写成当前结果。
+  /// Request sequence number (AUD-003): incremented on every refresh; only a response whose sequence is still the current value may write
+  /// state. A scope switch increments it, expiring all in-flight requests -- out-of-order responses cannot write an old scope's
+  /// summary as the current result.
   int _requestSeq = 0;
 
   @override
   AnalyticsState build() {
-    // scope 切换联动：analytics 是 scoped 端点，切后先清空旧摘要（不把上一
-    // 作用域的卡片留作当前结果），再重查。清空用 clearSummary 而非传 null——
-    // copyWith 的 `summary ?? this.summary` 无法显式置空。
+    // scope-switch linkage: analytics is a scoped endpoint; after switching, clear the old summary first (do not leave the
+    // previous scope's cards as the current result), then re-query. Clearing uses clearSummary rather than passing null --
+    // copyWith's `summary ?? this.summary` cannot set it to null explicitly.
     ref.listen(scopeControllerProvider, (prev, next) {
       if (prev?.selected != next.selected) {
-        _requestSeq++; // 使在途请求过期
+        _requestSeq++; // expire in-flight requests
         state = state.copyWith(
           clearSummary: true,
           loading: false,
@@ -66,7 +66,7 @@ class AnalyticsController extends Notifier<AnalyticsState> {
   Future<void> refresh() async {
     final seq = ++_requestSeq;
     final session = await ref.read(sessionStoreProvider).load();
-    if (seq != _requestSeq) return; // 会话加载期间作用域已变：丢弃
+    if (seq != _requestSeq) return; // scope changed while the session was loading: discard
     final serverUrl = session?.serverUrl ?? '';
     if (serverUrl.isEmpty) {
       state = state.copyWith(loading: false, error: '未登录或缺少服务器地址');
@@ -86,7 +86,7 @@ class AnalyticsController extends Notifier<AnalyticsState> {
         gameId: gameId,
         env: session?.env.trim() ?? '',
       );
-      if (seq != _requestSeq) return; // 过期响应丢弃（乱序/已切作用域）
+      if (seq != _requestSeq) return; // discard stale responses (out of order / scope already switched)
       state = state.copyWith(summary: summary, loading: false);
     } on ApiError catch (e) {
       if (seq != _requestSeq) return;

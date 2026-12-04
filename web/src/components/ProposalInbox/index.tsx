@@ -1,7 +1,7 @@
 /**
- * ProposalInbox - Page Studio 的唯一三队列入口。
+ * ProposalInbox - the only three-queue entry of Page Studio.
  *
- * 队列数据由后端聚合；前端不从 Proposal quality 推断 stale/blocked。
+ * Queue data is aggregated by the backend; the frontend does not infer stale/blocked from Proposal quality.
  */
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -52,8 +52,8 @@ import {
 } from './urlFocus';
 
 export interface ProposalInboxProps {
-  /** 定位高亮的 pageKey（来自 /functions/pages?focus=）：命中时切换到对应
-   *  队列 Tab 并高亮相关行；与编辑器 focus 定位配合使用。 */
+  /** The pageKey to locate and highlight (from /functions/pages?focus=): on a hit, switch to the matching
+   *  queue tab and highlight the relevant rows; used together with the editor's focus locating. */
   focusPageKey?: string;
 }
 
@@ -84,7 +84,7 @@ export default function ProposalInbox({ focusPageKey = '' }: ProposalInboxProps)
     fetchData();
   }, [fetchData]);
 
-  // focus 定位：命中某个队列时自动切到对应 Tab（行高亮由 rowClassName 提供）
+  // focus locating: on a queue hit, auto-switch to the matching tab (row highlight comes from rowClassName)
   useEffect(() => {
     if (!focusPageKey || loading) return;
     const inPublishable = inbox.publishable.some((item) => item.pageKey === focusPageKey);
@@ -135,9 +135,9 @@ export default function ProposalInbox({ focusPageKey = '' }: ProposalInboxProps)
     setPreviewVisible(true);
   }, []);
 
-  // 发布分级（auto env）：accept 落 draft 后由后端自动接续发布。按响应
-  // published/publishError 分支提示——发布失败不回滚 accept（draft 已在，
-  // 指引走手动发布）；缺省（required env）维持静默跳编辑器的现状。
+  // publish tier (auto env): after accept lands in draft the backend continues publishing automatically. Branch the notice by the
+  // response's published/publishError -- a publish failure does not roll back the accept (the draft is already in place;
+  // the user is guided to manual publish); the default (required env) keeps the current silent skip-to-editor behavior.
   const handleAccept = useCallback(
     async (proposal: PageProposal) => {
       const result = await acceptProposal(proposal.proposalKey);
@@ -171,7 +171,7 @@ export default function ProposalInbox({ focusPageKey = '' }: ProposalInboxProps)
       const result = await acceptAndPublishProposal(proposal.proposalKey);
       let mountFailed = false;
       if (menuId != null) {
-        // 挂载写 draft 表 menu_id，控制台导航即时生效，无需重新发布
+        // on mount, write the draft page's menu_id; console navigation takes effect immediately with no republish needed
         try {
           await updatePageMenu(result.pageKey, menuId);
         } catch {
@@ -232,8 +232,8 @@ export default function ProposalInbox({ focusPageKey = '' }: ProposalInboxProps)
     [fetchData, intl, modal],
   );
 
-  // 发布确认弹窗（含挂载菜单选择）：发布按钮直开本弹窗，替代原 Popconfirm
-  // 直发——控制台导航由 menu_items 唯一驱动，发布时一步完成挂载
+  // publish confirmation modal (with mount-menu selection): the publish button opens this modal directly, replacing the old Popconfirm
+  // direct publish -- console navigation is driven solely by menu_items, so mounting completes in one step at publish time
   const [publishTarget, setPublishTarget] = useState<PageProposal | null>(null);
   const [publishMenus, setPublishMenus] = useState<MenuItem[]>([]);
   const [publishMenuId, setPublishMenuId] = useState<number | null>(null);
@@ -312,8 +312,8 @@ export default function ProposalInbox({ focusPageKey = '' }: ProposalInboxProps)
     [handleAccept, handlePreview, intl, message],
   );
 
-  // 诊断标签直达处理位置（OPEN-ISSUES #29）：资源类提案的语义问题在资源目录
-  // 修复；已有草稿/页面的问题进编辑器 focus 定位；纯提案态打开详情诊断表。
+  // diagnostic label direct-to-handling-location (OPEN-ISSUES #29): semantic problems of resource-class proposals are fixed in the
+  // resource catalog; problems in existing drafts/pages go to the editor's focus locating; proposal-only state opens the detail diagnostics form.
   const handleJumpToDiagnostics = useCallback(
     async (proposal: PageProposal) => {
       if (proposal.pageType === 'resource' && proposal.resourceKey) {
