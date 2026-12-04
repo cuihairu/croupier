@@ -10,18 +10,18 @@ import type { NotificationChannelState } from './shared';
 const { Text, Paragraph } = Typography;
 
 /**
- * 「消息通知」Tab：① 我收到的通知 ② 通知渠道偏好。
+ * The "notifications" tab: 1) notifications I received 2) notification channel preferences.
  *
- * 修复前这个 Tab 的顶部挂着管理员的 primary 按钮「发送消息」，个人中心是所有
- * 用户都有的页面，把广播入口放在这里既越权又语义混乱（docs/BUGS.md BUG-021）。
- * 广播已迁到管理后台 `/admin/announcements`（`access: 'canAdmin'`），普通用户
- * 在个人中心看不到、也进不去。
+ * Before the fix this tab carried the admin-only primary button "send message" at the top; the profile center is a page
+ * every user has, so putting the broadcast entry here was both an over-permission and semantically confusing (docs/BUGS.md BUG-021).
+ * Broadcasts moved to the admin console `/admin/announcements` (`access: 'canAdmin'`); regular users can neither see nor
+ * enter it from the profile center.
  *
- * 通知渠道偏好与安全中心的通道状态同源（后端
- * `GET /api/v1/profile/notification-channels` 判定「是否真的接入了服务商」，
- * 见 docs/BUGS.md BUG-016），两处必须保持一致。
+ * The channel preferences share one source with the security center's channel status (the backend's
+ * `GET /api/v1/profile/notification-channels` decides "whether a provider is actually connected",
+ * see docs/BUGS.md BUG-016); the two places must stay consistent.
  *
- * 已读标记逻辑（openMessage/markAllRead）在 useProfileData（数据归属侧）。
+ * The read-marking logic (openMessage/markAllRead) lives in useProfileData (the data-ownership side).
  */
 export default function NotificationsTab({
   items,
@@ -36,11 +36,11 @@ export default function NotificationsTab({
   items: MessageItem[];
   loading: boolean;
   detailMessage: MessageItem | null;
-  /** 后端上报的通知通道真实状态 */
+  /** The backend-reported real status of the notification channels */
   notificationChannels: NotificationChannelState[];
   onOpenMessage: (item: MessageItem) => void;
   onMarkAllRead: () => void;
-  /** 单条标为已读 */
+  /** Marks one item as read */
   onMarkRead: (item: MessageItem) => void;
   onDetailClose: () => void;
 }) {
@@ -50,10 +50,10 @@ export default function NotificationsTab({
 
   return (
     <Space orientation="vertical" size={16} style={{ width: '100%' }}>
-      {/* ② 通知渠道偏好：状态全部来自后端，未接入的通道禁用开关 */}
+      {/* 2) Notification channel preferences: all status comes from the backend; channels not connected get a disabled switch */}
       <NotificationChannels channels={notificationChannels} />
 
-      {/* ① 我收到的通知 */}
+      {/* 1) Notifications I received */}
       <Card
         loading={loading}
         title={
@@ -93,7 +93,7 @@ export default function NotificationsTab({
                           key="read"
                           type="link"
                           size="small"
-                          // stopPropagation：点「标为已读」不该同时弹出详情
+                          // stopPropagation: clicking "mark as read" must not also open the details
                           onClick={(e) => {
                             e.stopPropagation();
                             onMarkRead(item);
@@ -108,7 +108,7 @@ export default function NotificationsTab({
                       ]
                     : undefined
                 }
-                // 未读整行加底色 + 左侧竖条：不只靠「加粗」区分
+                // Unread rows get a background tint + a left bar: not distinguished by "bold" alone
                 data-testid={`notification-${item.id}`}
                 data-unread={String(unread)}
                 style={{

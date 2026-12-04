@@ -14,22 +14,22 @@ import { extractErrorMessage } from '@/utils/errors';
 const { Text } = Typography;
 
 /**
- * 两步验证（TOTP）绑定面板。
+ * The two-factor (TOTP) binding panel.
  *
- * 之前只有「手动抄密钥」一条路径——把 base32 密钥和 otpauth:// 串当纯文本
- * 展示，用户必须自行粘贴到 App 里，微软/谷歌 Authenticator 并不提供「粘贴
- * otpauth 链接」的入口，实际体验等同于没有绑定功能。现在：
+ * Previously there was only the "hand-copy the secret" path -- the base32 key and the otpauth:// string were shown as
+ * plain text and users had to paste them into their app themselves; Microsoft/Google Authenticator offer no "paste an
+ * otpauth link" entry, so the experience amounted to having no binding feature at all. Now:
  *
- *   1. 直接渲染 otpauth:// 的二维码，扫码即绑；
- *   2. 保留手动录入作为兜底（无摄像头时仍可用）；
- *   3. 确认成功后**一次性**展示备用恢复码（丢失验证器时用它登录）；
- *   4. 已启用时展示剩余恢复码数量，并对数量偏低给出提示。
+ *   1. the otpauth:// QR code renders directly -- scan to bind;
+ *   2. manual entry stays as the fallback (still usable without a camera);
+ *   3. after a successful confirm the backup recovery codes show **once** (used to log in if the authenticator is lost);
+ *   4. when enabled, the remaining recovery-code count is shown, with a notice when it runs low.
  */
 const MfaSettings: React.FC = () => {
   const intl = useIntl();
   const { message } = App.useApp();
   const { token } = theme.useToken();
-  // 测试 mock 每次渲染返回新的 intl 引用；经 ref 转发后回调依赖稳定
+  // The test mock returns a fresh intl reference each render; forwarding through a ref keeps callback deps stable
   const intlRef = useRef(intl);
   intlRef.current = intl;
 
@@ -65,7 +65,7 @@ const MfaSettings: React.FC = () => {
     try {
       const result = await setupMfa();
       if (result.alreadyEnabled) {
-        // 密钥此前已下发过但前端没拿到（例如刷新前点过「开启」）：直接回到已启用态
+        // The secret was issued before but the frontend never got it (e.g. "enable" was clicked before a refresh): go straight back to the enabled state
         setSetup(null);
         await refresh();
         message.warning(
@@ -107,7 +107,7 @@ const MfaSettings: React.FC = () => {
     setBusy(true);
     try {
       const resp = await confirmMfa(trimmed);
-      // 恢复码只在这一刻返回一次（库里仅存哈希），必须立刻展示给用户保存
+      // The recovery codes return only at this one moment (only hashes are stored); they must be shown to the user for saving immediately
       setRecoveryCodes(resp.recoveryCodes ?? []);
       setSetup(null);
       setCode('');
@@ -171,7 +171,7 @@ const MfaSettings: React.FC = () => {
     }
   }, [code, password, message, refresh]);
 
-  // 外部 IdP 账号：MFA 由身份提供方管理，平台侧不可配置
+  // External IdP accounts: MFA is managed by the identity provider and is not configurable on the platform side
   if (status && !status.local) {
     return (
       <div data-testid="mfa-external">
@@ -217,8 +217,8 @@ const MfaSettings: React.FC = () => {
           )}
           {status?.enabled && total > 0 && (
             <Tag color={lowOnCodes ? 'warning' : 'default'} data-testid="mfa-recovery-remaining">
-              {/* 用 formatMessage 而非 FormattedMessage：需要 values 插值，
-                  与仓内其它带占位符的文案一致 */}
+              {/* formatMessage instead of FormattedMessage: values interpolation is needed,
+                  consistent with the repo's other placeholder-bearing copy */}
               {intl.formatMessage(
                 {
                   id: 'pages.profileMfa.recovery.remaining',
@@ -230,7 +230,7 @@ const MfaSettings: React.FC = () => {
           )}
         </Space>
 
-        {/* 恢复码一次性展示：确认成功后弹出，关闭即不再可见 */}
+        {/* The recovery codes show once: they pop up after a successful confirm and are gone once closed */}
         {recoveryCodes && recoveryCodes.length > 0 && (
           <div
             data-testid="mfa-recovery-codes"
