@@ -7,8 +7,8 @@ import type { FunctionInstance } from '@/services/api';
 
 const { Text } = Typography;
 
-// 展示文案经 getIntl 求值（SelectLang 切换语言会整页刷新重新求值，先例
-// services/api/bugs.ts；调用方 index.tsx 按任务约束不改，无法走 intl 参数注入）
+// display copy is evaluated via getIntl (a SelectLang switch refreshes the whole page and re-evaluates; precedent
+// services/api/bugs.ts; the caller index.tsx is fixed by the task's constraints, so intl parameter injection is not possible)
 const intl = getIntl();
 
 type BuildInstanceColumnsOptions = {
@@ -17,8 +17,8 @@ type BuildInstanceColumnsOptions = {
   onDebug: (record: FunctionInstance) => void;
 };
 
-// 列表只保留识别实例所需的关键列；Agent ID / Service ID / 地址 /
-// 最后心跳等长字段与完整元信息收纳到「详情」Drawer，避免横向溢出。
+// the list keeps only the key columns needed to identify an instance; Agent ID / Service ID / address /
+// last-heartbeat and other long fields plus full metadata live in the "details" Drawer, avoiding horizontal overflow.
 export function buildInstanceColumns({
   onDetail,
   onLogs,
@@ -43,8 +43,8 @@ export function buildInstanceColumns({
       ),
     },
     {
-      // SDK 名称 + SDK 版本同行展示：SDK 版本是排查协议兼容问题的关键信息，
-      // 不再只藏在 Tooltip 里（与 /functions/sdk-distribution 的「SDK 版本」措辞一致）。
+      // SDK name + SDK version share a row: the SDK version is key information for troubleshooting protocol compatibility,
+      // no longer hidden only in a tooltip (wording matches the "SDK version" of /functions/sdk-distribution).
       title: 'SDK',
       dataIndex: 'sdkName',
       width: 200,
@@ -64,9 +64,9 @@ export function buildInstanceColumns({
         ),
     },
     {
-      // 契约版本：游戏服务在 SDK RegisterWithAgent(serviceID, serviceVersion)
-      // 时上报、随函数 descriptor 落库的版本（行粒度=函数，即该函数契约版本）；
-      // server 端已对非 semver 自报值归一为 1.0.0（provider_version_invalid 告警）。
+      // contract version: the version the game service reports at SDK RegisterWithAgent(serviceID, serviceVersion)
+      // and is persisted with the function descriptor (row granularity = one function, i.e. that function's contract version);
+      // the server normalizes non-semver self-reported values to 1.0.0 (the provider_version_invalid alert).
       title: intl.formatMessage({
         id: 'pages.functionsInstances.column.contractVersion',
         defaultMessage: '契约版本',
@@ -76,7 +76,7 @@ export function buildInstanceColumns({
       render: (_, record) => <Tag color="blue">{record.version || '-'}</Tag>,
     },
     {
-      // Agent 版本：agent 进程自身上报的版本（RegisterRequest.Version）。
+      // agent version: the version reported by the agent process itself (RegisterRequest.Version).
       title: intl.formatMessage({
         id: 'pages.functionsInstances.column.agentVersion',
         defaultMessage: 'Agent 版本',
@@ -101,8 +101,8 @@ export function buildInstanceColumns({
       ),
     },
     {
-      // 跨实例聚合标注：远端条目显示归属的对端实例，本地直连显示「本实例」
-      //（单实例部署 cluster=nil 时全部为本地）。语义与 /ops/nodes 归属列一致。
+      // cross-instance aggregation annotation: remote entries show the owning peer instance, local direct connections show "this instance"
+      // (all local when a single-instance deployment has cluster=nil). Semantics match the /ops/nodes ownership column.
       title: intl.formatMessage({
         id: 'pages.functionsInstances.column.ownerInstance',
         defaultMessage: '归属实例',

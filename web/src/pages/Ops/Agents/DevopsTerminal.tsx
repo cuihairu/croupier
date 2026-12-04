@@ -11,12 +11,12 @@ import {
 import { message } from 'antd';
 import type { SSEStream } from '@/services/core/http';
 
-/** 终端连接状态（面向面板展示：抽屉头部与状态条）。 */
+/** Terminal connection status (for panel display: drawer header and status bar). */
 export type DevopsTerminalStatus = 'connecting' | 'connected' | 'reconnecting' | 'ended' | 'error';
 
 export type DevopsTerminalProps = {
   sessionId: string;
-  /** 初始窗口：容器 fit 之后按真实尺寸 resize 服务端。 */
+  /** Initial window: after the container fit, resize the server to the real size. */
   cols: number;
   rows: number;
   onStatus?: (status: DevopsTerminalStatus, outcome?: string) => void;
@@ -24,7 +24,7 @@ export type DevopsTerminalProps = {
 
 const INPUT_BUSY_WINDOW_MS = 1500;
 
-/** 请求错误状态码（umi request 的 error.response.status 形状）。 */
+/** Request error status code (the shape of umi request's error.response.status). */
 function errorCode(err: unknown): number | undefined {
   if (typeof err !== 'object' || err === null) return undefined;
   const status = (err as { response?: { status?: unknown } }).response?.status;
@@ -38,9 +38,10 @@ function decodeFrame(data: string): Uint8Array {
   return bytes;
 }
 
-/** 会话终端：xterm 渲染 pty 字节流，键盘经 input 端点下行，窗口变化经
- * resize 端点同步。SSE 断开（会话收束/被摘除）后写结束行并停止下行，
- * 不自动关会话——关闭是显式动作（留痕 devops.session_close）。 */
+/** Session terminal: xterm renders the pty byte stream, keyboard input goes downstream via the
+ * input endpoint, and window changes sync via the resize endpoint. When the SSE stream drops
+ * (session closed or revoked), a final line is written and downstream stops; the session is not
+ * closed automatically -- closing is an explicit action (recorded as devops.session_close). */
 export default function DevopsTerminal({ sessionId, cols, rows, onStatus }: DevopsTerminalProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const termRef = useRef<Terminal | null>(null);
@@ -63,7 +64,7 @@ export default function DevopsTerminal({ sessionId, cols, rows, onStatus }: Devo
       rows,
       cursorBlink: true,
       scrollback: 4000,
-      // 面板内字体继承页面字体族，避免依赖等宽字体安装（容器/浏览器自带 monospace）。
+      // the panel inherits the page font family, avoiding a dependency on installed monospace fonts (containers/browsers ship monospace).
       fontFamily: 'monospace',
       fontSize: 13,
     });
@@ -74,7 +75,7 @@ export default function DevopsTerminal({ sessionId, cols, rows, onStatus }: Devo
     try {
       fit.fit();
     } catch {
-      // 抽屉首帧容器高度可能为 0：ResizeObserver 首帧会补 fit。
+      // the drawer's first-frame container height can be 0: ResizeObserver re-fits on the first frame.
     }
     endedRef.current = false;
 
@@ -86,7 +87,7 @@ export default function DevopsTerminal({ sessionId, cols, rows, onStatus }: Devo
     const stream = openDevopsSessionStream(sessionId);
     streamRef.current = stream;
     stream.addEventListener('output', (event) => {
-      // 中继/网络注入的畸形帧不能炸掉整个终端（帧解析失败只丢该帧）。
+      // malformed frames injected by the relay/network must not blow up the whole terminal (a frame parse failure drops only that frame).
       let payload: DevopsSessionSSEPayload;
       try {
         payload = JSON.parse(event.data || '{}') as DevopsSessionSSEPayload;
@@ -107,7 +108,7 @@ export default function DevopsTerminal({ sessionId, cols, rows, onStatus }: Devo
         const payload = JSON.parse(event.data || '{}') as DevopsSessionSSEPayload;
         outcome = payload?.outcome || '';
       } catch (err) {
-        // end 帧畸形也必须收束会话（outcome 缺省），不能把会话卡在打开态。
+        // a malformed end frame must still close the session out (outcome defaults); the session must never stay stuck open.
         console.error('[devops-terminal] malformed end frame', err);
       }
       endedRef.current = true;
@@ -140,7 +141,7 @@ export default function DevopsTerminal({ sessionId, cols, rows, onStatus }: Devo
     term.onResize(({ cols: nextCols, rows: nextRows }) => {
       if (endedRef.current) return;
       void resizeDevopsSession(sessionId, nextCols, nextRows).catch(() => {
-        /* 窗口调整 best-effort：失败只丢这一次同步，不打断会话 */
+        /* window resize is best-effort: a failure drops only that one sync and does not interrupt the session */
       });
     });
 
@@ -148,7 +149,7 @@ export default function DevopsTerminal({ sessionId, cols, rows, onStatus }: Devo
       try {
         fit.fit();
       } catch {
-        /* 容器尺寸为 0 时 fit 抛错：等下一次尺寸变化 */
+        /* fit throws when the container size is 0: wait for the next size change */
       }
     });
     observer.observe(container);
@@ -160,8 +161,8 @@ export default function DevopsTerminal({ sessionId, cols, rows, onStatus }: Devo
       term.dispose();
       termRef.current = null;
     };
-    // sessionId/cols/rows 变化即重建（抽屉按会话 key 重挂）；onStatus 经
-    // onStatusRef 每渲染同步，不进依赖数组（避免回调引用变化重挂终端）。
+    // changes to sessionId/cols/rows rebuild (the drawer remounts per session key); onStatus goes through
+    // onStatusRef, synced every render, and stays out of the dependency array (a callback identity change must not remount the terminal).
   }, [sessionId, cols, rows]);
 
   return (
