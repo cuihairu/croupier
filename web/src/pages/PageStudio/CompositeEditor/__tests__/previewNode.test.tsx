@@ -1,10 +1,15 @@
-/** PreviewNode（预览节点渲染）覆盖：text 三层级与 onClick 包裹、button
- * 三样式、tabs（空页 null/label 回退/子节点两路/空页签）、fnTable（声明列
- * 与 schema 列/截 8/行操作列 label 兜底与 danger/行点击/选中行/执行按钮
- * 条件）、fnFields（items·total 过滤/对象值 stringify/空值 -/onClick 包裹）、
- * fnForm 行内、staticForm（坏 schema 警告/防抖/卸载清 timer）、container
- * （renderChild 两路/空容器）、ModalForm（无 fn·无 properties→确认执行
- * /schema 数组）、StaticFormLive 对象形态 schema。 */
+/** PreviewNode (preview node rendering) coverage: text's three levels
+ * and onClick wrapping, button's three styles, tabs (an empty page null
+ * / label fallback / the child-node two paths / an empty tab), fnTable
+ * (declared columns and schema columns / truncating at 8 / the
+ * row-action column's label fallback and danger / row clicks / selected
+ * rows / the execute button's conditions), fnFields (items/total
+ * filtering / object values stringify / empty values - / onClick
+ * wrapping), fnForm inline, staticForm (a bad-schema warning / debounce
+ * / unmount clearing the timer), container (renderChild's two paths /
+ * an empty container), ModalForm (no fn and no properties -> confirm
+ * execute / a schema array), and StaticFormLive's object-shaped
+ * schema. */
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import PreviewNode, { ModalForm, StaticFormLive } from '../PreviewNode';
@@ -144,7 +149,7 @@ describe('tabs', () => {
   it('无页签：null（含 children 缺省的 ?? [] 空侧）', () => {
     const { container } = renderPreview({ node: tabNode([]) });
     expect(container).toBeEmptyDOMElement();
-    // children 键缺省（undefined）同样回落空数组
+    // a missing children key (undefined) likewise falls back to an empty array
     const { container: c2 } = renderPreview({ node: { id: 'tabs0', type: 'tabs', props: {} } });
     expect(c2).toBeEmptyDOMElement();
   });
@@ -164,9 +169,9 @@ describe('tabs', () => {
     });
     expect(screen.getByText('页签 1')).toBeInTheDocument();
     expect(screen.getByText('页签 2')).toBeInTheDocument();
-    // 页一默认激活：renderChild 渲染（非文本 type）
+    // page one active by default: renderChild renders (a non-text type)
     expect(screen.getByText('CHILD:text')).toBeInTheDocument();
-    // antd Tabs 懒渲染：非激活面板初始不挂载，切换后才有空页签提示
+    // antd Tabs renders lazily: an inactive panel is not mounted initially; the empty-tab notice only appears after switching
     fireEvent.click(screen.getByRole('tab', { name: '页签 2' }));
     expect(screen.getByText('空页签——拖入组件')).toBeInTheDocument();
   });
@@ -185,7 +190,7 @@ describe('tabs', () => {
     });
     expect(screen.getByText('设置页')).toBeInTheDocument();
     expect(screen.queryByText('游离')).not.toBeInTheDocument();
-    // 无 renderChild：子节点渲染为 type 文本
+    // no renderChild: the child node renders as the type text
   });
 
   const PreviewNodeMock = ({ child }: { child: PageNode }) => ['CHILD:', child.type].join('');
@@ -247,7 +252,7 @@ describe('fnTable', () => {
       node: tableNode({
         rowActions: [
           { label: '封禁', danger: true },
-          // 无 label 键 → 兜底「操作」（label:'' 非 nullish 不触发兜底）
+          // a missing label key -> the fallback label (label:'' is not nullish so the fallback does not trigger)
           { nodeId: 'x' },
         ],
       }),
@@ -255,7 +260,7 @@ describe('fnTable', () => {
       data,
       handlers: { onRowAction },
     });
-    // 列头与行内兜底按钮同名「操作」，列头用 columnheader 定位
+    // the column header and the in-row fallback button share the same label; locate the column header by columnheader
     expect(screen.getByRole('columnheader', { name: '操作' })).toBeInTheDocument();
     const row1 = screen.getByText('张三').closest('tr') as HTMLElement;
     const btns = [...row1.querySelectorAll('button')].filter(
@@ -286,7 +291,7 @@ describe('fnTable', () => {
       { kind: 'runBinding', target: 'f1', params: {} },
       { id: 'p2', name: '李四' },
     );
-    // 选中行由 radio 触发（行文本点击不派发 onChange）
+    // the selected row is set by the radio (a row-text click does not dispatch onChange)
     fireEvent.click(screen.getAllByRole('radio')[1]);
     expect(onSelectionChange).toHaveBeenCalledWith(expect.objectContaining({ id: 'tb1' }), [
       { id: 'p2', name: '李四' },
@@ -388,7 +393,7 @@ describe('staticForm / StaticFormLive', () => {
     });
     expect(screen.getByText('字段定义 JSON 无效')).toBeInTheDocument();
     unmount();
-    // staticSchema 缺省：解析结果 falsy → 同样无效
+    // staticSchema missing: the parse result is falsy -> likewise invalid
     renderPreview({ node: { id: 'sf1b', type: 'staticForm', props: {} } });
     expect(screen.getByText('字段定义 JSON 无效')).toBeInTheDocument();
   });
@@ -439,12 +444,12 @@ describe('staticForm / StaticFormLive', () => {
     );
     const input = screen.getByLabelText('等级');
     fireEvent.change(input, { target: { value: 'vip2' } });
-    // 未到防抖窗口：不派发
+    // before the debounce window: not dispatched
     expect(onChange).not.toHaveBeenCalled();
     act(() => jest.advanceTimersByTime(300));
     expect(onChange).toHaveBeenCalledWith({ level: 'vip2' });
 
-    // 卸载清 timer：改值后立即卸载，不再派发
+    // unmount clears the timer: change the value then unmount immediately, no further dispatch
     fireEvent.change(input, { target: { value: 'vip3' } });
     unmount();
     act(() => jest.advanceTimersByTime(300));
@@ -484,7 +489,7 @@ describe('container', () => {
     });
     expect(screen.getByText('空容器')).toBeInTheDocument();
     unmount();
-    // children 键缺省（undefined）→ ?? [] 空侧
+    // a missing children key (undefined) -> the ?? [] empty side
     renderPreview({ node: { id: 'c4', type: 'container', props: {} } });
     expect(screen.getByText('空容器')).toBeInTheDocument();
   });
@@ -497,5 +502,5 @@ describe('container', () => {
   });
 });
 
-// waitFor 引用保持（异步路径场景备用）
+// keep the waitFor reference (as a spare for async-path scenarios)
 void waitFor;

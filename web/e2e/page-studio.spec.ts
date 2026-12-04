@@ -1,5 +1,5 @@
 /**
- * Page Studio 测试
+ * Page Studio tests
  */
 
 import { test, expect } from '@playwright/test';
@@ -51,8 +51,8 @@ test.describe('Page Studio', () => {
     await page.goto('/functions/pages');
     await waitForPageReady(page);
 
-    // 排除主视图「一键发布全部」（modal.confirm 流程），命中提案行内发布
-    // （发布确认弹窗：含挂载菜单选择，不选菜单则仅发布）
+    // exclude the main view's publish-all button (the modal.confirm flow); hit the proposal row's inline publish
+    // (the publish confirm dialog: with mount menu selection; publishing without choosing a menu publishes only)
     const publishBtn = page
       .locator(
         'button:has-text("发布"):not(:has-text("一键")), a:has-text("发布"), button:has-text("Publish")',
@@ -76,11 +76,11 @@ test.describe('Page Studio', () => {
     await page.goto('/functions/pages');
     await waitForPageReady(page);
 
-    // 不展开「高级页面管理」折叠面板，主视图（提案收件箱上方）直接可见
+    // do not expand the advanced page management collapse panel; the main view (above the proposal inbox) is directly visible
     await expect(page.getByRole('button', { name: /一键发布全部/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /一键下架全部/ })).toBeVisible();
 
-    // 点击一键发布出现 confirm 弹窗（modal.confirm），取消不产生请求
+    // clicking publish-all raises a confirm dialog (modal.confirm); cancelling sends no request
     await page.getByRole('button', { name: /一键发布全部/ }).click();
     await expect(page.getByText('将重算提案并把所有 ready/basic 提案按真实链路发布')).toBeVisible();
     await page.getByRole('button', { name: /取 消/ }).click();
@@ -91,8 +91,8 @@ test.describe('Page Studio', () => {
     await page.goto('/functions/pages');
     await waitForPageReady(page);
 
-    // 高级页面管理（默认展开）：草稿行「编辑」（icon-only + Tooltip）打开 EditorModal。
-    // 主视图提案行（resource--players 同名）操作列无 edit 图标，用图标过滤天然区分
+    // the advanced page management panel (expanded by default): a draft row's edit (icon-only + Tooltip) opens the EditorModal.
+    // the main view's proposal row (same-named resource--players) has no edit icon in its action column; icon filtering separates them naturally
     const row = page
       .getByRole('row', { name: /resource--players/ })
       .filter({ has: page.locator('button:has(.anticon-edit)') });
@@ -104,10 +104,10 @@ test.describe('Page Studio', () => {
     await expect(dialog.getByText('页面编辑')).toBeVisible();
     await expect(dialog.getByText('resource--players').first()).toBeVisible();
 
-    // 挂载选择按 form-item 标签定位：未挂载页面默认选中第一个菜单后
-    // （a746f6e52），select 文本是菜单名而非「挂载到菜单」placeholder，
-    // 按 placeholder 文本过滤会定位失败。先收窄到挂载 form-item 再取
-    // select，避开弹窗内的语言选择 combobox。
+    // locate the mount selection by its form-item label: for an unmounted page, after the first menu is selected by default
+    // (a746f6e52), the select's text is the menu name, not the mount-to-menu placeholder,
+    // so filtering by placeholder text fails to locate. Narrow to the mount form-item first, then take the
+    // select, avoiding the language-picker combobox inside the dialog.
     const mountSelect = dialog
       .locator('.ant-form-item')
       .filter({ hasText: '挂载菜单' })
@@ -124,7 +124,7 @@ test.describe('Page Studio', () => {
     );
     await option.click();
 
-    // 保存并发布：保存 → 发布 → 挂载（挂载失败不回滚发布）
+    // save and publish: save -> publish -> mount (a mount failure does not roll back the publish)
     const publishResponse = page.waitForResponse(
       (response) =>
         response.url().includes('/pages/resource--players/publish') &&

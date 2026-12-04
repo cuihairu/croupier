@@ -1,5 +1,5 @@
 /**
- * 场景 10: OpenAPI Source - 导入和绑定
+ * Scenario 10: OpenAPI Source - import and binding
  */
 
 import { test, expect } from '@playwright/test';
@@ -14,7 +14,7 @@ import {
   expectDrawerVisible,
 } from './helpers';
 
-/** 绑定/断言使用的运行时 functionId（运行时注册恒小写折叠）。 */
+/** The runtime functionId used for binding/assertions (runtime registration always lowercases). */
 function boundFunctionId(operation: { operationId: string }): string {
   return `players.${operation.operationId.toLowerCase()}`;
 }
@@ -69,7 +69,7 @@ test.describe('OpenAPI Source', () => {
     await expectModalVisible(page);
     await expect(page.getByRole('dialog').getByText('当前只启用 Provider binding')).toBeVisible();
 
-    // Drawer 与 Modal 都是 dialog role：断言绑定 Modal 关闭（Drawer 仍打开属预期）
+    // both Drawer and Modal carry the dialog role: assert the bound Modal closed (the Drawer staying open is expected)
     const bindModal = page
       .getByRole('dialog', { name: /player\.create/ })
       .filter({ hasText: '当前只启用 Provider binding' });
@@ -199,11 +199,11 @@ test.describe('真实 OpenAPI Source 导入与绑定链路', () => {
     const state = readRealFixtureState();
     const headers = await authenticatedHeaders(request);
 
-    // 套件中其他 spec 可能已导入过 players source；先经删除路由回收，保证本测试
-    // 验证的是完整“从零导入”链路（删除本身也是被测产品路径 I-009~I-012）。
+    // other specs in the suite may have imported the players source already; reclaim it via the delete route first, so this test
+    // verifies the full from-zero import chain (deletion is itself a tested product path, I-009 through I-012).
     await cleanupPlayersSourceBindings(request, headers);
 
-    // 导入前不允许存在预置的 resource:players proposal。
+    // a preset resource:players proposal must not exist before the import.
     const beforeProposals = await request.get(`${state.serverBaseURL}/api/v1/proposals`, {
       headers,
     });
@@ -211,13 +211,13 @@ test.describe('真实 OpenAPI Source 导入与绑定链路', () => {
     const beforeItems = (await beforeProposals.json()) as ProposalDTO[];
     expect(beforeItems.filter((item) => item.proposalKey === 'resource:players')).toEqual([]);
 
-    // 测试侧拉取 provider 文档（Server 不支持 URL 导入，spec 必须内联提交）。
+    // the test side fetches the provider document (the Server does not support URL imports; the spec must submit inline).
     const docResponse = await request.get(`${state.providerBaseURL}/openapi.json`);
     expect(docResponse.status()).toBe(200);
     const spec = await docResponse.json();
     expect(spec).toMatchObject({ openapi: '3.0.3', info: { title: 'Players API' } });
 
-    // 经 CreateSource 路由导入文档。
+    // import the document via the CreateSource route.
     const createResponse = await request.post(`${state.serverBaseURL}/api/v1/openapi/sources`, {
       headers,
       data: { name: 'players-provider', spec },
@@ -247,7 +247,7 @@ test.describe('真实 OpenAPI Source 导入与绑定链路', () => {
       ]),
     );
 
-    // 未注册函数不能绑定 provider。
+    // an unregistered function cannot bind a provider.
     const rejectedBind = await request.post(
       `${state.serverBaseURL}/api/v1/openapi/sources/${created.sourceId}/bindings`,
       {
@@ -264,7 +264,7 @@ test.describe('真实 OpenAPI Source 导入与绑定链路', () => {
     expect(rejectedBody.error).toMatch(/\S/);
     expect(rejectedBody.message).toMatch(/\S/);
 
-    // 绑定全部 7 个 operation；collection_query 首个绑定的响应同步返回物化的 proposal。
+    // bind all 7 operations; the first collection_query binding's response synchronously returns the materialized proposal.
     const bindOrder = [
       ...expectedPlayersOperations.filter((op) => op.operationId === 'player.list'),
       ...expectedPlayersOperations.filter((op) => op.operationId !== 'player.list'),
@@ -304,7 +304,7 @@ test.describe('真实 OpenAPI Source 导入与绑定链路', () => {
       }
     }
 
-    // source 详情反映全部绑定。
+    // the source detail reflects all bindings.
     const detailResponse = await request.get(
       `${state.serverBaseURL}/api/v1/openapi/sources/${created.sourceId}`,
       { headers },
@@ -325,7 +325,7 @@ test.describe('真实 OpenAPI Source 导入与绑定链路', () => {
       ),
     );
 
-    // 绑定同步物化了 resource:players proposal 与 openapi 来源的合同语义。
+    // the binding synchronously materialized the resource:players proposal and the openapi-source contract semantics.
     const proposalsResponse = await request.get(`${state.serverBaseURL}/api/v1/proposals`, {
       headers,
     });

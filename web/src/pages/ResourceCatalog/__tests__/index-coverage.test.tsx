@@ -1,10 +1,15 @@
 /**
- * ResourceCatalogPage 残余分支补齐（纯 hook 流程侧）：
- * 1. 语义版本拉取失败 → message.error（fetchSemanticVersions catch）；
- * 2. 编辑语义时详情接口返回空 → 早退不打开弹窗（handleEditSemantics 的 !detail）；
- * 3. 编辑/冲突弹窗已打开后详情接口返回空 → selectedResource 被置空，
- *    再点保存/确认分别走 handleSaveSemantics / handleResolveConflict 的
- *    「缺 selectedResource」早退分支。
+ * ResourceCatalogPage residual-branch completion (the pure hook-flow
+ * side):
+ * 1. the semantic-version fetch failing -> message.error
+ *    (fetchSemanticVersions's catch);
+ * 2. the detail API returning empty while editing semantics -> an
+ *    early exit without opening the dialog (handleEditSemantics's
+ *    !detail);
+ * 3. the detail API returning empty after the edit/conflict dialog is
+ *    open -> selectedResource is cleared, and clicking save/confirm
+ *    then takes handleSaveSemantics / handleResolveConflict's missing
+ *    selectedResource early-exit branches.
  */
 import React from 'react';
 import { App as AntdApp, message } from 'antd';
@@ -64,7 +69,7 @@ const mockListResourceCategories = jest.fn();
 jest.mock('@/services/dashboard', () => ({
   __esModule: true,
   listResourceCatalog: (...args: unknown[]) => mockListResourceCatalog(...args),
-  // #14：分类下拉选项来自服务端聚合接口
+  // #14: the category dropdown's options come from the server-side aggregate API
   listResourceCategories: (...args: unknown[]) => mockListResourceCategories(...args),
   getResourceDetail: (...args: unknown[]) => mockGetDetail(...args),
   getResourceSemanticConflicts: (...args: unknown[]) => mockGetConflicts(...args),
@@ -91,7 +96,7 @@ const items: ResourceCatalogItem[] = [
     functions: [],
     diagnostics: [],
   },
-  // 无 categoryKey / 无 diagnostics：分类列与统计的 || 空态分支
+  // no categoryKey / no diagnostics: the || empty-state branches of the category column and the stats
   {
     resourceKey: 'guild',
     labels: { 'zh-CN': '公会' },
@@ -150,7 +155,7 @@ describe('ResourceCatalogPage 残余分支', () => {
     mockGetVersions.mockResolvedValue({ items: [], total: 0 });
     mockResolveConflict.mockResolvedValue(undefined);
     mockUpdateSemantics.mockResolvedValue(undefined);
-    // #14：分类选项来自服务端聚合接口（items 里 player/mail 同属玩家运营，guild 无分类）
+    // #14: the category options come from the server-side aggregate API (player/mail in items share player ops; guild has no category)
     mockListResourceCategories.mockResolvedValue({
       items: [{ categoryKey: '玩家运营', count: 2 }],
     });
@@ -194,7 +199,7 @@ describe('ResourceCatalogPage 残余分支', () => {
     expect(await screen.findByText('编辑语义')).toBeInTheDocument();
     await waitFor(() => expect(mockGetDetail).toHaveBeenCalledTimes(1));
 
-    // 详情接口改为返回空：selectedResource 被置空，但编辑弹窗保持打开
+    // the detail API now returns empty: selectedResource is cleared, but the edit dialog stays open
     mockGetDetail.mockResolvedValue(null);
     fireEvent.click(editButton);
     await waitFor(() => expect(mockGetDetail).toHaveBeenCalledTimes(2));
@@ -214,9 +219,9 @@ describe('ResourceCatalogPage 残余分支', () => {
     expect(row).not.toBeNull();
     expect(within(row as HTMLElement).getAllByText('-').length).toBeGreaterThanOrEqual(1);
 
-    // 选中分类（value 为真分支）→ 清除按钮出现（value || '' 的空串分支）
+    // a category selected (the truthy-value branch) -> the clear button appears (the value || '' empty-string branch)
     fireEvent.mouseDown(document.querySelector('.ant-select-placeholder') as Element);
-    // #14：选项 label 带服务端聚合的资源数（「玩家运营 (2)」），用前缀匹配
+    // #14: option labels carry the server-aggregated resource count (the player-ops entry with its count); match by prefix
     const option = await screen.findAllByText(/^玩家运营/);
     fireEvent.click(option[option.length - 1]);
     await waitFor(() => expect(document.querySelector('.ant-select-clear')).not.toBeNull());
@@ -231,7 +236,7 @@ describe('ResourceCatalogPage 残余分支', () => {
     await waitFor(() => expect(screen.getByText('player')).toBeInTheDocument());
     const dialogCount = () => screen.queryAllByRole('dialog').length;
 
-    // 详情弹窗 X → onClose → 关闭
+    // the detail dialog's X -> onClose -> closed
     fireEvent.click(tableRowAction('player', '.anticon-eye'));
     await screen.findByText('资源详情');
     expect(dialogCount()).toBe(1);
@@ -241,22 +246,22 @@ describe('ResourceCatalogPage 残余分支', () => {
     fireEvent.click(closeBtn as Element);
     await waitFor(() => expect(dialogCount()).toBe(0));
 
-    // 编辑弹窗 取消 → onCancel → 关闭
+    // the edit dialog's cancel -> onCancel -> closed
     fireEvent.click(tableRowAction('player', '.anticon-edit'));
     await screen.findByText('编辑语义');
     fireEvent.click(screen.getByRole('button', { name: /取\s*消/ }));
     await waitFor(() => expect(dialogCount()).toBe(0));
 
-    // 冲突弹窗 取消 → onCancel → 关闭
+    // the conflict dialog's cancel -> onCancel -> closed
     fireEvent.click(tableRowAction('player', '.anticon-eye'));
     const conflictRow = (await screen.findByText('collectionPath')).closest('tr');
     if (!conflictRow) throw new Error('conflict row not found');
     fireEvent.click(within(conflictRow).getByRole('button', { name: '选择来源' }));
     await screen.findByText('解决语义冲突');
-    // 详情弹窗仍开着，冲突弹窗叠在其上 → 两层
+    // the detail dialog is still open with the conflict dialog stacked on top -> two layers
     expect(dialogCount()).toBe(2);
     fireEvent.click(screen.getByRole('button', { name: /取\s*消/ }));
-    // 冲突弹窗关闭 → 只剩详情弹窗
+    // the conflict dialog closes -> only the detail dialog remains
     await waitFor(() => expect(dialogCount()).toBe(1));
     expect(screen.queryByRole('button', { name: '确认选择' })).not.toBeInTheDocument();
   }, 90000);
@@ -272,7 +277,7 @@ describe('ResourceCatalogPage 残余分支', () => {
     fireEvent.click(within(conflictRow).getByRole('button', { name: '选择来源' }));
     expect(await screen.findByText('解决语义冲突')).toBeInTheDocument();
 
-    // 详情接口改为返回空：selectedResource 被置空，冲突弹窗保持打开
+    // the detail API now returns empty: selectedResource is cleared, but the conflict dialog stays open
     mockGetDetail.mockResolvedValue(null);
     fireEvent.click(eyeButton);
     await waitFor(() => expect(mockGetDetail).toHaveBeenCalledTimes(2));

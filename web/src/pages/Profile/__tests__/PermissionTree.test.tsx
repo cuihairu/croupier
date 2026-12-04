@@ -1,14 +1,18 @@
 /**
- * 权限树回归（docs/BUGS.md BUG-020）。
+ * The permission tree regression (docs/BUGS.md BUG-020).
  *
- * 修复前 `PermissionsTab` 是一层平铺的 `SimpleList`：只有「已授权」数据、
- * 没有资源/操作分层、没有已授权/未授权的两态区分。且后端
- * `/profile/permissions` 的 `permissions[]` 是 `resource:"role"` + actions 塞
- * 角色名的编造数据（BUG-019），`permissionIDs` 里还混着角色名。
+ * Before the fix, PermissionsTab was one flat SimpleList: only the
+ * authorized data, no resource/action layering, no two-state
+ * authorized/unauthorized distinction. And the backend
+ * /profile/permissions permissions[] was fabricated data --
+ * resource:"role" with actions stuffed with role names (BUG-019) --
+ * and permissionIDs mixed role names in too.
  *
- * 覆盖：
- *   - 纯逻辑：id 拆分（与后端 rbac 同语义）、通配判定、树的分组与两态；
- *   - 渲染：三层层级、绿/灰 + 勾/叉、展开收起、无角色占位、通配提示。
+ * Covers:
+ *   - pure logic: id splitting (same semantics as the backend rbac),
+ *     wildcard judgment, the tree's grouping and two states;
+ *   - rendering: the three-level hierarchy, green/grey + check/cross,
+ *     expand/collapse, the no-role placeholder, the wildcard notice.
  */
 import React from 'react';
 import { render, screen, within } from '@testing-library/react';
@@ -24,7 +28,7 @@ import {
   type RoleGrant,
 } from '../permissionTree';
 
-// 与 configs/permissions.json 形态一致的目录（resource:action）
+// a catalog in the same shape as configs/permissions.json (resource:action)
 const CATALOG: PermissionCatalogEntry[] = [
   { id: 'user:read', name: '用户查看', description: '查看用户信息', category: 'user' },
   { id: 'user:write', name: '用户管理', description: '增删改用户', category: 'user' },
@@ -94,7 +98,7 @@ describe('buildPermissionTree', () => {
     const role = tree.roles[0];
     expect(role.role).toBe('viewer');
     expect(role.resources.map((r) => r.resource)).toEqual(['log', 'pages', 'user']);
-    // 资源下同时含已授权与未授权操作
+    // a resource containing both authorized and unauthorized operations
     const user = role.resources.find((r) => r.resource === 'user')!;
     expect(user.actions.map((a) => [a.action, a.granted])).toEqual([
       ['read', true],
@@ -103,7 +107,7 @@ describe('buildPermissionTree', () => {
   });
 
   it('目录提供未授权项（这是修复前的核心缺口）', () => {
-    // 只授予 1 条，但目录有 5 条非通配权限 → 必须全部出现在树上
+    // only 1 granted, but the catalog holds 5 non-wildcard permissions -> all must appear on the tree
     const tree = buildPermissionTree([{ role: 'r', permissionIds: ['user:read'] }], CATALOG);
     const all = tree.roles[0].resources.flatMap((r) => r.actions);
     expect(all).toHaveLength(5);
@@ -134,7 +138,7 @@ describe('buildPermissionTree', () => {
     const role = tree.roles[0];
     const user = role.resources.find((r) => r.resource === 'user')!;
     expect(user.actions.every((a) => a.granted)).toBe(true);
-    // 通配操作本身也要能被看见
+    // the wildcard operation itself must also be visible
     expect(user.actions.some((a) => a.action === '*' && a.granted)).toBe(true);
     const log = role.resources.find((r) => r.resource === 'log')!;
     expect(log.actions.some((a) => a.granted)).toBe(false);
@@ -184,13 +188,13 @@ describe('PermissionTreeView 渲染', () => {
     const granted = screen.getByTestId('action-user:read');
     expect(granted).toHaveAttribute('data-granted', 'true');
     expect(granted).toHaveTextContent('用户查看');
-    // 图标用 antd 的 CheckOutlined / CloseOutlined（SVG），按类名断言：
-    // 颜色之外必须有第二重区分（色觉障碍），所以图标本身就是契约的一部分
+    // the icons are antd's CheckOutlined / CloseOutlined (SVGs), asserted by class name:
+    // beyond color there must be a second distinguishing channel (color blindness), so the icons themselves are part of the contract
     expect(
       within(granted).getByTestId('action-icon-user:read').querySelector('.anticon-check'),
     ).not.toBeNull();
     expect(granted.querySelector('.anticon-close')).toBeNull();
-    // 绿色
+    // green
     expect(within(granted).getByTestId('action-icon-user:read')).toHaveStyle({
       color: GRANTED_COLOR,
     });
@@ -202,7 +206,7 @@ describe('PermissionTreeView 渲染', () => {
       within(denied).getByTestId('action-icon-user:write').querySelector('.anticon-close'),
     ).not.toBeNull();
     expect(denied.querySelector('.anticon-check')).toBeNull();
-    // 灰色，且与绿色不同
+    // grey, and different from the green
     expect(within(denied).getByTestId('action-icon-user:write')).toHaveStyle({
       color: DENIED_COLOR,
     });
@@ -222,12 +226,12 @@ describe('PermissionTreeView 渲染', () => {
 
   it('默认展开全部，可一键收起为仅角色层、再展开', () => {
     renderTree([{ role: 'viewer', permissionIds: ['user:read'] }]);
-    // 默认展开：操作叶子可见
+    // expanded by default: the operation leaves are visible
     expect(screen.getByTestId('action-user:read')).toBeInTheDocument();
-    // 点一次 → 只留角色层，操作叶子消失
+    // one click -> only the role level remains; the operation leaves are gone
     fireEvent.click(screen.getByTestId('perm-tree-toggle-all'));
     expect(screen.queryByTestId('action-user:read')).toBeNull();
-    // 再点一次 → 全展开
+    // another click -> fully expanded
     fireEvent.click(screen.getByTestId('perm-tree-toggle-all'));
     expect(screen.getByTestId('action-user:read')).toBeInTheDocument();
   });

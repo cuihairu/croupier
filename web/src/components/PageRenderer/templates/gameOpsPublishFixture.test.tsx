@@ -1,14 +1,21 @@
-/** C2：PageRenderer fixture 链延长——提案接受 / 发布快照生成 /
- * 控制台执行回读 / 未发布草稿保护。
+/** C2: the PageRenderer fixture chain extended -- proposal acceptance /
+ * publish-snapshot generation / console execution read-back /
+ * unpublished draft protection.
  *
- * 沿用 gameOpsCrudFixture 的玩家工作台 base Spec 与 gameOpsDemo 内存数据，
- * 不接真实 Dashboard API，仅证明机制：
- *  ① accept-and-publish 将 pending 提案置 accepted 并产出不可变快照；
- *  ② 快照冻结 version/rendererSchemaVersion/bindingContracts；
- *  ③ 控制台从 PublishedPageSpec 进入 ResourcePageRenderer 执行并回读列表；
- *  ④ 只落草稿未发布的页面不进控制台发布面、execute 被保护拒绝。
+ * Reusing gameOpsCrudFixture's player-workbench base Spec and the
+ * gameOpsDemo in-memory data, with no real Dashboard API attached, this
+ * proves mechanics only:
+ *  (1) accept-and-publish moves a pending proposal to accepted and
+ *      produces an immutable snapshot;
+ *  (2) the snapshot freezes
+ *      version/rendererSchemaVersion/bindingContracts;
+ *  (3) the console enters ResourcePageRenderer from a PublishedPageSpec,
+ *      executes, and reads the list back;
+ *  (4) a page that only landed a draft without publishing stays out of
+ *      the console's published face, and execute is protected-refused.
  *
- * 真实游戏页面与真实浏览器 E2E 留独立环境，不因本 fixture 通过宣称 C2 交付。
+ * Real game pages and real-browser E2E live in a separate environment;
+ * this fixture passing does not claim C2 delivery.
  *
  * @module components/PageRenderer/templates/gameOpsPublishFixture
  */
@@ -202,7 +209,7 @@ function buildBindingContracts(spec: PageSpec): BindingContractSnapshot[] {
   }));
 }
 
-/** 内存发布链 fixture：proposal → 接受并发布快照 → 草稿库 → 控制台执行面。 */
+/** The in-memory publish-chain fixture: proposal -> accept-and-publish snapshot -> the draft store -> the console execution face. */
 function createConsolePublishFixture() {
   const published = new Map<string, PublishedPageSpec>();
   const drafts = new Map<string, PageSpecDraft>();
@@ -272,14 +279,14 @@ describe('C2 gameOps 发布链 fixture：提案→快照→控制台', () => {
         executor as unknown as PageExecuteFn,
       )) as PageExecuteFn;
 
-    // ① 提案接受：accept-and-publish 等效落 accepted，产出发布身份快照
+    // (1) proposal acceptance: accept-and-publish lands accepted equivalently, producing a publish-identity snapshot
     const snapshot = fixture.publish(proposal);
     expect(proposal.status).toBe('accepted');
     expect(snapshot.pageKey).toBe(PLAYER_PAGE_KEY);
     expect(snapshot.baseProposalKey).toBe(PLAYER_PROPOSAL_KEY);
     expect(snapshot.baseProposalVersion).toBe(1);
 
-    // ② 发布快照生成：冻结 version / renderer / binding 契约快照
+    // (2) publish-snapshot generation: freezing the version / renderer / binding contract snapshots
     expect(snapshot.version).toBe(1);
     expect(snapshot.publishedAt).toBe(PUBLISHED_AT);
     expect(snapshot.rendererSchemaVersion).toBe('page-spec:1');
@@ -291,7 +298,7 @@ describe('C2 gameOps 发布链 fixture：提案→快照→控制台', () => {
     });
     expect(snapshot.type).toBe('resource');
 
-    // 人工未发布草稿领先修订：发布快照不回流
+    // a manual unpublished draft with a leading revision: it does not flow back into the publish snapshot
     fixture.saveManualDraft({
       ...cloneSpec(snapshot),
       status: 'draft',
@@ -306,7 +313,7 @@ describe('C2 gameOps 发布链 fixture：提案→快照→控制台', () => {
       'player.list',
     );
 
-    // ③ 控制台执行回读：Console 只消费 PublishedPageSpec，真实触发 list/create 并刷新
+    // (3) console execution read-back: the Console consumes only PublishedPageSpec, really triggering list/create and refreshing
     const resourceSpec = snapshot.type === 'resource' ? snapshot.resource : undefined;
     expect(resourceSpec).toBeDefined();
     render(
@@ -332,7 +339,7 @@ describe('C2 gameOps 发布链 fixture：提案→快照→控制台', () => {
       form: { nickname: 'console-created', level: 21, vip: 5 },
     });
     await waitFor(() => expect(screen.getByText('console-created')).toBeInTheDocument());
-    // 初始查询 + 写成功刷新：列表被回读两次
+    // the initial query + a refresh after write success: the list is read back twice
     expect(executor.mock.calls.filter(([id]) => id === 'list')).toHaveLength(2);
   }, 90000);
 
@@ -341,7 +348,7 @@ describe('C2 gameOps 发布链 fixture：提案→快照→控制台', () => {
     const proposal = buildPlayerProposal();
     const snapshot = fixture.publish(proposal);
 
-    // 已发布页面的人工草稿（领先未发布修订）：发布面仍返回 version 1 快照
+    // a published page's manual draft (a leading unpublished revision): the published face still returns the version 1 snapshot
     fixture.saveManualDraft({
       ...cloneSpec(snapshot),
       status: 'draft',
@@ -354,7 +361,7 @@ describe('C2 gameOps 发布链 fixture：提案→快照→控制台', () => {
     expect(fixture.getPublished(PLAYER_PAGE_KEY)?.version).toBe(1);
     expect(fixture.getPublished(PLAYER_PAGE_KEY)?.title).toEqual(playerManagePageSpec.title);
 
-    // 只落草稿从未发布：不进发布面，执行在进入 executor 前被保护
+    // only a draft, never published: not in the published face; execution is protected before entering the executor
     const unpublishedKey = 'template--player-manage-draft-only';
     fixture.saveManualDraft({
       ...cloneSpec(snapshot),
@@ -378,19 +385,19 @@ describe('REVIEW-001：playerManage 批量充值 selection 归一化', () => {
     const store = createGameOpsDemoStore();
     const executor = createPlayerManageDemoExecute(store);
     const before = new Map(store.players.map((p) => [p.id, p.balanceGold]));
-    // 真实渲染路径的 selection 是投影后的对象数组（{ id }），而非裸 ID 串
+    // the real render path's selection is a projected object array ({ id }), not bare ID strings
     const selection = [{ id: '20001' }, { id: '20002' }];
     const result = await executor('action.batchRecharge', {
       form: { amount: '100' },
       selection,
     } as never);
     expect(result.data).toMatchObject({ success: true, amount: 100, count: 2, total: 200 });
-    // 回读影响玩家：目标命中（p1/p2）而非 [object Object] 空匹配
+    // the read-back affects players: targets hit (p1/p2) rather than [object Object] empty matches
     const players = store.players;
     const after = new Map(players.map((p) => [p.id, p.balanceGold]));
     expect(after.get('20001')).toBe((before.get('20001') ?? 0) + 100);
     expect(after.get('20002')).toBe((before.get('20002') ?? 0) + 100);
-    // 未选目标余额不变（旧实现 [object Object] 会全部不命中）
+    // unselected targets keep their balances (the old [object Object] implementation would miss all of them)
     expect(after.get('20003')).toBe(before.get('20003'));
     expect(players.filter((p) => p.balanceGold !== (before.get(p.id) ?? 0))).toHaveLength(2);
   });

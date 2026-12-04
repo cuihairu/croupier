@@ -1,13 +1,16 @@
 /*
- * useAssignmentsPage hook 专项测试
+ * The useAssignmentsPage hook's dedicated test
  *
- * 全 mock 外沿（antd App.useApp message、useIntl/useModel/history、
- * services/api 五函数、useScope、三 build 列函数、viewModel、
- * pageSchema、PageRenderer），驱动 hook 自身分支：
- * descriptors 三信封形态归一、gameId 有无的 assignments 拉取与失败兜底、
- * onSave remove/assign + unknown warning、onBatchAssign 并集/过滤、
- * onCloneToEnv 四臂、loadHistory 信封/缺省 total/失败清空/action 透传、
- * canWrite 角色解析、pageCtx 全回调、gameId 变化重拉（#35）。
+ * A fully mocked perimeter (antd App.useApp message, useIntl/useModel/
+ * history, five services/api functions, useScope, the three build
+ * column functions, viewModel, pageSchema, PageRenderer) drives the
+ * hook's own branches: the descriptors' three-envelope-shape
+ * normalization, the assignments fetch and failure fallback with and
+ * without gameId, onSave's remove/assign + unknown warning,
+ * onBatchAssign's union/filter, onCloneToEnv's four arms, loadHistory's
+ * envelope / missing total / failure clearing / action pass-through,
+ * canWrite's role resolution, pageCtx's full callbacks, and re-fetching
+ * on gameId change (#35).
  */
 import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
@@ -40,12 +43,12 @@ jest.mock('@umijs/max', () => ({
     },
   }),
   useModel: () => ({ initialState: { currentUser: { access: mockAccess } } }),
-  // 惰性转发同 services/api：工厂执行早于模块级 const 声明（TDZ）。
+  // lazy forwarding, same as services/api: the factory runs before the module-level const declaration (TDZ).
   history: { push: (...args: Parameters<typeof historyPush>) => historyPush(...args) },
 }));
 
 jest.mock('@/services/api', () => ({
-  // 惰性转发：jest.mock 工厂在 import 链上执行，早于模块级 const 声明（TDZ）。
+  // lazy forwarding: the jest.mock factory runs on the import chain, before the module-level const declaration (TDZ).
   listDescriptors: (...args: Parameters<typeof listDescriptors>) => listDescriptors(...args),
   fetchAssignments: (...args: Parameters<typeof fetchAssignments>) => fetchAssignments(...args),
   fetchAssignmentsHistory: (...args: Parameters<typeof fetchAssignmentsHistory>) =>
@@ -57,14 +60,14 @@ jest.mock('@/hooks/useScopeReload', () => ({
   useScope: () => ({ scope: { gameId: mockGameId } }),
 }));
 
-// 目录总开关状态源（enabled 真值与函数目录页一致）
+// the directory master-switch state source (the enabled truth matches the function-catalog page)
 jest.mock('@/services/api/functions-enhanced', () => ({
   getFunctionSummary: (...args: Parameters<typeof getFunctionSummary>) =>
     getFunctionSummary(...args),
 }));
 
-// 列/视图/页面骨架均已专项测试，hook 侧 mock 为哨兵返回聚焦自身逻辑；
-// 捕获 opts 以驱动 hook 内的 onOpenDetail 闭包（routerHistory.push）。
+// columns/views/page skeleton all have dedicated tests; the hook-side mocks are sentinel returns to focus on its own logic;
+// opts are captured to drive the hook's onOpenDetail closure (routerHistory.push).
 jest.mock('../columns', () => ({
   buildAssignmentColumns: jest.fn((opts: Record<string, unknown>) => {
     capturedListOpts = opts;
@@ -127,7 +130,7 @@ beforeEach(() => {
   capturedListOpts = {};
   capturedRouteOpts = {};
   listDescriptors.mockResolvedValue(DESCRIPTORS);
-  // 默认两个函数目录均启用；禁用标注由专项用例覆盖
+  // both function catalogs enabled by default; disabled marking is covered by dedicated cases
   getFunctionSummary.mockResolvedValue([
     { id: 'fn.a', enabled: true },
     { id: 'fn.b', enabled: true },
@@ -157,7 +160,7 @@ describe('加载与 descriptors 归一', () => {
     const { result } = setup();
     await waitFor(() => expect(result.current.pageCtx.loading).toBe(false));
 
-    // 裸数组形态由初始加载用例覆盖；此处依次验证信封形态。
+    // the bare-array shape is covered by the initial-load case; envelope shapes are verified one by one here.
     listDescriptors.mockResolvedValue({ functions: [{ id: 'fn.f1' }] });
     await act(async () => {
       await result.current.pageCtx.onReload();
@@ -232,7 +235,7 @@ describe('onSave', () => {
     await act(async () => {
       await result.current.pageCtx.onSave();
     });
-    // 词条外置语言包（无 defaultMessage）→ mock 回退返回 id 本身。
+    // the entry's copy lives in an external language pack (no defaultMessage) -> the mock falls back to returning the id itself.
     expect(messageWarning).toHaveBeenCalledWith('pages.assignments.select.game');
     expect(setAssignments).not.toHaveBeenCalled();
   });
@@ -245,7 +248,7 @@ describe('onSave', () => {
       await result.current.pageCtx.onSave();
     });
     expect(setAssignments).toHaveBeenLastCalledWith({ action: 'assign', functions: ['fn.a'] });
-    // 词条外置 → mock 返回 id。
+    // an externalized entry -> the mock returns the id.
     expect(messageSuccess).toHaveBeenCalledWith('pages.assignments.save.success');
 
     await act(async () => {
@@ -342,7 +345,7 @@ describe('onBatchAssign 与选择回调', () => {
     await act(async () => {
       result.current.pageCtx.onSelectAll();
     });
-    // fn.b 目录禁用 → 不参与全选
+    // fn.b's catalog disabled -> excluded from select-all
     await waitFor(() => expect(result.current.pageCtx.selected).toEqual(['fn.a']));
 
     await act(async () => {
@@ -351,7 +354,7 @@ describe('onBatchAssign 与选择回调', () => {
     await act(async () => {
       result.current.pageCtx.onBatchAssign('player', true);
     });
-    // 批量启用同样排除 fn.b
+    // batch-enable likewise excludes fn.b
     await waitFor(() => expect(result.current.pageCtx.selected).toEqual(['fn.a']));
   });
 

@@ -1,21 +1,32 @@
 /**
- * PageStudio 工作台主页（index.tsx）守卫与回调收口补测
+ * PageStudio workbench main page (index.tsx) guard and callback closure
+ * supplementary tests
  *
- * studioActions.test.tsx 已登记一批「UI 不可达/桩边界」分支，本套件经
- * 增强桩（MergeConflictModal 提交钮 / SelectorSyncReportModal 应用钮 /
- * PageEditor onChange 触发）证明其中六条实际可达，逐条收口：
- * - 416-417 mount=1 但 focus 页面不在草稿列表（未 accept）的静默分支；
- * - 425-430 updateSelectedDraftSpec（PageEditor 桩产生 spec 变更事件）；
- * - 694-698 handleSyncSelectorsApplied（SelectorSyncReportModal 桩内触发）；
- * - 786-793 handleMerge 无效 revision 守卫（draftRevision=0）；
- * - 858-894 handleManualMergeSubmit（MergeConflictModal 桩提交）；
- * - 1159 EditorModal「一键同步 Selector」→ 打开同步报告弹窗。
+ * studioActions.test.tsx already registered a batch of
+ * UI-unreachable / stub-boundary branches; this suite, via enhanced
+ * stubs (a MergeConflictModal submit button / a SelectorSyncReportModal
+ * apply button / a PageEditor onChange trigger), proves six of them
+ * actually reachable and closes each one:
+ * - 416-417 mount=1 but the focus page is not in the draft list (not
+ *   yet accepted): the silent branch;
+ * - 425-430 updateSelectedDraftSpec (a spec-change event produced by
+ *   the PageEditor stub);
+ * - 694-698 handleSyncSelectorsApplied (triggered inside the
+ *   SelectorSyncReportModal stub);
+ * - 786-793 handleMerge's invalid-revision guard (draftRevision=0);
+ * - 858-894 handleManualMergeSubmit (the MergeConflictModal stub
+ *   submitting);
+ * - 1159 the EditorModal's one-click selector sync -> opens the sync
+ *   report dialog.
  *
- * 仍不可达（入口按钮只在选中页面后渲染，UI 无法触达，不写假用例）：
- * - 830-837 handleOpenManualMerge 无页面守卫（MergeModal 仅经变更对比打开，
- *   而 handleDiff 必先设 selectedPageKey）；
- * - 902-903 / 928-929 回滚守卫（回滚入口仅在版本抽屉内渲染，抽屉必先
- *   经 handleVersions 设 selectedPageKey）。
+ * Still unreachable (the entry buttons render only after a page is
+ * selected; the UI cannot reach them, so no fake cases are written):
+ * - 830-837 handleOpenManualMerge's no-page guard (MergeModal opens
+ *   only via the change diff, and handleDiff always sets
+ *   selectedPageKey first);
+ * - 902-903 / 928-929 the rollback guards (the rollback entry renders
+ *   only inside the version drawer, and the drawer is reached only
+ *   after handleVersions sets selectedPageKey).
  */
 import React from 'react';
 import { App as AntdApp } from 'antd';
@@ -33,7 +44,7 @@ import { getDiff, mergeChanges } from '@/services/api/versioning';
 import type { PageSpec, PageSpecDraft, PageSpecDraftSummary } from '@/types/dashboard';
 import type { DiffResponse, MergeResponse } from '@/services/api/versioning';
 
-// 本机并行会话高负载下 sequential 服务链用例耗时可达 30s+，放宽到 120s
+// under heavy parallel-session load on this machine the sequential service-chain case can take 30s+; relaxed to 120s
 jest.setTimeout(120000);
 configure({ asyncUtilTimeout: 30000 });
 
@@ -85,7 +96,7 @@ jest.mock('@/components/ProposalInbox', () => ({
   ),
 }));
 jest.mock('@/components/PageWorkflowGuide', () => ({ __esModule: true, default: () => null }));
-// 增强桩：open 时渲染提交钮，直接触发 onSubmit（覆盖手动合并提交路径）
+// enhanced stub: renders a submit button when open and triggers onSubmit directly (covering the manual-merge submit path)
 jest.mock('@/components/MergeConflictModal', () => ({
   __esModule: true,
   default: ({
@@ -103,7 +114,7 @@ jest.mock('@/components/MergeConflictModal', () => ({
       </div>
     ) : null,
 }));
-// 增强桩：open 时渲染应用钮并透出 data-testid（覆盖同步应用路径）
+// enhanced stub: renders an apply button when open and exposes a data-testid (covering the sync-apply path)
 jest.mock('@/components/SelectorSync/SelectorSyncReportModal', () => ({
   __esModule: true,
   default: ({ open, onApplied }: { open: boolean; onApplied: (revision: number) => void }) =>
@@ -115,7 +126,7 @@ jest.mock('@/components/SelectorSync/SelectorSyncReportModal', () => ({
       </div>
     ) : null,
 }));
-// 增强桩：点击即产生 spec 变更事件（覆盖 updateSelectedDraftSpec 路径）
+// enhanced stub: a click immediately produces a spec-change event (covering the updateSelectedDraftSpec path)
 jest.mock('@/components/PageEditor', () => ({
   __esModule: true,
   default: ({
@@ -200,7 +211,7 @@ const renderStudio = () =>
     </AntdApp>,
   );
 
-/** 行内操作按钮序：0 编辑 / 1 预览 / 2 发布或取消发布 / 3 挂载 / 4 更多。 */
+/** The inline action button order: 0 edit / 1 preview / 2 publish or unpublish / 3 mount / 4 more. */
 const findRowBtn = async (pageKey: string, idx: number): Promise<HTMLElement> => {
   const strong = await screen.findByText(pageKey, { selector: 'strong' });
   const row = strong.closest('tr');
@@ -242,9 +253,9 @@ describe('mount=1 静默分支（416-417）', () => {
     window.history.pushState({}, '', '/?focus=ghost&mount=1');
     renderStudio();
 
-    // handleEdit('ghost') 先开编辑器（focus 联动），列表正常渲染
+    // handleEdit('ghost') opens the editor first (focus coupling); the list renders normally
     expect(await screen.findByText('op.a', { selector: 'strong' })).toBeInTheDocument();
-    // 挂载 effect 找不到 record → 静默返回：无挂载弹窗、无 updatePageMenu
+    // the mount effect finds no record -> silent return: no mount dialog, no updatePageMenu
     await waitFor(() => expect(getPageDraft).toHaveBeenCalledWith('ghost'));
     expect(screen.queryByText('挂载菜单：ghost')).not.toBeInTheDocument();
     expect(screen.queryByTestId('sync-report-stub')).not.toBeInTheDocument();
@@ -281,15 +292,15 @@ describe('handleSyncSelectorsApplied（694-698）', () => {
     );
     renderStudio();
     fireEvent.click(await findRowBtn('op.a', 0));
-    // bindingFreshness 非空 → 编辑器内渲染「一键同步 Selector」
+    // a non-empty bindingFreshness -> the editor renders the one-click selector sync
     fireEvent.click(await screen.findByRole('button', { name: /一键同步 Selector/ }));
-    // 桩内「应用」单次点击 → onApplied(9) 单次触发（双击会触发两次重载）。
-    // 记录点击前基数再断言增量：全量跑时前序用例的延迟调用会污染绝对次数。
+    // a single click on the in-stub apply -> onApplied(9) fires once (a double click would fire two reloads).
+    // record the baseline before clicking and assert the increment: earlier cases' delayed calls pollute absolute counts in a full run.
     const detailBefore = (getPageDraft as jest.Mock).mock.calls.length;
     const listBefore = (listPageDrafts as jest.Mock).mock.calls.length;
     fireEvent.click(await screen.findByText('应用'));
 
-    // 应用后：loadDraftDetail(selectedPageKey) 重载 + loadDrafts 重拉
+    // after applying: loadDraftDetail(selectedPageKey) reloads + loadDrafts re-fetches
     await waitFor(() => {
       expect((getPageDraft as jest.Mock).mock.calls.length).toBeGreaterThan(detailBefore);
       expect((listPageDrafts as jest.Mock).mock.calls.length).toBeGreaterThan(listBefore);
@@ -323,7 +334,7 @@ describe('handleManualMergeSubmit（858-894）', () => {
     fireEvent.click(await screen.findByRole('button', { name: /合并变更/ }));
     fireEvent.click(await screen.findByRole('button', { name: /手动处理冲突/ }));
 
-    // dry-run 预览就绪 → 桩弹窗打开
+    // the dry-run preview is ready -> the stub dialog opens
     const submitBtn = await waitFor(() => {
       const el = document.querySelector(
         '[data-testid="merge-conflict-stub"] button',
