@@ -1,6 +1,8 @@
-/** Assignments 工具函数单元回归（OPEN-ISSUES #37）：
- * formatDateTime 各形态解析；renderHistoryDetail 数组/对象/标量分支；
- * renderHistoryDiff 截断边界与空值处理。 */
+/** The Assignments utility-function unit regression
+ * (OPEN-ISSUES #37): formatDateTime parsing each shape;
+ * renderHistoryDetail's array/object/scalar branches;
+ * and renderHistoryDiff's truncation boundary and
+ * empty-value handling. */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { formatDateTime, renderHistoryDetail, renderHistoryDiff } from '../utils';
@@ -97,7 +99,7 @@ describe('renderHistoryDiff 边界（#37）', () => {
       <>{renderHistoryDiff({ before: [], after: [], added: nine, removed: [], unknown: [] })}</>,
     );
     expect(screen.getByText('+1')).toBeInTheDocument();
-    // 第 9 项不在摘要行，完整清单在折叠面板中（对应 historyModal 用例）
+    // the 9th item is not in the summary row; the full list lives in the collapse panel (matching the historyModal case)
     expect(c2.textContent).not.toContain('f9');
   });
 

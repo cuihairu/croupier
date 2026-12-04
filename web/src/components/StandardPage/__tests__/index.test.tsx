@@ -1,8 +1,11 @@
-/** StandardPage 展示组件覆盖。
+/** The StandardPage presentational component coverage.
  *
- * 覆盖路径：SummaryOverview（description/hint 可选渲染、item.color 兜底 key）、
- * StandardListSection（extra/resultText 可选）、StandardFilterBar（resultText 可选）、
- * PageStatePanel 四种 tone 主题与 badgeText 兜底、actions/extra 可选渲染。 */
+ * Covered paths: SummaryOverview (optional
+ * description/hint, the item.color fallback key),
+ * StandardListSection (optional extra/resultText),
+ * StandardFilterBar (optional resultText), the
+ * PageStatePanel's four tone themes and the badgeText
+ * fallback, and the optional actions/extra rendering. */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import {
@@ -42,7 +45,7 @@ describe('SummaryOverview', () => {
     const { container } = render(<SummaryOverview title="仅标题" items={[{ text: 'a' }]} />);
     expect(screen.getByText('仅标题')).toBeInTheDocument();
     expect(screen.queryByText('提示内容')).not.toBeInTheDocument();
-    // item 无 color → Badge 默认色（无 .ant-badge-color-* 自定义类残留断言，仅确认渲染不炸）
+    // an item without color -> the Badge default color (no .ant-badge-color-* custom-class leftover assertion; just confirming the render does not blow up)
     expect(container.querySelector('.ant-badge')).toBeInTheDocument();
   });
 });

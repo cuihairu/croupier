@@ -1,4 +1,4 @@
-/** orderReview 模板覆盖：PageSpec 结构 + demo 执行器主要分支。 */
+/** The orderReview template coverage: the PageSpec structure + the demo executor's main branches. */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import OrderReviewTemplate, {
@@ -42,7 +42,7 @@ describe('orderReview demo 执行器', () => {
     const execute = createOrderReviewDemoExecute();
     const page2 = await run(execute, 'list', { form: { current: 2, pageSize: 20 } });
     expect(page2.data).toMatchObject({ total: 30 });
-    // D5 身份列前置查询：订单号与玩家 ID 均精确命中一条
+    // the D5 identity-column pre-query: both the order number and the player ID hit exactly one
     const byOrderNo = await run(execute, 'list', {
       form: { current: 1, pageSize: 10, orderNo: '2026102301' },
     });

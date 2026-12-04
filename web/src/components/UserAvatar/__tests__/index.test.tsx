@@ -1,14 +1,21 @@
 /**
- * 头像组件回归（docs/BUGS.md BUG-012）。
+ * The avatar component regression (docs/BUGS.md
+ * BUG-012).
  *
- * 修复前的问题：
- * 1. 顶栏头像恒为占位——`initialState.currentUser.avatar` 声明了字段却从不被
- *    写入（toCurrentUser 丢字段、getInitialState 不回填），用户上传的头像在顶栏
- *    永远不显示；
- * 2. 占位统一是 `<UserOutlined />`，一屏多用户无法区分谁是谁，且看起来像同一张
- *    假图；改为姓名首字母；
- * 3. `src` 走 normalizeAvatarSrc 而 `icon` 判原始值，遇到纯空白头像会「既没有
- *    图也没有占位」，渲染成空圆圈。
+ * The pre-fix problems:
+ * 1. the top-bar avatar was always the placeholder --
+ *    `initialState.currentUser.avatar` declared the field
+ *    but nothing ever wrote it (toCurrentUser dropped the
+ *    field, getInitialState did not backfill), so a
+ *    user-uploaded avatar never showed in the top bar;
+ * 2. the placeholder was uniformly `<UserOutlined />` --
+ *    with several users on one screen nobody could tell
+ *    who was who, and it looked like the same fake
+ *    picture; changed to the name's initials;
+ * 3. `src` went through normalizeAvatarSrc while `icon`
+ *    judged the raw value, so a whitespace-only avatar
+ *    produced "neither image nor placeholder", rendering
+ *    as an empty circle.
  */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
@@ -50,7 +57,7 @@ describe('UserAvatar 渲染', () => {
 
   it('无头像时用首字母占位，且不产生空 src 的 img', () => {
     const { container } = render(<UserAvatar src="" name="系统管理员" username="admin" />);
-    // BUG-012：不能出现 <img src="">（浏览器会当成当前页 URL 重新请求）
+    // BUG-012: an <img src=""> must not appear (the browser would treat it as the current page URL and re-request)
     expect(container.querySelector('img[src=""]')).toBeNull();
     expect(screen.getByTestId('avatar-fallback')).toHaveTextContent('系');
   });

@@ -1,9 +1,13 @@
-/** StatCard 迁移语义回归（2026-09 由手写 Card+Statistic+spark 槽
- * 迁移到 pro-components StatisticCard 的 chart slot）：
- * 1. 基础形态渲染标题与数值；
- * 2. 传 spark 时 chart slot 渲染序列图；
- * 3. 不传 spark 时不渲染图表占位（快照指标无死 sparkline）；
- * 4. loading 时不渲染数值内容。 */
+/** The StatCard migration-semantics regression (moved
+ * in 2026-09 from a hand-written Card+Statistic+spark
+ * slot to the pro-components StatisticCard's chart
+ * slot):
+ * 1. the basic form renders the title and the value;
+ * 2. with a spark passed, the chart slot renders the
+ *    series chart;
+ * 3. without a spark no chart placeholder renders
+ *    (snapshot metrics carry no dead sparkline);
+ * 4. while loading no value content renders. */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import StatCard from '../StatCard';
@@ -54,7 +58,7 @@ describe('StatCard', () => {
     const placeholder = container.querySelector('div[aria-hidden="true"]');
     expect(placeholder).toBeInTheDocument();
     expect(placeholder).toHaveStyle({ height: '40px' });
-    // 占位不是死 sparkline：仍然没有 svg
+    // the placeholder is not a dead sparkline: still no svg
     expect(container.querySelector('svg')).not.toBeInTheDocument();
   });
 

@@ -1,5 +1,7 @@
 /**
- * gameOpsDemoData 覆盖：仓库完整性（数据量、交叉引用、唯一性）与边界用例。
+ * The gameOpsDemoData coverage: repository integrity
+ * (volume, cross references, uniqueness) and boundary
+ * cases.
  */
 import { createGameOpsDemoStore, createRequestIdFactory, asRecord } from './gameOpsDemoData';
 
@@ -56,7 +58,7 @@ describe('gameOpsDemoData', () => {
     expect(new Set(store.orders.map((order) => order.gameCredit))).toEqual(
       new Set(['credited', 'pending', 'missing', 'not_needed']),
     );
-    // 补偿任务带每人数量与总量且审批号在案
+    // the compensation task carries the per-person amount and the total, with the approval number on file
     const compensation = store.tasks.find((task) => task.type === 'compensation');
     expect(compensation?.perAmount).toBeGreaterThan(0);
     expect(compensation?.totalAmount).toBe(

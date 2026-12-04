@@ -1,6 +1,9 @@
-/** U10 条件求值共享模块覆盖：valueAtPointer（JSON Pointer 语义）、
- * matchesCondition（字段级原语义回归）、sectionVisible（区块级 key+path
- * 寻址、key 缺失回落、全部/任一嵌套组合）。 */
+/** The U10 condition-evaluation shared-module coverage:
+ * valueAtPointer (JSON Pointer semantics),
+ * matchesCondition (the field-level original-semantics
+ * regression), sectionVisible (section-level key+path
+ * addressing, the missing-key fallback, and nested
+ * combinations of the two quantifier modes). */
 import { matchesCondition, sectionVisible, valueAtPointer } from '../sectionCondition';
 import type { ConditionSpec, FormValues } from '@/types/dashboard';
 
@@ -39,7 +42,7 @@ describe('matchesCondition（字段级原语义回归）', () => {
     expect(matchesCondition(eq, values)).toBe(true);
     expect(matchesCondition(ne, values)).toBe(true);
     expect(matchesCondition(ex, values)).toBe(true);
-    // 值类型不同（字符串 '3' ≠ 数字 3）
+    // different value types (the string '3' vs the number 3)
     expect(matchesCondition({ kind: 'equals', path: '/count', value: '3' }, values)).toBe(false);
   });
 

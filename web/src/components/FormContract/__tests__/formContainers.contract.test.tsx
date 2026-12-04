@@ -1,16 +1,30 @@
 /**
- * 表单容器组件复用契约测试（D1 组件复用基座 · 回归防护）。
+ * The form-container component reuse contract test (the
+ * D1 component-reuse base, regression guard).
  *
- * 「界面生成链收口」要求优先复用 Ant Design/ProComponents 的表单容器
- * （ModalForm / DrawerForm / StepsForm），自研仅聚焦业务语义、函数绑定和
- * 执行治理。本测试为这三个 ProComponents 复用目标建立契约基线：
- * - 渲染契约：标题、步骤、字段、提交/取消按钮与禁用态；
- * - 数据契约：onFinish 收到表单值（含跨步骤合并与 click 快捷提交）；
- * - 校验契约：必填未填阻断提交；提交后成功/失败的开合行为。
+ * The "UI-generation-chain closure" calls for reusing the
+ * Ant Design/ProComponents form containers (ModalForm /
+ * DrawerForm / StepsForm), with in-house work focused
+ * only on business semantics, function binding, and
+ * execution governance. This test sets a contract
+ * baseline for those three ProComponents reuse targets:
+ * - the render contract: title, steps, fields, the
+ *   submit/cancel buttons and their disabled states;
+ * - the data contract: onFinish receives the form values
+ *   (including cross-step merging and the click quick
+ *   submit);
+ * - the validation contract: a missing required field
+ *   blocks the submit; the open/close behavior after a
+ *   successful or failed submit.
  *
- * 这些容器是后续生成表单迁移（RJSF SchemaFormRenderer → ProComponents
- * 容器）的对接面。一旦升级 @ant-design/pro-components 或替换为自研容器，
- * 快照与断言会提示契约漂移，避免静默破坏现有生成表单。
+ * These containers are the docking face for the later
+ * generated-form migration (the RJSF SchemaFormRenderer
+ * -> ProComponents containers). Once
+ * @ant-design/pro-components is upgraded or the
+ * containers are replaced with in-house ones, the
+ * snapshots and assertions will flag the contract drift
+ * instead of silently breaking the existing generated
+ * forms.
  *
  * @module components/FormContract/formContainers
  */
@@ -29,7 +43,7 @@ function renderWithApp(ui: React.ReactNode) {
   return render(<App>{ui}</App>);
 }
 
-/** 快照目标：只取容器根节点，避免把 portal 残留与测试全局文件混入。 */
+/** The snapshot target: only the container's root node, keeping portal leftovers and the test's global file out. */
 function snapshot(element: Element | null) {
   element?.querySelectorAll('[class*="css-var-_r_"]').forEach((node) => {
     node.className = node.className.replace(/css-var-_r_[0-9a-zA-Z_]+/g, 'css-var');

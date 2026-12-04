@@ -1,5 +1,6 @@
 /**
- * 场景 7: 报表 - ReportPage 完整功能
+ * Scenario 7: the report - the ReportPage full feature
+ * set
  */
 
 import { test, expect } from '@playwright/test';
@@ -55,7 +56,7 @@ test.describe('报表', () => {
     await navigateToConsole(page, 'analytics', 'report--analytics.retention');
     await waitForPageReady(page);
 
-    // 查询前为空态；执行一次查询后图表/表格 Tab 出现
+    // an empty state before the query; the chart/table Tabs appear after one query runs
     await page
       .getByRole('textbox', { name: /开始日期/ })
       .first()

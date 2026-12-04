@@ -1,7 +1,11 @@
-/** ProposalInbox 详情 / 深链 / focus 定位链路：
- * focusPageKey 命中「契约变更」队列时切换 Tab（焦点链的 else-if 分支）、
- * 深链 initialProposalKey 拉取详情并打开预览弹窗（含关闭）、行内「查看 / 预览 /
- * 去编辑 / 发布」四个动作（含发布弹窗取消）。 */
+/** The ProposalInbox detail / deep-link / focus
+ * positioning chain: a focusPageKey hitting the
+ * contract-changes queue switches the Tab (the focus
+ * chain's else-if branch); the deep link
+ * initialProposalKey fetches the detail and opens the
+ * preview dialog (closing included); and the in-row view
+ * / preview / go-edit / publish four actions (the
+ * publish dialog cancel included). */
 import React from 'react';
 import { App as AntdApp } from 'antd';
 import { render, screen, fireEvent, waitFor, configure } from '@testing-library/react';
@@ -55,7 +59,7 @@ jest.mock('../urlFocus', () => ({
   clearProposalKeyParam: jest.fn(),
 }));
 
-// 详情 / 预览弹窗替身：open 才挂载并暴露 onClose 按钮，避免真实渲染依赖
+// the detail/preview dialog stand-ins: mount only when open and expose an onClose button, avoiding real-render dependencies
 jest.mock('../ProposalDetailModal', () => ({
   __esModule: true,
   default: ({ open, onClose }: { open: boolean; onClose: () => void }) =>

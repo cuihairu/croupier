@@ -1,4 +1,4 @@
-/** activityConfig 模板覆盖：PageSpec 结构 + demo 执行器主要分支。 */
+/** The activityConfig template coverage: the PageSpec structure + the demo executor's main branches. */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import ActivityConfigTemplate, {
@@ -45,7 +45,7 @@ describe('activityConfig demo 执行器', () => {
     const execute = createActivityConfigDemoExecute();
     const page1 = await run(execute, 'list', { form: { current: 1, pageSize: 5 } });
     expect(page1.data).toMatchObject({ total: 8 });
-    // D5 身份列前置查询：精确命中一条
+    // the D5 identity-column pre-query: exactly one hit
     const byId = await run(execute, 'list', {
       form: { current: 1, pageSize: 10, id: 'act-4001' },
     });

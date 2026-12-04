@@ -1,5 +1,8 @@
-/** ReportPageEditor 残余分支：指标卡片正文的标题编辑（LocalizedTextEditor
- * onChange → updateMetric 回写 metrics）。维度侧编辑由既有用例覆盖。 */
+/** The ReportPageEditor residual branches: the metric
+ * card body's title editing (the LocalizedTextEditor
+ * onChange -> the updateMetric write-back to metrics).
+ * The dimension-side editing is covered by existing
+ * cases. */
 import React from 'react';
 import { fireEvent, render, screen, configure } from '@testing-library/react';
 import ReportPageEditor from '../ReportPageEditor';
@@ -24,7 +27,7 @@ jest.mock('@umijs/max', () => ({
   }),
 }));
 
-// SortableList 替身：条目 + 「重排」按钮
+// the SortableList stand-in: the entries + a "reorder" button
 jest.mock('@/components/SortableList', () => {
   const R = require('react') as typeof import('react');
   interface StubProps {

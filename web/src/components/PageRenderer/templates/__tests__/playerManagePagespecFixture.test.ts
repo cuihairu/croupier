@@ -1,12 +1,16 @@
-/** demo-game E2E fixture 漂移锁：scripts/e2e/fixtures/demo-game/
- * player-manage.pagespec.json 必须与 playerManagePageSpec 常量一一对应
- * （导出变换见 toSaveRequestBody）。模板改动后重新导出 fixture，否则
- * 本用例红；E2E 侧 publish/execute 断言以该 JSON 为准。 */
+/** The demo-game E2E fixture drift lock: the
+ * scripts/e2e/fixtures/demo-game/
+ * player-manage.pagespec.json must correspond
+ * one-to-one with the playerManagePageSpec constant (the
+ * export transform is in toSaveRequestBody). Re-export
+ * the fixture after changing the template, or this case
+ * goes red; the E2E side's publish/execute assertions
+ * treat that JSON as the source of truth. */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { playerManagePageSpec } from '../playerManage';
 
-/** 与一次性导出脚本同一变换：PageSpec → PUT /pages/:pageKey 请求体。 */
+/** The same transform as the one-shot export script: a PageSpec to the PUT /pages/:pageKey request body. */
 function toSaveRequestBody(spec: typeof playerManagePageSpec): Record<string, unknown> {
   return {
     type: spec.type,

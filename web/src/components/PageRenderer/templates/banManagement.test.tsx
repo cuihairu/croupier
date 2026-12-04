@@ -1,4 +1,4 @@
-/** banManagement 模板覆盖：PageSpec 结构 + demo 执行器主要分支。 */
+/** The banManagement template coverage: the PageSpec structure + the demo executor's main branches. */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import BanManagementTemplate, {
@@ -47,7 +47,7 @@ describe('banManagement demo 执行器', () => {
     const execute = createBanManagementDemoExecute();
     const page1 = await run(execute, 'list', { form: { current: 2, pageSize: 5 } });
     expect(page1.data).toMatchObject({ total: 12 });
-    // D5 身份列前置查询：记录 ID 与玩家 ID 均精确命中一条
+    // the D5 identity-column pre-query: both the record ID and the player ID hit exactly one
     const byId = await run(execute, 'list', {
       form: { current: 1, pageSize: 10, id: 'ban-30001' },
     });

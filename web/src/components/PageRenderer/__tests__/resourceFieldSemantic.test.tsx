@@ -1,13 +1,19 @@
-/** resourceFieldSemantic 覆盖。
+/** The resourceFieldSemantic coverage.
  *
- * 详情抽屉复用列表列语义：enum+tag → 彩色本地化 Tag、（非 tag）枚举 → 文案、
- * copy → 可复制、boolean → 是/否 Tag、number+unit → 单位后缀、datetime/date →
- * 带时区标签；详情项显式声明优先、未声明回落列表列；无匹配返回 undefined 由
- * 默认渲染兜底；空值统一 '-'。
+ * The detail drawer reuses the list-column semantics:
+ * enum + tag -> a colored localized Tag, (non-tag) enum
+ * -> copy, copy -> duplicable, boolean -> a yes/no Tag,
+ * number + unit -> a unit suffix, datetime/date -> with a
+ * timezone label; an explicit declaration on the detail
+ * item wins, an undeclared one falls back to the list
+ * column; no match returns undefined for the default
+ * render to handle; empty values uniformly '-'.
  *
- * GUX-005/006/007：未声明枚举值显式标注「未知（原值）」（tag 与非 tag 两种
- * 渲染）、无效时间显式标注、枚举文案与单位跟随当前 locale（不固定 zh-CN）。
- */
+ * GUX-005/006/007: undeclared enum values are explicitly
+ * marked "unknown (raw value)" (both the tag and non-tag
+ * renders), invalid times are explicitly marked, and the
+ * enum copy and units follow the current locale (not
+ * pinned to zh-CN). */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { App } from 'antd';
@@ -167,7 +173,7 @@ describe('mergeFieldSemantic', () => {
   });
 
   it('详情项未声明回落列表列语义，显式详情声明优先', () => {
-    // 详情项 dataType 显式 string 优先；未声明的 enum/render 从列表列回落。
+    // a detail item with an explicit string dataType wins; undeclared enum/render falls back to the list column.
     const merged = mergeFieldSemantic(LIST, DETAIL);
     expect(merged.key).toBe('status');
     expect(merged.dataType).toBe('string');

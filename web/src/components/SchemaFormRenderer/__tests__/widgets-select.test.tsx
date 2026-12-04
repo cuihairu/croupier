@@ -1,5 +1,6 @@
 /**
- * F3 验收测试：Select 系 widget 映射与自定义 widgets 渲染
+ * The F3 acceptance test: the Select-family widget
+ * mapping and the custom widgets rendering
  */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -185,7 +186,7 @@ describe('F3: 自定义 widgets 渲染', () => {
     const { container } = render(<Harness onChange={onChange} />);
     const stars = container.querySelectorAll('.ant-rate-star');
     expect(stars.length).toBe(5);
-    // rc-rate 的点击处理器在内层 div[role=radio]
+    // rc-rate's click handler lives on the inner div[role=radio]
     fireEvent.click(stars[3].querySelector('[role="radio"]') as Element);
     expect(onChange).toHaveBeenCalledWith(4);
   });
