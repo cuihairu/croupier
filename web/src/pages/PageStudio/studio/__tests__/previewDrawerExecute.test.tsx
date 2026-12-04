@@ -1,8 +1,15 @@
-/** PreviewDrawer onExecute 契约（round-7 覆盖率巡检，补 L32-38 抛错回调）：
- * 预览态不执行函数——PageRenderer 的执行入口必须收到「引导去运行控制台」的
- * 拒绝错误（与 EditorModal 预览同语义，共用 editor.previewExecuteError 文案键）。
- * PageRenderer 以模块桩替换：桩渲染一个触发 onExecute 的按钮并捕获 rejection，
- * 被测契约（throw + intl 文案）完全在 PreviewDrawer 内，桩仅替代子树渲染。 */
+/** The PreviewDrawer onExecute contract (the round-7
+ * coverage patrol, filling the L32-38 throw callback):
+ * the preview state never executes a function --
+ * PageRenderer's execute entry must receive the "go to
+ * the run console" rejection error (same semantics as
+ * the EditorModal preview, sharing the
+ * editor.previewExecuteError copy key).
+ * PageRenderer is replaced by a module stub: the stub
+ * renders a button that triggers onExecute and captures
+ * the rejection; the contract under test (throw + intl
+ * copy) lives entirely in PreviewDrawer, the stub only
+ * replacing the subtree render. */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { App } from 'antd';
@@ -11,7 +18,7 @@ import type { PageExecuteFn } from '@/types/dashboard';
 import type { PageSpecDraft } from '@/types/dashboard';
 
 jest.mock('@/components/PageRenderer', () => {
-  // 工厂体内 require('react')（jest.mock 工厂禁止引用外层作用域变量）
+  // require('react') inside the factory body (a jest.mock factory may not reference outer-scope variables)
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const { useState } = require('react') as typeof import('react');
   return {
@@ -55,7 +62,7 @@ describe('PreviewDrawer onExecute 契约', () => {
     );
     expect(screen.getByText('页面预览')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'mock-run' }));
-    // 抛错信息来自 intl（editor.previewExecuteError），桩捕获 rejection 后展示
+    // the thrown message comes from intl (editor.previewExecuteError); the stub captures the rejection and shows it
     expect(
       await screen.findByText(/Page Studio 预览不执行函数；发布后请在运行控制台执行/),
     ).toBeInTheDocument();

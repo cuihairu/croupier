@@ -1,8 +1,12 @@
 /**
- * 事件动作模块（CompositeEditor/actions.ts）补缺单测：parseAction 此前仅经
- * 编辑器/预览组件传递命中 happy path——校验分支（未知 kind、needsTarget 丢
- * 目标、params/chain 类型守卫）与注册表谓词（targetFilter/needsTarget/
- * paramFields）、nodeSummary 回退链无直接断言。
+ * The event-action module (CompositeEditor/actions.ts)
+ * gap-filling unit test: parseAction previously only hit
+ * the happy path via editor/preview component
+ * pass-through -- the validation branches (unknown kind,
+ * needsTarget losing its target, the params/chain type
+ * guards) and the registry predicates
+ * (targetFilter/needsTarget/paramFields) plus the
+ * nodeSummary fallback chain had no direct assertions.
  */
 import type { PageNode } from '../model';
 import { ACTIONS, EVENTS, nodeSummary, parseAction, type ActionKind } from '../actions';
@@ -59,7 +63,7 @@ describe('parseAction（props 动作字段解析守卫）', () => {
       chain: [{ kind: 'refreshNode', target: 't1' }],
     });
 
-    // 非法形态的 params/chain 被丢弃而非透传
+    // ill-shaped params/chain are dropped rather than passed through
     expect(parseAction({ kind: 'navigate', params: 'https://x' })).toEqual({
       kind: 'navigate',
       target: '',
@@ -132,7 +136,7 @@ describe('EVENTS 与 nodeSummary', () => {
     expect(nodeSummary(n('fnTable', 't1', { title: '玩家表' }))).toBe('玩家表');
     expect(nodeSummary(n('fnTable', 't1', { functionId: 'player.ban' }))).toBe('player.ban');
     expect(nodeSummary(n('button', 'b1'))).toBe('button');
-    // nullish 才回退：title 为空串按 `??` 语义原样返回（非缺失）
+    // only nullish falls back: an empty-string title is returned as-is per `??` semantics (not missing)
     expect(nodeSummary(n('modal', 'm1', { title: '', functionId: 'x.y' }))).toBe('');
     expect(nodeSummary(n('modal', 'm1', { title: null, functionId: 'x.y' }))).toBe('x.y');
   });

@@ -1,8 +1,13 @@
 /**
- * Ops/Nodes shared 纯函数表驱动单测（覆盖率巡检：branch 13.3% → 全覆盖）。
+ * The Ops/Nodes shared pure-function table-driven unit
+ * test (the coverage patrol: branches 13.3% -> full
+ * coverage).
  *
- * addrHost 的 ':' 切分边界与 normalizeOpsNode 的缺省归一分支逐一列表；
- * 既有 index.test.tsx 只经页面渲染间接触达 happy path，分支几乎全未走。
+ * Lists addrHost's ':' split boundaries and
+ * normalizeOpsNode's missing-value normalization branches
+ * one by one; the existing index.test.tsx only touches
+ * the happy path indirectly through page rendering, with
+ * almost none of the branches walked.
  */
 import type { OpsNode } from '@/services/api/ops';
 import { addrHost, normalizeOpsNode } from '../shared';
@@ -15,7 +20,7 @@ describe('addrHost', () => {
     ['[::1]:19091', '[::1]'],
     ['host:', 'host'],
     ['noport', 'noport'],
-    // lastIndexOf=0 不满足 idx>0：原样返回（现状行为，防御 ':port' 畸形 addr）
+    // lastIndexOf=0 fails idx>0: returned as-is (current behavior; guards against a malformed ':port' addr)
     [':19091', ':19091'],
     ['', ''],
     [undefined, ''],
@@ -59,7 +64,7 @@ describe('normalizeOpsNode', () => {
       hostname: 'node-9',
       reportedIp: '10.0.0.9',
     });
-    // id/addr 全空：最后一级 '' 兜底
+    // id/addr both empty: the final tier's '' fallback
     expect(normalizeOpsNode(node({ id: '', addr: '' })).agentId).toBe('');
   });
 

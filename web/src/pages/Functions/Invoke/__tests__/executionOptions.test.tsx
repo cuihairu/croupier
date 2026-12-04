@@ -58,7 +58,7 @@ describe('ExecutionOptions：控件回调（受控交互）', () => {
     render(<ExecutionOptions {...baseProps} />);
     openRouteDropdown();
     fireEvent.click(await screen.findByText('指定实例'));
-    // antd Select onChange 透传 (value, option) 双参
+    // antd Select onChange passes through both (value, option) args
     expect(baseProps.onRouteChange).toHaveBeenCalledWith(
       'targeted',
       expect.objectContaining({ value: 'targeted' }),
@@ -78,12 +78,12 @@ describe('ExecutionOptions：控件回调（受控交互）', () => {
   });
 
   it('同步/异步 Radio 切换触发 onAsyncModeChange', () => {
-    // 异步模式下点「同步」radio（未选中态才会派发 change）
+    // in async mode click the sync radio (only an unselected state dispatches change)
     const { rerender } = render(<ExecutionOptions {...baseProps} asyncMode />);
     fireEvent.click(screen.getByRole('radio', { name: /同步/ }));
     expect(baseProps.onAsyncModeChange).toHaveBeenCalledWith(false);
 
-    // 同步模式下点「异步任务」radio
+    // in sync mode click the async-task radio
     rerender(<ExecutionOptions {...baseProps} />);
     fireEvent.click(screen.getByRole('radio', { name: /异步任务/ }));
     expect(baseProps.onAsyncModeChange).toHaveBeenCalledWith(true);

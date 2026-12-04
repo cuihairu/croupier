@@ -1,21 +1,38 @@
 /**
- * Extensions/DomainEntry 回调与分派残余单测（覆盖率巡检：Extensions 簇
- * 余量第七批，index.tsx funcs 50% 起 → 收口）。
+ * The Extensions/DomainEntry callbacks-and-dispatch
+ * residual unit test (the coverage patrol: the Extensions
+ * cluster's seventh remaining batch, index.tsx funcs from
+ * 50% -> closure).
  *
- * 补齐既有 index.test.tsx（#46 批次 4）未触达的面：
- * ① resolveDomainMeta 三真翼——pathname 含 /approvals、/alerts、/backups
- *    的域元信息分派（标题/副标题/扩展 ID Tag），缺省翼由既有文件覆盖；
- * ② 两个导航回调——「前往扩展商店」「前往安装管理」的 history.push 目标；
- * ③ 「刷新」按钮 onClick={load} 再入加载链；
- * ④ pages map 的 fallback 翼——title 缺省 `Page ${idx+1}`、route 缺省 '-'；
- * ⑤ 安装实例 Tag 颜色双翼（>0 green/blue）。
+ * Completes the face untouched by the existing
+ * index.test.tsx (#46 batch 4):
+ * 1) the three true wings of resolveDomainMeta -- the
+ *    domain meta dispatch (title/subtitle/extension ID
+ *    Tag) for pathnames containing /approvals, /alerts,
+ *    /backups; the missing wing is covered by the existing
+ *    file;
+ * 2) the two navigation callbacks -- the history.push
+ *    targets of the go-to-store and go-to-installations
+ *    entries;
+ * 3) the refresh button's onClick={load} re-entering the
+ *    load chain;
+ * 4) the fallback wing of the pages map -- title
+ *    defaulting to `Page ${idx+1}` and route defaulting to
+ *    '-';
+ * 5) the two wings of the installed-instances Tag color
+ *    (>0 green/blue).
  *
- * mock 口径：与既有文件同构（@umijs/pro-components 桩、services 双函数
- * mock、App 包裹）；useLocation 经 globalThis.__pathname 注入实现按用例
- * 切换（jest.mock 工厂提升，闭包变量会 TDZ）。
+ * Mock conventions: isomorphic with the existing file (an
+ * @umijs/pro-components stub, the two services functions
+ * mocked, wrapped in App); useLocation is injected via
+ * globalThis.__pathname for per-case switching (the
+ * jest.mock factory is hoisted; closure variables would
+ * hit TDZ).
  *
- * 边界（诚实）：本文件与 index.test.tsx 合并后 index.tsx 无不可达分支
- * （load 的 try/catch/finally 全链已由既有失败用例覆盖）。
+ * Boundary (honest): after this file merges with
+ * index.test.tsx, index.tsx has no unreachable branches
+ * (the full try/catch/finally chain of load is already
+ * covered by the existing failure cases).
  */
 import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -141,12 +158,12 @@ describe('DomainEntry pages fallback 翼与 Tag 颜色', () => {
 
     expect(await screen.findByText('通知概览')).toBeInTheDocument();
     expect(screen.getByText('/ext/notif/overview')).toBeInTheDocument();
-    // item 缺 title/route → `Page ${idx+1}` 与 '-'
+    // an item missing title/route -> `Page ${idx+1}` and '-'
     expect(screen.getByText('Page 2')).toBeInTheDocument();
     expect(screen.getByText('-')).toBeInTheDocument();
     expect(mPages).toHaveBeenCalledWith(7);
 
-    // installedCount > 0 双 Tag 上色翼
+    // the installedCount > 0 double-Tag coloring wing
     expect(document.querySelector('.ant-tag-green')).not.toBeNull();
     expect(document.querySelector('.ant-tag-blue')).not.toBeNull();
   });

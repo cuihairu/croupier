@@ -1,8 +1,12 @@
-/** types（编辑器共享工具）覆盖：VIEW_META 四视图、schemaProperties/
- * schemaRequired 形态边界、sectionParams/sectionOutputFields、
- * linkageCheck（同名匹配/game_id·env 豁免/required 才计未匹配）、
- * defaultView 操作映射、scanParamCandidates（白名单类型/白名单 prop/
- * title 恒列/children 递归/nodeTitle 兜底）、derivePageKey。 */
+/** The types (editor shared utilities) coverage:
+ * VIEW_META's four views, schemaProperties/schemaRequired
+ * shape boundaries, sectionParams/sectionOutputFields,
+ * linkageCheck (same-name matching / the game_id and env
+ * exemption / counting unmatched only when required),
+ * defaultView's operation mapping, scanParamCandidates
+ * (whitelisted types / whitelisted props / title always
+ * listed / children recursion / the nodeTitle fallback),
+ * and derivePageKey. */
 import {
   VIEW_META,
   schemaProperties,
@@ -127,8 +131,8 @@ describe('scanParamCandidates', () => {
       },
     ];
     const out = scanParamCandidates(nodes);
-    // modal/container/text 排除；fnTable 出 title+autoRun（无 span 不列）；
-    // fnFields 出 title+span
+    // modal/container/text excluded; fnTable yields title+autoRun (no span, so not listed);
+    // fnFields yields title+span
     expect(out.map((c) => c.key)).toEqual(['tb1.title', 'tb1.autoRun', 'ff1.title', 'ff1.span']);
     expect(out.find((c) => c.key === 'ff1.title')).toMatchObject({
       nodeTitle: 'fnFields',

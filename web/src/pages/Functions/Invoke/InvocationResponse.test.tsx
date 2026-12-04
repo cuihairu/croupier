@@ -1,7 +1,10 @@
 /**
- * InvocationResponse 分支全覆盖测试：
- * 空态 / 成功 / 失败 / errorDetails 结构化明细 / traceId（Jaeger 链接与复制）
- * / 结构化视图（object 卡片、对象数组表格、schema 与数据形态不匹配回退 JSON）
+ * The InvocationResponse full-branch test: the empty
+ * state / success / failure / errorDetails structured
+ * details / traceId (the Jaeger link and copy) / the
+ * structured view (object cards, object-array tables,
+ * and the schema-vs-data shape mismatch falling back to
+ * JSON)
  */
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -69,7 +72,7 @@ describe('InvocationResponse', () => {
       expect(screen.getByText('成功')).toBeInTheDocument();
       expect(screen.getByText('12 ms')).toBeInTheDocument();
       expect(screen.getByTestId('code-editor').textContent).toBe('{"ok":true}');
-      // 原始数据 Tab 懒挂载：切换后断言 TextArea 内容
+      // the raw-data Tab mounts lazily: switch to it, then assert the TextArea content
       fireEvent.click(screen.getByRole('tab', { name: '原始数据' }));
       expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('{"ok":true}');
       fireEvent.click(findCopyButton(container));
@@ -163,7 +166,7 @@ describe('InvocationResponse', () => {
         />,
       );
       expect(screen.queryByText('结构化')).toBeNull();
-      // Alert 标题与错误正文均为「调用失败」
+      // both the Alert title and the error body are the invoke-failed copy
       expect(screen.getAllByText('调用失败').length).toBeGreaterThan(0);
     });
   });

@@ -1,6 +1,8 @@
 /**
- * resolveDescriptorSchema 覆盖收口（web 覆盖率巡检：函数此前零测试触达）。
- * 候选优先级与形态兼容见 shared.ts 注释。
+ * The resolveDescriptorSchema coverage closure (the web
+ * coverage patrol: functions previously had zero test
+ * touch). The candidate priority and shape compatibility
+ * are documented in shared.ts comments.
  */
 import { resolveDescriptorSchema } from '../shared';
 import type { FunctionDescriptor } from '@/services/api/functions';
@@ -38,9 +40,9 @@ describe('resolveDescriptorSchema', () => {
   });
 
   it('数组候选跳过；嵌套 input 对象参与候选', () => {
-    // inputSchema 是数组（非对象）→ 跳过继续找
+    // inputSchema is an array (not an object) -> skip and keep looking
     expect(resolveDescriptorSchema(desc({ inputSchema: [], schema: OBJ }))).toEqual(OBJ);
-    // input 非对象（字符串原语不 push）
+    // input not an object (a string primitive does not push)
     expect(resolveDescriptorSchema(desc({ input: 'raw', params: OBJ }))).toEqual(OBJ);
   });
 

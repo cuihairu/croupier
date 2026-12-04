@@ -1,12 +1,16 @@
-/*
- * OpenAPISources shared.ts 纯函数专项测试
+/**
+ * The OpenAPISources shared.ts pure-function dedicated
+ * test.
  *
- * errorMessage/diagnosticsFromError（含 isDiagnostic 过滤）、
- * diagnosticColor/diagnosticAlertType/riskColor/capabilityColor/
- * executionColor（缺省与各枚举臂）、formatDate（空/合法/非法）、
- * functionLabel（localizedText 三级回退）、operationLabel（三臂）、
- * proposalInboxPath（resourceKey 有无）、parseOpenAPIDocument
- * （合法与四类非法 JSON，错误文案经 getIntl()）。
+ * errorMessage/diagnosticsFromError (with the isDiagnostic
+ * filter), diagnosticColor/diagnosticAlertType/riskColor/
+ * capabilityColor/executionColor (the missing default and
+ * each enum arm), formatDate (empty/legal/illegal),
+ * functionLabel (localizedText's three-tier fallback),
+ * operationLabel (three arms), proposalInboxPath (with
+ * and without resourceKey), and parseOpenAPIDocument (a
+ * legal and four illegal JSON classes, with error copy
+ * via getIntl()).
  */
 import { getIntl } from '@umijs/max';
 import {
@@ -164,9 +168,9 @@ describe('functionLabel（localizedText 三级回退）', () => {
 
   it('两者皆空 → id 兜底；zh-CN 缺失回退 en-US', () => {
     expect(functionLabel({ id: 'fn.c' })).toBe('fn.c (fn.c)');
-    // summary 无 zh-CN 时 localizedText 回退 en-US（非 id 兜底臂）。
+    // without zh-CN the summary's localizedText falls back to en-US (the non-id fallback arm).
     expect(functionLabel({ id: 'fn.d', summary: { 'en-US': 'OnlyEn' } })).toBe('OnlyEn (fn.d)');
-    // summary 整体缺失 + displayName 空串 → id 兜底。
+    // the summary missing entirely + an empty displayName -> the id fallback.
     expect(
       functionLabel({
         id: 'fn.e',

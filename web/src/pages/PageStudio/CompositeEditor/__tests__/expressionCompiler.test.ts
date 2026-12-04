@@ -1,4 +1,4 @@
-/** V5 T5.6：表达式编译/回读 round-trip 测试（§6 编译规则）。 */
+/** V5 T5.6: the expression compile/read-back round-trip tests (section 6 compile rules). */
 import { compileTree, decompileToTree } from '../compiler';
 import { nodeId, type PageNode } from '../model';
 
@@ -129,7 +129,7 @@ describe('decompileToTree：wire → 表达式（round-trip 可逆）', () => {
       ],
     });
     const { sections: spec } = compileTree([t, modalForm]);
-    // 服务端落库形态：section.rowActions（请求顶层）→ section.table.rowActions（存储）
+    // the server storage shape: section.rowActions (request top level) -> section.table.rowActions (storage)
     const stored = spec.map((s) => {
       if (!s.rowActions?.length) return s;
       const { rowActions, ...rest } = s;
@@ -139,7 +139,7 @@ describe('decompileToTree：wire → 表达式（round-trip 可逆）', () => {
     const tableNode = tree.find((n) => n.type === 'fnTable');
     const ra = ((tableNode?.props.rowActions ?? []) as Array<Record<string, unknown>>)[0];
     expect(ra?.params).toMatchObject({ nickname: '{{row.nickname}}' });
-    // 再编译往返稳定
+    // the re-compile round-trip is stable
     const { sections: again } = compileTree(tree);
     expect(again.find((s) => s.key === 'playerListTable')?.rowActions?.[0]?.params).toEqual({
       nickname: 'row.nickname',

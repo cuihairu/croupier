@@ -1,9 +1,15 @@
-/** PipelineSummaryModal（T7/D4 上传即成页摘要）覆盖：
- * 1. 四项管线计数渲染（解析操作/新建未绑定契约/更新组件模板/生成页面提案）；
- * 2. 解析诊断透传（warning → Alert description）；
- * 3. CTA：「打开编辑器」跳组合页编辑器、「查看提案」跳提案收件箱，
- *    均先 onClose 关闭；右上角 X 仅关闭不跳转；
- * 4. summary 为 null 时 Modal 不打开。 */
+/** The PipelineSummaryModal (the T7/D4
+ * upload-becomes-page summary) coverage:
+ * 1. the four pipeline counts render (parsed operations /
+ *    new unbound contracts / updated component templates /
+ *    generated page proposals);
+ * 2. the parse diagnostics pass through (a warning -> the
+ *    Alert description);
+ * 3. the CTAs: open-editor jumps to the composite page
+ *    editor and view-proposals jumps to the proposal
+ *    inbox, both closing via onClose first; the top-right X
+ *    only closes without jumping;
+ * 4. a null summary keeps the Modal closed. */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { history } from '@umijs/max';
@@ -19,7 +25,7 @@ const summary: OpenAPISourcePipelineSummary = {
   proposalsCreated: 2,
   diagnostics: [
     { code: 'operation_extension_unknown', severity: 'warning', message: '未知扩展将被忽略' },
-    // severity 全三级 + field 定位后缀（Alert message 形如 code @ field）
+    // all three severity levels + the field locator suffix (the Alert message looks like code @ field)
     { code: 'pipeline_guard', severity: 'error', field: 'paths./mail', message: '超阈值' },
     { code: 'hint_only', severity: 'info', message: '仅提示' },
   ],
@@ -43,7 +49,7 @@ describe('PipelineSummaryModal 上传即成页摘要', () => {
     expect(screen.getByText('生成页面提案：2')).toBeInTheDocument();
     expect(screen.getByText('operation_extension_unknown')).toBeInTheDocument();
     expect(screen.getByText('未知扩展将被忽略')).toBeInTheDocument();
-    // error 级带 field 定位、info 级无 field：三级 severity 各走对应 Alert type
+    // the error level carries a field locator, the info level none: the three severity levels each take their own Alert type
     expect(screen.getByText('pipeline_guard @ paths./mail')).toBeInTheDocument();
     expect(screen.getByText('超阈值')).toBeInTheDocument();
     expect(screen.getByText('hint_only')).toBeInTheDocument();

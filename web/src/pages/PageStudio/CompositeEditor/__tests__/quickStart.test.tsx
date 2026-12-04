@@ -1,12 +1,23 @@
-/** 空画布起步模式（从模板开始 / 从空白开始）双向切换。
+/** The empty-canvas start modes (start from template /
+ * start from blank) two-way switching.
  *
- * 回归点（本轮修复，必须持续守护）：
- * 1. 「从模板开始」引导面板提供「从空白开始」入口——空白起步不再被模板
- *    引导静默替代（11913ff0d 曾把空态整体换成模板选择，无空白入口）；
- * 2. 空白模式渲染根落区（RootDropZone，droppable('canvas-root')）——
- *    此前 Canvas 只在 tree.length > 0 时渲染、RootDropZone 与外层条件互斥
- *    成死代码，空画布上拖拽无落区，模板引导文案声称「可直接拖入」实际无效；
- * 3. 根落区「查看组合模板」可返回模板引导（双向切换，非单向丢弃）。 */
+ * Regression points (fixed this round; must stay
+ * guarded):
+ * 1. the start-from-template guide panel offers a
+ *    start-from-blank entry -- a blank start is no longer
+ *    silently replaced by the template guide (11913ff0d
+ *    once swapped the whole empty state for template
+ *    selection with no blank entry);
+ * 2. blank mode renders the root drop zone (RootDropZone,
+ *    droppable('canvas-root')) -- previously Canvas
+ *    rendered only when tree.length > 0 and RootDropZone
+ *    was mutually exclusive with the outer condition,
+ *    becoming dead code: dragging on an empty canvas had
+ *    no drop zone, making the template guide's "drag in
+ *    directly" claim ineffective;
+ * 3. the root drop zone's view-composite-templates action
+ *    can return to the template guide (two-way switching,
+ *    not a one-way discard). */
 import { render, screen, fireEvent } from '@testing-library/react';
 import { App } from 'antd';
 import Canvas from '../Canvas';
@@ -46,9 +57,9 @@ describe('TemplateQuickStart（空画布模板引导）', () => {
       </App>,
     );
     expect(screen.getByText('crud--player')).toBeInTheDocument();
-    // D1：单函数区块页面合法——单节点模板同样展示
+    // D1: a single-function-block page is legal -- a single-node template renders the same
     expect(screen.getByText('fn--mail.send')).toBeInTheDocument();
-    // 依赖函数 Tag 展示
+    // the dependent-function Tag renders
     expect(screen.getByText('player.list')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('crud--player'));
