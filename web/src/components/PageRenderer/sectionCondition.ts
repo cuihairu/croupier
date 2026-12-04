@@ -1,10 +1,10 @@
 import type { ConditionSpec, FormValues, JSONValue } from '@/types/dashboard';
 
-/** 受限条件求值（equals/notEquals/exists 叶子 + 全部/任一嵌套组合）——
- * SchemaFormRenderer 字段级 visibleWhen 与 CompositeRenderer 区块级
- * visibleWhen 共用一份实现（U10 抽取，语义单一来源）。 */
+/** Restricted condition evaluation (equals/notEquals/exists leaves + all/anyOf nested combinations) --
+ * one implementation shared by SchemaFormRenderer's field-level visibleWhen and
+ * CompositeRenderer's section-level visibleWhen (extracted in U10; a single semantic source). */
 
-/** JSON Pointer 取值（~0/~1 转义；容器为数组时按整数下标）。 */
+/** JSON Pointer lookup (~0/~1 escaping; integer index when the container is an array). */
 export function valueAtPointer(
   value: JSONValue | undefined,
   pointer: string,
@@ -37,8 +37,8 @@ function sameJsonValue(left: JSONValue | undefined, right: JSONValue): boolean {
 
 type LeafCondition = Extract<ConditionSpec, { path: string }>;
 
-/** 按叶子取值函数求值（resolve 决定数据源——字段级=表单 values，
- * 区块级=页面状态容器，见下）。 */
+/** Evaluates via the per-leaf value function (resolve decides the data source -- field level = form values,
+ * section level = the page state container; see below). */
 function matchesConditionWith(
   condition: ConditionSpec | undefined,
   resolve: (leaf: LeafCondition) => JSONValue | undefined,
@@ -58,8 +58,8 @@ function matchesConditionWith(
   }
 }
 
-/** 字段级条件（FormPresentation 字段 visibleWhen 原语义）：
- * 表单内相对路径，在表单 values 上取值。 */
+/** Field-level conditions (the original semantics of FormPresentation's field visibleWhen):
+ * relative paths within the form, evaluated against the form values. */
 export function matchesCondition(
   condition: ConditionSpec | undefined,
   values: FormValues,
@@ -67,13 +67,13 @@ export function matchesCondition(
   return matchesConditionWith(condition, (leaf) => valueAtPointer(values, leaf.path));
 }
 
-/** 区块运行时状态（与 page_state 同构）：键=区块 key，值含
- * data（函数输出）/ selectedRow / selectedRows / values（表单当前值）。 */
+/** Section runtime state (isomorphic to page_state): key = section key; the value holds
+ * data (function output) / selectedRow / selectedRows / values (the form's current values). */
 export type SectionRuntimeState = Record<string, unknown>;
 
-/** 区块级条件（CompositeSection.visibleWhen）：叶子 key=来源区块 key，
- * 在 results[key] 容器上按 path 取值（如 /values/mode、/data/total）。
- * key 缺失（旧数据/字段级误用）视为不可求值 → 条件不成立。 */
+/** Section-level conditions (CompositeSection.visibleWhen): a leaf key = the source section key,
+ * evaluated by path against the results[key] container (e.g. /values/mode, /data/total).
+ * A missing key (stale data / field-level misuse) is treated as non-evaluable -> the condition fails. */
 export function sectionVisible(
   condition: ConditionSpec | undefined,
   results: SectionRuntimeState,
