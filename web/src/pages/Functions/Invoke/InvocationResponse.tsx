@@ -35,14 +35,14 @@ const { TextArea } = Input;
 interface InvocationResponseProps {
   responseRaw: string;
   error: string;
-  /** F10：结构化错误明细（后端 error 契约 details） */
+  /** F10: structured error details (the backend error contract's details) */
   errorDetails?: ApiErrorDetail[];
   duration: number;
   /** OTel trace id returned by the invoke API, empty when unavailable. */
   traceId?: string;
-  /** F10：函数 outputSchema，可推导结构化结果视图 */
+  /** F10: the function's outputSchema, from which the structured result view can be derived */
   outputSchema?: JSONSchema | null;
-  /** F10：解析后的调用结果（未提供时仅展示 JSON 兜底） */
+  /** F10: the parsed invocation result (when absent, only the JSON fallback is shown) */
   response?: JSONValue;
   onCopy: (value: string) => void;
 }
@@ -61,7 +61,7 @@ export default function InvocationResponse({
   const [opsConfig, setOpsConfig] = useState<OpsConfig>({});
 
   useEffect(() => {
-    // 仅在有 traceId 时加载一次，用于生成 Jaeger 跳转链接
+    // Loaded once, only when a traceId exists, to generate the Jaeger jump link
     if (!traceId) return;
     fetchOpsConfig()
       .then((config) => setOpsConfig(config || {}))
@@ -115,7 +115,7 @@ export default function InvocationResponse({
     </Tooltip>
   ) : null;
 
-  // F10：结构化视图（outputSchema 可推导时）
+  // F10: the structured view (when outputSchema allows deriving it)
   const derived = useMemo(() => deriveResultSpec(outputSchema), [outputSchema]);
   const structuredBody = useMemo(() => {
     if (!derived || response === undefined || response === null || error) return null;
@@ -154,7 +154,7 @@ export default function InvocationResponse({
         />
       );
     }
-    // 数据形态与 schema 不匹配时回退 JSON
+    // Falls back to JSON when the data shape does not match the schema
     return null;
   }, [derived, response, error]);
 
@@ -269,7 +269,7 @@ export default function InvocationResponse({
       ) : hasResponse ? (
         <Tabs
           items={[
-            // F10：结构化优先展示；不可结构化时仅 JSON 两档
+            // F10: structured display first; when not structurable, JSON is the only mode
             ...(structuredBody
               ? [
                   {

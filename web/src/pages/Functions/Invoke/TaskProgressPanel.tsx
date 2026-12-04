@@ -1,9 +1,9 @@
 /**
- * F11：异步任务进度内嵌面板。
+ * F11: the embedded async-task progress panel.
  *
- * async 调用拿到 taskId 后轮询任务详情（/api/v1/tasks/:id，含最终 result），
- * 展示状态机 + 错误；终态前可取消。结果通过 onCompleted 交回工作台渲染
- * （对接 F10 结构化结果视图）。
+ * After an async call gets a taskId it polls the task details (/api/v1/tasks/:id, including the final result),
+ * showing the state machine + errors; cancellation stays available before the final state. The result goes back to the
+ * workbench for rendering via onCompleted (plugging into F10's structured result view).
  */
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -17,7 +17,7 @@ const POLL_INTERVAL_MS = 2000;
 
 const TERMINAL_STATUSES = new Set(['succeeded', 'failed', 'cancelled', 'timed_out', 'unknown']);
 
-/** 双字段模式：Map 的 key 是任务状态枚举契约，label 文案随 locale 解析 */
+/** Two-field mode: the Map's key is the task status enum contract; label copy resolves by locale */
 const STATUS_META: Record<string, { id: string; defaultMessage: string; color: string }> = {
   queued: {
     id: 'pages.functionsInvoke.taskPanel.status.queued',
@@ -59,7 +59,7 @@ const STATUS_META: Record<string, { id: string; defaultMessage: string; color: s
     defaultMessage: '已超时',
     color: 'error',
   },
-  // ARCH-014 D3：agent 会话丢失后任务收敛到 unknown——执行结果未确立。
+  // ARCH-014 D3: after the agent session is lost the task settles to unknown -- the execution outcome is undetermined.
   unknown: {
     id: 'pages.functionsInvoke.taskPanel.status.unknown',
     defaultMessage: '结果未知',
@@ -69,7 +69,7 @@ const STATUS_META: Record<string, { id: string; defaultMessage: string; color: s
 
 export interface TaskProgressPanelProps {
   taskId: string;
-  /** 任务到达 succeeded 时回调（携带最终 result），供工作台渲染结果 */
+  /** Called when the task reaches succeeded (carrying the final result) so the workbench can render it */
   onCompleted?: (result: JSONValue | undefined) => void;
 }
 
@@ -111,7 +111,7 @@ export default function TaskProgressPanel({ taskId, onCompleted }: TaskProgressP
         }
         if (TERMINAL_STATUSES.has(next)) return;
       } catch {
-        // 单次轮询失败不打断（网络抖动/权限），继续下一轮
+        // A single poll failure does not interrupt (network jitter/permissions); the next round continues
       }
       if (!cancelled) {
         timer = setTimeout(poll, POLL_INTERVAL_MS);
@@ -127,7 +127,7 @@ export default function TaskProgressPanel({ taskId, onCompleted }: TaskProgressP
 
   const terminal = TERMINAL_STATUSES.has(status);
   const meta = STATUS_META[status];
-  // 未知状态透传原始 state 字符串；空状态（首轮查询前）显示查询中
+  // An unknown state passes the raw state string through; an empty state (before the first query) shows "querying"
   const statusLabel = meta
     ? intl.formatMessage(meta)
     : status ||
@@ -141,7 +141,7 @@ export default function TaskProgressPanel({ taskId, onCompleted }: TaskProgressP
     try {
       await cancelTask(taskId);
     } catch {
-      // 取消失败保持面板状态，用户可重试或等待终态
+      // On cancel failure the panel keeps its state; the user can retry or wait for the final state
     } finally {
       setCancelling(false);
     }
