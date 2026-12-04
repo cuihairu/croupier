@@ -1,13 +1,13 @@
 import { request } from '@umijs/max';
 import { createEventSource, type SSEStream } from '../core/http';
 
-// Source: croupier/internal/api/ops/devops_sessions.go（AGENT-002 契约：面板经
-// server 代理开/输入/调整/关 SSH 会话，输出经 SSE 流回面板；relay 未接线时
-// 服务端如实报 503 devops_relay_not_configured）。scope 头（X-Game-ID/X-Env）
-// 由全局请求拦截器注入，与其他 ops 端点同口径。
+// Source: croupier/internal/api/ops/devops_sessions.go (the AGENT-002 contract: the panel goes through the
+// server proxy to open/input/resize/close SSH sessions, with output streamed back to the panel via SSE; when the relay is not wired the
+// server honestly reports 503 devops_relay_not_configured). The scope headers (X-Game-ID/X-Env)
+// are injected by the global request interceptor, the same standard as the other ops endpoints.
 const SESSIONS_PATH = '/api/v1/ops/devops/sessions';
 
-/** 列表条目（DevopsSessionItem）。 */
+/** List entry (DevopsSessionItem). */
 export type DevopsSessionItem = {
   sessionId: string;
   agentId: string;
@@ -21,7 +21,7 @@ export type DevopsSessionItem = {
 
 export type DevopsSessionListResponse = { sessions?: DevopsSessionItem[] };
 
-/** 开会话入参（DevopsSessionOpenRequest）：protocol 本批只交付 ssh。 */
+/** Open-session input (DevopsSessionOpenRequest): this batch ships only the ssh protocol. */
 export type DevopsSessionOpenRequest = {
   agentId: string;
   protocol: string;
@@ -31,7 +31,7 @@ export type DevopsSessionOpenRequest = {
   rows?: number;
 };
 
-/** 开会话结果（DevopsSessionOpenResponse）。 */
+/** Open-session result (DevopsSessionOpenResponse). */
 export type DevopsSessionOpenResponse = {
   sessionId: string;
   agentId: string;
@@ -41,13 +41,13 @@ export type DevopsSessionOpenResponse = {
   channel?: string;
 };
 
-/** 抽屉头部/终端所需的最小会话面（列表条目与 open 响应都满足）。 */
+/** The minimal session surface the drawer header/terminal needs (both the list entry and the open response satisfy it). */
 export type DevopsSessionActive = Pick<
   DevopsSessionItem,
   'sessionId' | 'agentId' | 'protocol' | 'host' | 'port'
 >;
 
-/** SSE 帧载荷（devopsSSEPayload）：data 为 base64 编码的 pty 字节流。 */
+/** SSE frame payload (devopsSSEPayload): data is the base64-encoded pty byte stream. */
 export type DevopsSessionSSEPayload = {
   sessionId?: string;
   kind?: string;
@@ -67,7 +67,7 @@ export async function listDevopsSessions() {
   return response?.sessions || [];
 }
 
-/** 键盘数据下行。429 session_busy 为瞬态流控，不走全局 toast：skipErrorHandler。 */
+/** Keyboard data downstream. A 429 session_busy is transient flow control and skips the global toast: skipErrorHandler. */
 export async function sendDevopsSessionInput(sessionId: string, data: string) {
   return request<void>(`${SESSIONS_PATH}/${encodeURIComponent(sessionId)}/input`, {
     method: 'POST',
@@ -76,7 +76,7 @@ export async function sendDevopsSessionInput(sessionId: string, data: string) {
   });
 }
 
-/** 窗口调整下行。瞬态失败只记日志，不弹窗。 */
+/** Window resize downstream. Transient failures are only logged, no modal. */
 export async function resizeDevopsSession(sessionId: string, cols: number, rows: number) {
   return request<void>(`${SESSIONS_PATH}/${encodeURIComponent(sessionId)}/resize`, {
     method: 'POST',
@@ -85,7 +85,7 @@ export async function resizeDevopsSession(sessionId: string, cols: number, rows:
   });
 }
 
-/** 主动关闭（服务端留痕 devops.session_close，reason 默认 "panel close"）。 */
+/** Explicit close (recorded server-side as devops.session_close, reason defaults to "panel close"). */
 export async function closeDevopsSession(sessionId: string, reason = 'panel close') {
   return request<void>(`${SESSIONS_PATH}/${encodeURIComponent(sessionId)}`, {
     method: 'DELETE',
@@ -93,7 +93,7 @@ export async function closeDevopsSession(sessionId: string, reason = 'panel clos
   });
 }
 
-/** 会话输出流：SSE，接入即先补服务端回放环（最近一屏），再接实时帧。 */
+/** Session output stream: SSE; on connect it first backfills the server's replay ring (the last screen), then attaches live frames. */
 export function openDevopsSessionStream(sessionId: string): SSEStream {
   return createEventSource(`${SESSIONS_PATH}/${encodeURIComponent(sessionId)}/stream`);
 }

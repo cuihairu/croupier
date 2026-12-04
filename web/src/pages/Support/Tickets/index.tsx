@@ -102,8 +102,8 @@ export default function SupportTicketsPage() {
   const [editing, setEditing] = useState<SupportTicket | null>(null);
   const access = (useAccess?.() || {}) as SupportAccess;
   const [users, setUsers] = useState<AdminRecord[]>([]);
-  // #21：游戏/环境过滤已移除——列表归属由顶栏 scope（X-Game-ID/X-Env）决定；
-  // scopeKey 订阅全局选择器，切游戏后触发 ProTable 重发请求（同 #38 族）
+  // #21: the game/env filters were removed -- list ownership is decided by the top-bar scope (X-Game-ID/X-Env);
+  // scopeKey subscribes to the global selector; switching games triggers ProTable to resend the request (same family as #38)
   const { scopeKey } = useScope();
   const [optionEpoch, setOptionEpoch] = useState(0);
 
@@ -116,8 +116,8 @@ export default function SupportTicketsPage() {
     })();
   }, []);
 
-  // filter-options 共享单次请求：分类/处理人两个下拉共用一份聚合结果，
-  // epoch 变化（写操作后）时两个下拉各自重拉仍会合并为一次请求
+  // filter-options shares a single request: the category/assignee dropdowns share one aggregated result,
+  // and on epoch changes (after a write) the two dropdowns' separate refetches still coalesce into one request
   const filterReqRef = useRef<ReturnType<typeof listTicketFilterOptions> | null>(null);
   const fetchFilterOptions = () => {
     filterReqRef.current ??= listTicketFilterOptions().finally(() => {
@@ -126,7 +126,7 @@ export default function SupportTicketsPage() {
     return filterReqRef.current;
   };
 
-  // 数据变更后同时刷新表格与选项计数
+  // refresh both the table and the option counts after a data change
   const reloadTable = () => {
     actionRef.current?.reload();
     setOptionEpoch((e) => e + 1);
@@ -151,8 +151,8 @@ export default function SupportTicketsPage() {
     );
   };
 
-  // destroyOnHidden 使弹窗每次关闭即卸载表单，重开时按最新 initialValues
-  // 重新挂载，新增/编辑切换不会残留上一次的预填值
+  // destroyOnHidden unmounts the form each time the modal closes; on reopen it remounts with the latest initialValues,
+  // so switching between create/edit never carries over the previous prefilled values
   const openAdd = () => {
     setEditing(null);
     setOpen(true);
@@ -162,7 +162,7 @@ export default function SupportTicketsPage() {
     setOpen(true);
   };
   const onFinish = async (v: TicketPayload) => {
-    // 原实现无本地弹错（全局请求拦截器已 toast），失败时弹窗保持开启
+    // the original implementation shows no local error toast (the global request interceptor already toasts); on failure the modal stays open
     try {
       if (editing) {
         await updateTicket(editing.id, v);
@@ -303,8 +303,8 @@ export default function SupportTicketsPage() {
               value={status}
               onChange={(v) => {
                 setStatus(v);
-                // 筛选变化回第 1 页：params 变化与 setPageInfo 的双触发由
-                // ProTable 内部 debounce + abort 合并，不会出现错序数据
+                // filter changes go back to page 1: the double trigger from the params change and setPageInfo is coalesced by
+                // ProTable's internal debounce + abort, so out-of-order data never appears
                 actionRef.current?.setPageInfo?.({ current: 1 });
               }}
               allowClear
@@ -378,8 +378,8 @@ export default function SupportTicketsPage() {
             <Button
               type="primary"
               onClick={() => {
-                // 回第 1 页并重查：已在第 1 页时 setPageInfo 不触发请求，
-                // 由 reload 兜底；非第 1 页时双触发经 debounce + abort 合并
+                // go back to page 1 and re-query: when already on page 1 setPageInfo does not fire a request,
+                // so reload backstops it; off page 1 the double trigger coalesces through debounce + abort
                 actionRef.current?.setPageInfo?.({ current: 1 });
                 actionRef.current?.reload();
               }}
@@ -565,7 +565,7 @@ export default function SupportTicketsPage() {
           >
             <Input />
           </Form.Item>
-          {/* #21：游戏/环境不再由表单填写——工单归属跟随顶栏 scope，服务端落库时盖章 */}
+          {/* #21: game/env are no longer filled in the form -- ticket ownership follows the top-bar scope, stamped server-side on persistence */}
           <Form.Item
             label={intl.formatMessage({ id: 'pages.tickets.field.source', defaultMessage: '来源' })}
             name="source"
