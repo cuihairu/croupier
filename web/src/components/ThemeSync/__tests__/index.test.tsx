@@ -1,11 +1,13 @@
 /**
- * ThemeSync 主题生效器回归：主题套（preset）× 生效明暗（resolved）任一
- * 变化时，把对应 algorithm/token 推给 useAntdConfigSetter（antd 组件换肤）
- * 并同步静态方法配置（ConfigProvider.config —— message/notification/
- * Modal.confirm 不在 React 树内）。algorithm 恒传满长数组，来回切换不
- * 残留旧算法。同时把 ProLayout 壳层 token（navTheme/sider/header/bgLayout）
- * 经 setInitialState 推进 layout 运行时配置（defaultSettings 静态亮色，
- * 暗色不推会漏亮壳）。
+ * ThemeSync theme-activation regression: when either the theme preset or the
+ * resolved light/dark changes, push the corresponding algorithm/tokens to
+ * useAntdConfigSetter (antd component re-skinning) and sync the static-method
+ * config (ConfigProvider.config -- message/notification/Modal.confirm live
+ * outside the React tree). The algorithm is always passed as the full-length
+ * array; toggling back and forth leaves no stale algorithm. Also pushes the
+ * ProLayout shell tokens (navTheme/sider/header/bgLayout) into the layout
+ * runtime config via setInitialState (defaultSettings is statically light;
+ * not pushing on dark would leak a light shell).
  */
 import React from 'react';
 import { act, render } from '@testing-library/react';
@@ -13,9 +15,9 @@ import { theme as antdTheme } from 'antd';
 
 const setAntdConfig = jest.fn();
 const setInitialState = jest.fn();
-// 复刻 umi 模板形态：useAntdConfigSetter 每次渲染返回**新引用**的包装函数
-// （AntdProvider 内联创建，未 memo）。默认转发到共享 spy；回归用例把实现
-// 指到「推送即触发上层重渲染」的形态（见无限循环用例）。
+// mirrors the umi template's shape: useAntdConfigSetter returns a wrapper with a fresh reference on every render
+// (created inline inside AntdProvider, not memoized). By default it forwards to a shared spy; the regression case
+// points the implementation at the "a push triggers an upstream re-render" shape (see the infinite-loop case).
 let setterImpl: (...args: unknown[]) => void = (...args: unknown[]) =>
   void setAntdConfig(...(args as Parameters<typeof setAntdConfig>));
 jest.mock('@umijs/max', () => ({
@@ -30,7 +32,7 @@ import { ConfigProvider } from 'antd';
 import { ThemeSync } from '../index';
 import { setThemePreset, setThemePref } from '@/utils/themeMode';
 
-// setupTests 的 localStorage 是无状态 jest.fn 桩；切换断言依赖真实读写语义
+// setupTests' localStorage is a stateless jest.fn stub; the toggling assertions need real read/write semantics
 const storageBacking = new Map<string, string>();
 Object.defineProperty(window, 'localStorage', {
   value: {
@@ -56,14 +58,14 @@ beforeEach(() => {
     void setAntdConfig(...(args as Parameters<typeof setAntdConfig>));
 });
 
-/** 取 setter 最近一次收到的 updater，应用在给定 prev 上看结果 */
+/** Take the setter's most recent updater and apply it to the given prev to inspect the result */
 function applyLastUpdate(prev: Record<string, unknown>) {
   const last = setAntdConfig.mock.calls[setAntdConfig.mock.calls.length - 1];
   const updater = last[0] as (p: Record<string, unknown>) => Record<string, unknown>;
   return updater(prev);
 }
 
-/** 取 setInitialState 最近一次收到的 updater，应用在给定 prev 上看结果 */
+/** Take setInitialState's most recent updater and apply it to the given prev to inspect the result */
 function applyLastStateUpdate(prev: Record<string, unknown>) {
   const last = setInitialState.mock.calls[setInitialState.mock.calls.length - 1];
   const updater = last[0] as (p: Record<string, unknown>) => Record<string, unknown>;
@@ -77,7 +79,7 @@ describe('ThemeSync', () => {
     const merged = applyLastUpdate({ theme: { token: { borderRadius: 8 } } });
     expect(merged.theme.algorithm).toEqual([antdTheme.defaultAlgorithm]);
     expect(merged.theme.token.colorPrimary).toBe('#1677ff');
-    // 既有 token（config.ts 的 borderRadius）不被清掉
+    // the existing token (config.ts's borderRadius) is not wiped
     expect(merged.theme.token.borderRadius).toBe(8);
     expect(staticConfigSpy).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -98,7 +100,7 @@ describe('ThemeSync', () => {
     });
     let merged = applyLastUpdate({ theme: {} });
     expect(merged.theme.algorithm).toEqual([antdTheme.darkAlgorithm]);
-    // 暗色主色降档到 #b8556b：原 #cf6a82 实心按钮白字 4.44:1 不达 AA
+    // the dark primary color stepped down to #b8556b: the original #cf6a82 solid button with white text at 4.44:1 missed AA
     expect(merged.theme.token.colorPrimary).toBe('#b8556b');
 
     act(() => {
@@ -125,7 +127,7 @@ describe('ThemeSync', () => {
 
   it('壳层 token 随明暗切换推进 initialState.settings（ProLayout 暗色不漏亮壳）', () => {
     render(<ThemeSync />);
-    // 默认 blue 亮色：settings 拿亮色壳，title 等既有字段保留
+    // the default blue light theme: settings gets the light shell; existing fields like title are kept
     let settings = applyLastStateUpdate({
       settings: { title: 'Croupier', token: { legacy: true } },
     }).settings as Record<string, unknown>;
@@ -144,7 +146,7 @@ describe('ThemeSync', () => {
     expect(settings.navTheme).toBe('realDark');
     token = settings.token as Record<string, unknown>;
     expect(token.bgLayout).toBe('#1a1a2e');
-    // 旧 token 字段不残留：整体替换，不做深合并
+    // stale token fields do not linger: the whole object is replaced, no deep merge
     expect((token.sider as Record<string, unknown>).colorTextMenu).toBe(
       'rgba(255, 255, 255, 0.65)',
     );
@@ -176,10 +178,10 @@ describe('ThemeSync', () => {
   });
 
   it('setter 引用不稳定且推送触发上层重渲染：不陷入无限循环（线上白屏回归）', () => {
-    // 模拟 AntdProvider 真实形态：每次渲染产生新 setter 引用，推送即引发
-    // 上层 state 更新（重渲染）。旧实现把不稳定 setter 放进 effect 依赖，
-    // 会「推送 → 重渲染 → 新引用 → 再推送」直到 React 抛 Maximum update
-    // depth exceeded、整树卸载（线上全站白屏）。
+    // simulate AntdProvider's real shape: a fresh setter reference per render, and a push immediately triggers
+    // an upstream state update (a re-render). The old implementation put the unstable setter in the effect deps,
+    // producing "push -> re-render -> new reference -> push again" until React throws Maximum update
+    // depth exceeded and unmounts the whole tree (the production site-wide blank page).
     let renderCount = 0;
     const Harness: React.FC = () => {
       const [, bump] = React.useReducer((c: number) => c + 1, 0);
@@ -191,7 +193,7 @@ describe('ThemeSync', () => {
       return <ThemeSync />;
     };
     const { unmount } = render(<Harness />);
-    expect(renderCount).toBe(2); // 首渲染 + 首次推送引发的一次
+    expect(renderCount).toBe(2); // one round from the first render + the first push
     expect(setAntdConfig).toHaveBeenCalledTimes(1);
     unmount();
   });

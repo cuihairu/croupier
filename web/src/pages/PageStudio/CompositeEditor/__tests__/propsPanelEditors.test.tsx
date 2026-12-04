@@ -1,8 +1,10 @@
-/** PropsPanel 编辑器分桶与 VarNameInput 覆盖：
- * staticSchema 分桶（ConstantFieldsEditor 渲染+变更落 patch）、
- * condition 分桶（ConditionEditor 渲染）、VarNameInput（遗留 key 提示/
- * 合法改名走 onRenameVariable/无回调回退 onPatch/格式与冲突错误不提交/
- * 空串未变不提交/回车提交）、ParamMappingEditor 变更落 patch。 */
+/** PropsPanel editor bucketing and VarNameInput coverage:
+ * the staticSchema bucket (ConstantFieldsEditor rendering + changes landing
+ * in the patch), the condition bucket (ConditionEditor rendering),
+ * VarNameInput (the legacy-key hint / legal renames going through
+ * onRenameVariable / the no-callback fallback to onPatch / format and
+ * conflict errors not submitting / unchanged empty strings not submitting /
+ * Enter submitting), and ParamMappingEditor changes landing in the patch. */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -11,8 +13,8 @@ import { registerBuiltinComponents } from '../components/builtin';
 import type { PageNode } from '../model';
 import type { FunctionDescriptor } from '@/services/api/functions';
 
-// 重 DOM 套件（PropsPanel 多编辑器全量渲染）在全量并行负载下撞默认 5s 用例
-// 预算（隔离跑恒绿），与 Ops/Jobs、Tickets/Detail 等重 suite 同法放宽
+// the heavy DOM suite (PropsPanel rendering all editors) hits the default 5s case budget under full parallel load
+// (always green in isolation); relaxed the same way as heavy suites like Ops/Jobs and Tickets/Detail
 jest.setTimeout(20000);
 
 beforeAll(() => registerBuiltinComponents());
@@ -88,7 +90,7 @@ describe('PropsPanel staticSchema / condition 分桶', () => {
 
   it('staticSchema 分桶：ConstantFieldsEditor 渲染，添加常量落 patch', async () => {
     const { onPatch } = renderPanel(staticFormNode);
-    // 分桶标题（区别于 plain 标题字段）
+    // the bucket titles (distinct from the plain title field)
     expect(await screen.findByText('字段定义（JSON Schema）')).toBeInTheDocument();
     expect(await screen.findByDisplayValue('环境')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /添加常量/ }));
@@ -137,7 +139,7 @@ describe('PropsPanel staticSchema / condition 分桶', () => {
       type: 'staticForm',
       props: { title: '筛选', span: 12 },
     });
-    // 兜底 '{}' → 空常量列表 + 添加按钮仍可用
+    // the empty-object fallback -> an empty constant list + the add button still usable
     expect(await screen.findByText(/暂无常量/)).toBeInTheDocument();
   });
 });
@@ -152,7 +154,7 @@ describe('VarNameInput（变量名改名）', () => {
   const fnOf = (id: string): FunctionDescriptor => ({ id, operation: 'list', resource: 'player' });
   const fns = [fnOf('player.list'), banFn];
 
-  /** 变量名输入框（placeholder 定位，避免与其他输入撞名）。 */
+  /** The variable-name input (located by placeholder to avoid colliding with other inputs). */
   const varInput = () => screen.getByPlaceholderText('留空自动分配') as HTMLInputElement;
 
   it('遗留非 camelCase key：琥珀提示（未编辑态）', async () => {
@@ -167,7 +169,7 @@ describe('VarNameInput（变量名改名）', () => {
     fireEvent.change(input, { target: { value: 'newName' } });
     expect(await screen.findByText(/回车确认改名（同步重写引用）/)).toBeInTheDocument();
     fireEvent.keyDown(input, { key: 'Enter' });
-    fireEvent.blur(input); // jsdom 中原生 blur() 不派发 React 监听的 focusout，显式触发
+    fireEvent.blur(input); // in jsdom a native blur() does not dispatch the focusout React listens for; fire it explicitly
     await waitFor(() => expect(onRenameVariable).toHaveBeenCalledWith('newName'));
   });
 
@@ -217,7 +219,7 @@ describe('VarNameInput（变量名改名）', () => {
     const input = await screen.findByPlaceholderText('留空自动分配');
     fireEvent.change(input, { target: { value: '  ' } });
     fireEvent.blur(input);
-    fireEvent.change(varInput(), { target: { value: 'playerList' } }); // 改回原值 = 未变
+    fireEvent.change(varInput(), { target: { value: 'playerList' } }); // changing back to the original value = unchanged
     fireEvent.blur(varInput());
     expect(onRenameVariable).not.toHaveBeenCalled();
     expect(onPatch).not.toHaveBeenCalledWith(expect.objectContaining({ sectionKey: '  ' }));
@@ -228,7 +230,7 @@ describe('动作 Tab 集成（按钮事件 + 行操作）', () => {
   it('选中按钮自动切动作 Tab；选择动作落 patch（onClick）', async () => {
     const node: PageNode = { id: 'btn-1', type: 'button', props: { title: '发邮件' } };
     const { onPatch } = renderPanel(node, { nodes: [node] });
-    // 按钮自动激活动作 Tab：事件区直接可见
+    // buttons auto-activate the actions Tab: the events area is directly visible
     expect(await screen.findByText(/onClick/)).toBeInTheDocument();
     fireEvent.mouseDown(screen.getByText('选择动作'));
     fireEvent.click(await screen.findByText('关闭弹窗'));
@@ -245,7 +247,7 @@ describe('动作 Tab 集成（按钮事件 + 行操作）', () => {
       type: 'fnTable',
       props: { functionId: 'player.list' },
     };
-    // 添加行操作需要可用弹窗（含 fnForm 的 modal）
+    // adding a row action needs an available modal (the modal containing fnForm)
     const modal: PageNode = {
       id: 'm-1',
       type: 'modal',
@@ -253,7 +255,7 @@ describe('动作 Tab 集成（按钮事件 + 行操作）', () => {
       children: [{ id: 'ff-in-modal', type: 'fnForm', props: { functionId: 'player.ban' } }],
     };
     const { onPatch } = renderPanel(node, { nodes: [node, modal], fns: [banFn] });
-    // 按钮型组件才自动切动作 Tab；fnTable 默认配置 Tab → 手动切动作
+    // only button-type components auto-switch to the actions Tab; fnTable defaults to the config Tab -> switch manually
     fireEvent.click(await screen.findByRole('tab', { name: '动作' }));
     fireEvent.click(await screen.findByRole('button', { name: /添加行操作/ }));
     await waitFor(() =>
@@ -276,10 +278,10 @@ describe('动作 Tab 集成（按钮事件 + 行操作）', () => {
       props: { title: '发邮件', onClick: { kind: 'openModal', target: 'm-clr' } },
     };
     const { onPatch } = renderPanel(node, { nodes: [node, modal], fns: [banFn] });
-    // 按钮自动切动作 Tab；用事件 label 定位动作 pane
+    // the button auto-switches to the actions Tab; locate the actions pane by the event label
     await screen.findByText(/onClick/);
     const pane = screen.getByText(/onClick/).closest('[role="tabpanel"]') as HTMLElement;
-    // openModal 有目标 → 目标下拉 + 相邻清除按钮（Compact 内）
+    // openModal with a target -> the target dropdown + the adjacent clear button (inside Compact)
     const clearBtn = pane.querySelector('.ant-select + button') as HTMLElement;
     expect(clearBtn).toBeTruthy();
     fireEvent.click(clearBtn);
@@ -303,7 +305,7 @@ describe('动作 Tab 集成（按钮事件 + 行操作）', () => {
     };
     renderPanel(node, { nodes: [node, modal], fns: [banFn] });
     fireEvent.click(await screen.findByRole('tab', { name: '动作' }));
-    // fn 未命中 → outputSchema undefined → rowFields=[]（映射区渲染但无可选字段）
+    // an fn miss -> outputSchema undefined -> rowFields=[] (the mapping area renders but has no selectable fields)
     expect(await screen.findByRole('button', { name: '+ 添加映射' })).toBeDisabled();
   });
 
@@ -338,10 +340,10 @@ describe('ParamMappingEditor 集成（参数映射变更落 patch）', () => {
       nodes: [node],
       fns: [banFn],
     });
-    // 参数映射区块渲染（PropsPanel 标题与编辑器 hint 双处）+ 参数名（required 星标）
+    // the param-mapping section renders (both the PropsPanel title and the editor hint) + the param name (the required marker)
     await waitFor(() => expect(screen.getAllByText(/参数映射/).length).toBeGreaterThan(0));
     expect(await screen.findByText('playerId *')).toBeInTheDocument();
-    // 「自动」→ 切「固定值」触发 onChange
+    // auto -> switching to fixed-value triggers onChange
     fireEvent.mouseDown(screen.getAllByText('自动')[0]);
     const literal = await screen.findByText('固定值');
     fireEvent.click(literal);

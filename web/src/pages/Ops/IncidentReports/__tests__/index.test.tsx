@@ -1,11 +1,17 @@
 /**
- * 事故报表页单测（docs/design/incident-reports.md §5/§6）：
- * - 四档位 Tab + 汇总卡渲染（主值/环比箭头/同比 missing → 无数据）；
- * - 接口回写的 periodKey 驱动「上一期」步进（缺省当前周期无键不可步进）；
- * - 趋势：yoyMissing 提示 + Line 出图（@ant-design/charts 打桩）；
- * - 责任人报告仅周/月档出现（quarter/year 不拉不渲染）。
+ * Incident-reports page unit test (docs/design/incident-reports.md sections
+ * 5/6):
+ * - the four-granularity Tabs + summary card rendering (the main value / the
+ *   period-over-period arrow / yoy missing -> no data);
+ * - the API-echoed periodKey drives the previous-period stepping (the
+ *   default current period has no key and cannot step);
+ * - Trends: the yoyMissing notice + a Line chart (@ant-design/charts
+ *   stubbed);
+ * - the owner report appears only on the week/month granularities (quarter/
+ *   year neither fetches nor renders).
  *
- * mock 口径：incident 报表服务全 mock；@umijs/max 走 defaultMessage 词典。
+ * Mock scope: the incident report services are fully mocked; @umijs/max uses
+ * the defaultMessage catalog.
  */
 import React from 'react';
 import { App } from 'antd';
@@ -26,7 +32,7 @@ configure({ asyncUtilTimeout: 5000 });
 jest.setTimeout(30000);
 
 jest.mock('@umijs/max', () => {
-  // DeltaView 等组件内 FormattedMessage 只有 id 无 defaultMessage——词典兜底
+  // FormattedMessage inside components like DeltaView carries only an id without defaultMessage -- the catalog is the fallback
   const DICT: Record<string, string> = {
     'pages.incidentReports.compare.prev': '环比',
     'pages.incidentReports.compare.yoy': '同比',
@@ -172,22 +178,22 @@ describe('IncidentReports 页', () => {
     render(<IncidentReportsPage />);
     await screen.findByText('事故总量（含缺陷）');
     await waitFor(() => expect(screen.getByText('12')).toBeInTheDocument());
-    // 环比箭头 + 同比 missing
+    // the period-over-period arrow + yoy missing
     expect(document.querySelector('.anticon-arrow-up')).not.toBeNull();
     expect(screen.getAllByText('无数据').length).toBeGreaterThan(0);
-    // periodKey 回写
+    // the periodKey echo
     await screen.findByText('2026-W41');
-    // 趋势 yoyMissing 提示 + 出图
+    // the trend's yoyMissing notice + chart rendering
     await screen.findByTestId('trend-line');
     expect(screen.getByText('无去年同期数据')).toBeInTheDocument();
-    // 榜单行（alice 同时出现在责任人明细表 → 用 findAll）
+    // leaderboard rows (alice also appears in the owner detail table -> use findAll)
     await screen.findAllByText('alice');
-    // 责任人报告（周档可见）
+    // the owner report (visible on the week granularity)
     await screen.findByText('周期责任人报告');
     expect(screen.getByText('carol')).toBeInTheDocument();
-    // 未归因提示
+    // the unattributed notice
     expect(screen.getByText(/未归因/)).toBeInTheDocument();
-    // 接口口径
+    // the API contract
     expect(mSummary).toHaveBeenCalledWith('week', undefined);
     expect(mTrend).toHaveBeenCalledWith({ bucket: 'day' });
     expect(mResp).toHaveBeenCalledWith('week', undefined);
@@ -207,7 +213,7 @@ describe('IncidentReports 页', () => {
 
   it('季档：责任人不拉不渲染，趋势 bucket 升为 month', async () => {
     render(<IncidentReportsPage />);
-    // 初挂载是周档：责任报告会拉一次；切季档后不再新增调用
+    // the initial mount is the week granularity: the owner report fetches once; switching to quarter adds no further calls
     await screen.findByText('周期责任人报告');
     const callsBefore = mResp.mock.calls.length;
     fireEvent.click(screen.getByText('季'));
@@ -218,7 +224,7 @@ describe('IncidentReports 页', () => {
   });
 });
 
-// ---- 存量报表（§6 调度生成 + 手动重推） ----
+// ---- archived reports (section 6: schedule-generated + manual re-push) ----
 
 const HISTORY_ROW: StoredReportItem = {
   id: 42,
@@ -248,11 +254,13 @@ const HISTORY_ROW: StoredReportItem = {
   ],
 };
 
-/** 存量报表 Card（标题唯一，可作容器锚点） */
+/** The archived-reports Card (its title is unique, usable as the container anchor) */
 const historyCard = () => screen.getByText('存量报表').closest('.ant-card') as HTMLElement;
 
-/** Popconfirm 弹层容器（antd v6 tooltip + CJK 空格按钮「确 定」；关闭后弹层
- * 节点仍驻留 DOM 仅加 hidden 类，故不断言标题消失，以副作用为准）。 */
+/** The Popconfirm popup container (antd v6 tooltip + the CJK-spaced confirm
+ * button; after closing, the popup node stays in the DOM with only a hidden
+ * class added, so never assert the title's disappearance -- assert by side
+ * effect). */
 const clickPopconfirmOk = async (title: string) => {
   await screen.findByText(title);
   const root = Array.from(document.querySelectorAll('.ant-popover')).find((node) =>
@@ -277,10 +285,10 @@ describe('IncidentReports 存量报表', () => {
     expect(within(card).getByText('周')).toBeInTheDocument();
     expect(within(card).getByText('warn')).toBeInTheDocument();
     expect(within(card).getByText('12')).toBeInTheDocument();
-    // 回执摘要：1/2 送达 + 失败分片带渠道与错误
+    // receipt summary: 1/2 delivered + the failed shard with channel and error
     expect(within(card).getByText('1/2')).toBeInTheDocument();
     expect(within(card).getByText(/dial tcp: connection refused/)).toBeInTheDocument();
-    // 重推入口（antd v6 两个汉字按钮自动插空格：name 为「重 推」）
+    // the re-push entry (antd v6 auto-inserts a space between two-CJK-char buttons: the accessible name is the spaced label)
     expect(within(card).getByRole('button', { name: /重\s?推/ })).toBeInTheDocument();
   });
 
@@ -301,7 +309,7 @@ describe('IncidentReports 存量报表', () => {
   it('档位过滤：切换 Select 后按 period 重查', async () => {
     render(<IncidentReportsPage />);
     await screen.findByText('存量报表');
-    // antd v6 Select 无 .ant-select-selector，combobox 即 input 本体
+    // the antd v6 Select has no .ant-select-selector; the combobox is the input itself
     const selector = within(historyCard()).getByRole('combobox');
     fireEvent.mouseDown(selector);
     await waitFor(() =>

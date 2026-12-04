@@ -1,12 +1,15 @@
 /*
- * SourceDetailDrawer 详情抽屉专项测试
+ * SourceDetailDrawer detail-drawer targeted test
  *
- * 纯展示组件（数据经 props 注入，无服务依赖）：概要卡（revision/
- * format/诊断计数色/contentHash）、诊断列表（空态 + 三 severity 真渲染
- * DiagnosticsList）、Operations 表全列矩阵（operationLabel 三臂、六类
- * 契约 Tag 有无二态、绑定态、写/只读操作列）、Bindings 表（删除
- * Popconfirm 确认回调、只读）、原始 JSON、extra 更新按钮与只读省略、
- * detailLoading 卡片 loading 态。
+ * A pure display component (data injected via props, no service deps): the
+ * summary card (revision/format/diagnostic count colors/contentHash), the
+ * diagnostics list (empty state + the three severities really rendering
+ * DiagnosticsList), the Operations table's full column matrix (the
+ * operationLabel three arms, the six contract Tags' present/absent states,
+ * binding state, the write/read-only operation columns), the Bindings table
+ * (the delete Popconfirm's confirm callback, read-only), the raw JSON, the
+ * extra update button and its read-only omission, and the detailLoading card
+ * loading state.
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -43,7 +46,7 @@ const BASE_SOURCE = {
   updatedAt: '2026-09-30T09:00:00Z',
 };
 
-// 全字段 operation：三臂 label（summary 命中）+ 契约六 Tag 全有 + 绑定态绿。
+// the all-fields operation: the three-arm label (summary hit) + all six contract Tags present + green binding state.
 const FULL_OP: OpenAPISourceOperation = {
   operationId: 'op-full',
   method: 'GET',
@@ -61,7 +64,7 @@ const FULL_OP: OpenAPISourceOperation = {
   functionId: 'fn.list',
 };
 
-// 缺省字段 operation：label 回退 operationId、契约 Tag 全占位、unbound。
+// the defaulted-fields operation: the label falls back to operationId, all contract Tags placeholders, unbound.
 const BARE_OP: OpenAPISourceOperation = {
   operationId: 'op-bare',
   method: 'POST',
@@ -163,8 +166,8 @@ describe('概要与头部', () => {
 
 describe('诊断列表（DiagnosticsList 真渲染）', () => {
   it('空诊断 → 「无诊断」占位（[] 与 undefined 双臂）', async () => {
-    // antd Drawer 经 portal 挂 document.body：两臂须先后 unmount，
-    // 否则「无诊断」同文两处 findByText 报 multiple。
+    // the antd Drawer mounts to document.body via a portal: the two arms must unmount one after the other,
+    // otherwise the no-diagnostics text exists in two places and findByText reports multiple.
     const first = renderDrawer(makeDetail({ diagnostics: [] }));
     expect(await screen.findByText('无诊断')).toBeInTheDocument();
     first.unmount();
@@ -179,13 +182,13 @@ describe('诊断列表（DiagnosticsList 真渲染）', () => {
     expect(await screen.findByText('operation 为空')).toBeInTheDocument();
     expect(screen.getByText('E_EMPTY')).toBeInTheDocument();
     expect(screen.getByText('paths')).toBeInTheDocument();
-    // error → 红 Tag、warning → 橙、info → 蓝。
+    // error -> a red Tag, warning -> orange, info -> blue.
     expect(screen.getByText('error')).toHaveClass('ant-tag-red');
     expect(screen.getByText('warning')).toHaveClass('ant-tag-orange');
     expect(screen.getByText('info')).toHaveClass('ant-tag-blue');
     expect(screen.getByText('旧字段')).toBeInTheDocument();
     expect(screen.getByText('提示')).toBeInTheDocument();
-    // field 缺省的 warning 项：无 field 文本节点（code 仍渲染）。
+    // the warning item with field missing: no field text node (the code still renders).
     expect(screen.getByText('W_LEGACY')).toBeInTheDocument();
   });
 });
@@ -194,10 +197,10 @@ describe('Operations 表', () => {
   it('label 三臂：summary 命中 / 回退 operationId + method/path', async () => {
     renderDrawer();
     expect(await screen.findByText('玩家列表')).toBeInTheDocument();
-    // op-full 同时出现在 Operation 列与 Bindings 表 operationId 列。
+    // op-full appears in both the Operation column and the Bindings table's operationId column.
     expect(screen.getAllByText('op-full').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('GET /players')).toBeInTheDocument();
-    // label 回退臂与 code 行同文两处。
+    // the label fallback arm and the code row share the same text in two places.
     expect(screen.getAllByText('op-bare').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText('POST /players')).toBeInTheDocument();
   });
@@ -212,7 +215,7 @@ describe('Operations 表', () => {
     expect(screen.getByText('low')).toBeInTheDocument();
     expect(screen.getByText('player:list')).toBeInTheDocument();
 
-    // 占位 Tag（无 resource/operation/capability/execution/risk/permission）。
+    // the placeholder Tags (no resource/operation/capability/execution/risk/permission).
     expect(screen.getAllByText('无 resource').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('无 operation').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('无 capability').length).toBeGreaterThanOrEqual(1);
@@ -242,7 +245,7 @@ describe('Operations 表', () => {
     renderDrawer();
     expect(await screen.findByText('bound')).toHaveClass('ant-tag-green');
     expect(screen.getByText('unbound')).toHaveClass('ant-tag-orange');
-    // bd-1 同时出现在 Operations 绑定列与 Bindings 表首列。
+    // bd-1 appears in both the Operations binding column and the Bindings table's first column.
     expect(screen.getAllByText('bd-1').length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText('fn.list').length).toBeGreaterThanOrEqual(2);
   });
@@ -276,12 +279,12 @@ describe('Operations 表', () => {
         ],
       }),
     );
-    // degraded：橙色「降级（JSON 编辑）」
+    // degraded: the orange downgraded-JSON-edit copy
     expect(await screen.findByText('降级（JSON 编辑）')).toHaveClass('ant-tag-orange');
-    // manual：红色「手动（无法自动映射）」+ 按 functionId 关联的具体原因
-    //（诊断卡也会渲染全量诊断，故按出现次数断言列的串行筛选：命中
-    // functionId + 前缀 openapi_schema_compatibility* 的 reason 出现 2 次
-    // ——诊断卡 + 兼容性列；不匹配 functionId 的只出现 1 次——仅诊断卡）
+    // manual: the red manual-cannot-auto-map copy + the concrete reason associated by functionId
+    //(the diagnostics card also renders all diagnostics, so the column's serial filter is asserted by occurrence count: those matching
+    // functionId + the openapi_schema_compatibility* prefix appear 2 times
+    // -- diagnostics card + compatibility column; non-matching ones appear 1 time -- diagnostics card only)
     expect(screen.getByText('手动（无法自动映射）')).toHaveClass('ant-tag-red');
     expect(screen.getAllByText('缺少请求映射：multipart/form-data')).toHaveLength(2);
     expect(screen.getAllByText('无关函数的映射诊断')).toHaveLength(1);

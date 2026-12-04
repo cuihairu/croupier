@@ -1,10 +1,16 @@
-/** index.tsx 覆盖率缺口补齐（桩/工具与 index.test.tsx 同源，独立文件不改既有用例）：
- * 1) SortableList 桩改为真实调用 getKey → 覆盖 index.tsx L1136 getKey；
- * 2) 弹窗内联编辑中撤销删除该弹窗 → editingModalId 悬空 → editingModal 回退 null（L303）；
- * 3) 提案已创建弹窗 ESC 关闭（非「知道了」）→ onCancel → saving 复位（L485 onCancel）。
- * 注：L697-704 / L710-717 两段选中为空、集合悬空守卫在现有调用链下不可达
- *（三个入口均已保证集合非空；findNode 缺失返回 undefined 不被 filter 滤掉），
- * 见 index.test.tsx「集合悬空」用例注释，本文件不硬凑。 */
+/** index.tsx coverage-gap closeout (the stubs/utils share the index.test.tsx
+ * lineage; a separate file so existing cases stay untouched):
+ * 1) the SortableList stub now really calls getKey -> covers index.tsx L1136
+ *    getKey;
+ * 2) undoing the delete of a modal under inline editing -> editingModalId
+ *    dangles -> editingModal falls back to null (L303);
+ * 3) closing the proposal-created modal with ESC (not the got-it button) ->
+ *    onCancel -> saving resets (L485 onCancel).
+ * Note: the L697-704 / L710-717 empty-selection and dangling-collection guards
+ * are unreachable under the existing call chains (all three entry points
+ * already guarantee non-empty collections; a findNode miss returning
+ * undefined is not filtered out by filter) -- see the dangling-collection
+ * case comment in index.test.tsx; this file does not force them. */
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -19,13 +25,13 @@ import type {
   TemplateRefFix,
 } from '../ComponentLibrary';
 
-// 59 用例全量渲染主组件；coverage instrumentation 负载下个别交互用例
-// 撞 20s 预算（隔离跑恒绿），放宽到 30s
+// 59 cases fully render the main component; under coverage instrumentation load a few interaction cases
+// hit the 20s budget (always green in isolation); relaxed to 30s
 jest.setTimeout(30000);
 const FIND = { timeout: 5000 } as const;
 
 // ---------------------------------------------------------------------------
-// 桩组件 prop 形状（类型仅编译期；工厂体内 require('react')）
+// stub component prop shapes (types are compile-time only; the factory bodies require('react'))
 // ---------------------------------------------------------------------------
 interface SelectEvt {
   shiftKey?: boolean;
@@ -162,13 +168,13 @@ interface DndHookState {
 }
 
 // ---------------------------------------------------------------------------
-// mock 声明
+// mock declarations
 // ---------------------------------------------------------------------------
 jest.mock('@/services/api/functions', () => ({
   listDescriptors: jest.fn(async () => []),
 }));
 
-// T9 绑定抽屉（真实组件）依赖的 OpenAPI service
+// the OpenAPI service the T9 binding drawer (the real component) depends on
 jest.mock('@/services/api/openapi', () => ({
   __esModule: true,
   listOpenAPISources: jest.fn(async () => ({ items: [] })),
@@ -619,7 +625,7 @@ jest.mock('../useCanvasDnd', () => {
 });
 
 // ---------------------------------------------------------------------------
-// mock 状态访问与工具
+// mock state access and utilities
 // ---------------------------------------------------------------------------
 const mockedRequest = request as unknown as jest.Mock;
 const mockedListDescriptors = listDescriptors as unknown as jest.Mock;
@@ -695,7 +701,7 @@ function firstGridContains(id: string): boolean {
   const first = gridWrappers()[0];
   return Boolean(first && first.contains(byId(id)));
 }
-/** 画布节点顺序（每个 grid 包裹层的节点根 testid：cn:x / mp:x）。 */
+/** Canvas node order (each grid wrapper layer's node-root testid: cn:x / mp:x). */
 function canvasOrder(): string[] {
   return gridWrappers().map((w) => {
     const root = [...w.querySelectorAll('[data-testid]')].find((el) => {
@@ -708,7 +714,7 @@ function canvasOrder(): string[] {
 function propsJsonOf(id: string): string {
   return byId(`node-props:${id}`).textContent ?? '';
 }
-/** 画布上 modal 占位卡 id 列表（testid 形如 mp:<id>，无二级冒号）。 */
+/** The modal placeholder-card id list on the canvas (testids shaped mp:<id>, no second colon). */
 function modalIds(): string[] {
   return [...document.querySelectorAll('[data-testid]')]
     .map((el) => el.getAttribute('data-testid') ?? '')
@@ -719,7 +725,7 @@ async function openLibraryTab(): Promise<void> {
   fireEvent.click(screen.getByRole('tab', { name: '组件库' }), undefined);
   await waitFor(() => expect(byId('lib:insert')).toBeInTheDocument());
 }
-/** 按「METHOD url / url」分流（未命中返回 undefined → 编辑器各 fetcher 跳过）。 */
+/** Route by METHOD-url / bare-url (a miss returns undefined -> the editor's fetchers skip). */
 function setRoutes(routes: Record<string, unknown>): void {
   mockedRequest.mockImplementation(
     async (url: string, opts?: { method?: string; data?: Record<string, unknown> }) => {
@@ -782,11 +788,11 @@ beforeEach(() => {
 });
 
 // ---------------------------------------------------------------------------
-// 初始渲染 / 顶栏 / 函数列表拉取
+// initial render / top bar / function-list fetch
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// index.tsx 覆盖率缺口（getKey / editingModal 悬空 / 保存弹窗 onCancel）
+// index.tsx coverage gaps (getKey / the dangling editingModal / the save modal's onCancel)
 // ---------------------------------------------------------------------------
 describe('index.tsx 缺口分支', () => {
   it('SortableList 桩逐项调用 getKey（data-keys 回显节点 id）', async () => {
@@ -807,11 +813,11 @@ describe('index.tsx 缺口分支', () => {
     click(`mp:${modalIds()[0]}:enter`);
     expect(screen.getByText(/内部编辑/)).toBeInTheDocument();
 
-    // 撤销只回滚树、不清 editingModalId → tree.find 落空走 `?? null` 兜底
+    // undo rolls back only the tree without clearing editingModalId -> tree.find misses and takes the `?? null` fallback
     fireEvent.click(undoBtn());
     await waitFor(() => expect(screen.queryByText(/内部编辑/)).not.toBeInTheDocument());
     expect(modalIds()).toHaveLength(0);
-    // 画布回落到页面级全树渲染（不残留弹窗内联态）
+    // the canvas falls back to the page-level full-tree render (no inline modal state left behind)
     expect(screen.getByText('页面 Key')).toBeInTheDocument();
   });
 
@@ -833,10 +839,10 @@ describe('index.tsx 缺口分支', () => {
 
     const modalRoot = document.querySelector('.ant-modal') as HTMLElement | null;
     expect(modalRoot).not.toBeNull();
-    // confirm 型弹窗无关闭图标：keyboard 默认开 → ESC 走 onCancel
+    // confirm-type modals have no close icon: keyboard defaults on -> ESC takes onCancel
     fireEvent.keyDown(modalRoot!, { key: 'Escape' });
     await waitFor(() => expect(saveBtn.className).not.toContain('ant-btn-loading'));
-    // onCancel 只复位 saving，不跳转（跳转属 onOk 路径）
+    // onCancel only resets saving and does not navigate (navigation belongs to the onOk path)
     expect(umiMock.history.push).not.toHaveBeenCalled();
   });
 });

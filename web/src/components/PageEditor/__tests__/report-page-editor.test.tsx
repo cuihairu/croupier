@@ -1,8 +1,10 @@
-/** ReportPageEditor 覆盖：数据集头部计数与维度/指标卡片编辑（dataType、
- * aggType、format、标题、重排）、空数据集分支、图表面板（charts 缺省时
- * 添加、已有图表的标题回退/删除/类型/字段/标题编辑）、表格与导出（开关、
- * 列数 Tag 与未配置回退）、查询表单面板 form 透传、readonly 下按钮禁用
- * 与拖拽手柄/删除入口隐藏。 */
+/** ReportPageEditor coverage: the dataset header count and dimension/metric
+ * card editing (dataType, aggType, format, title, reorder), the empty-dataset
+ * branch, the charts panel (adding when charts is missing; existing charts'
+ * title fallback/delete/type/field/title editing), table and export (the
+ * switch, the column-count Tag and unconfigured fallback), the query-form
+ * panel's form pass-through, and readonly disabling buttons and hiding the
+ * drag handle / delete entries. */
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import ReportPageEditor from '../ReportPageEditor';
@@ -32,7 +34,7 @@ jest.mock('@umijs/max', () => ({
   }),
 }));
 
-// SortableList 替身：条目 + 「重排」按钮（倒序回调），覆盖 onReorder 传播
+// SortableList stand-in: items + a "reorder" button (reverse-order callback), covering onReorder propagation
 jest.mock('@/components/SortableList', () => {
   const R = require('react') as typeof import('react');
   interface StubProps {
@@ -66,7 +68,7 @@ jest.mock('@/components/SortableList', () => {
   };
 });
 
-/** 面板头部（标题与计数 Tag 始终渲染；内容惰性渲染需先展开） */
+/** Panel header (title and count Tag always render; content renders lazily and must be expanded first) */
 const headerOf = (title: string): HTMLElement => {
   const header = Array.from(document.querySelectorAll('.ant-collapse-header')).find((el) =>
     el.textContent?.includes(title),
@@ -81,14 +83,14 @@ const openPanel = (title: string): void => {
   fireEvent.click(header);
 };
 
-/** 面板作用域（面板间卡片不串扰） */
+/** Panel scoping (cards do not leak across panels) */
 const panelOf = (title: string): HTMLElement => {
   const panel = headerOf(title).parentElement;
   if (!panel) throw new Error(`未找到面板容器：${title}`);
   return panel as HTMLElement;
 };
 
-/** 按 label 文案定位 .ant-form-item（LocalizedTextEditor 不转发 id） */
+/** Locate the .ant-form-item by its label copy (LocalizedTextEditor does not forward ids) */
 const itemOf = (labelText: string): HTMLElement => {
   const label = screen.getByText(labelText);
   const item = label.closest('.ant-form-item');
@@ -98,7 +100,7 @@ const itemOf = (labelText: string): HTMLElement => {
 
 const switchOf = (labelText: string): HTMLElement => within(itemOf(labelText)).getByRole('switch');
 
-/** 打开 Select 下拉并点击匹配文案的选项（限定当前可见下拉） */
+/** Open a Select dropdown and click the option matching the copy (scoped to the currently visible dropdown) */
 const pickOption = async (combobox: HTMLElement, label: string): Promise<void> => {
   fireEvent.mouseDown(combobox);
   let found: HTMLElement | undefined;
@@ -139,7 +141,7 @@ const chartLine: ChartSpec = {
   xField: 'date',
   yField: 'uv',
 };
-// 标题空对象 → localizedText 逐级回退到 chart.type
+// an empty title object -> localizedText falls back level by level to chart.type
 const chartPie: ChartSpec = { type: 'pie', title: {} };
 
 const reportTable: ListViewSpec = {
@@ -165,7 +167,7 @@ const cardOf = (panel: HTMLElement, key: string): HTMLElement => {
   return el as HTMLElement;
 };
 
-/** 卡片内删除按钮（icon-only，danger text button） */
+/** The in-card delete button (icon-only, danger text button) */
 const deleteButtonOf = (card: HTMLElement): HTMLElement => {
   const btn = Array.from(card.querySelectorAll('button')).find((b) =>
     b.querySelector('.anticon-delete'),
@@ -183,7 +185,7 @@ describe('ReportPageEditor：数据集', () => {
     expect(headerOf('数据集').textContent).toContain('1 指标');
     const datasetPanel = panelOf('数据集');
 
-    // 维度卡片：标题区 dataType 下拉在前，正文是标题 LocalizedTextEditor
+    // dimension cards: the title area's dataType dropdown comes first; the body is the title LocalizedTextEditor
     const dimCard = cardOf(datasetPanel, 'date');
     await pickOption(within(dimCard).getAllByRole('combobox')[0], '数字');
     expect(onChange).toHaveBeenLastCalledWith({
@@ -194,7 +196,7 @@ describe('ReportPageEditor：数据集', () => {
       },
     });
 
-    // 指标卡片：aggType、format 两个下拉都在标题区
+    // metric cards: the aggType and format dropdowns both live in the title area
     const metricCard = cardOf(datasetPanel, 'uv');
     await pickOption(within(metricCard).getAllByRole('combobox')[0], 'avg');
     expect(onChange).toHaveBeenLastCalledWith({
@@ -207,7 +209,7 @@ describe('ReportPageEditor：数据集', () => {
       dataset: { ...value.dataset, metrics: [{ ...metricUv, format: 'percent' }] },
     });
 
-    // 维度标题编辑（另一维度保位）
+    // dimension title editing (the other dimension keeps its position)
     fireEvent.change(screen.getByDisplayValue('日期'), { target: { value: '统计日期' } });
     expect(onChange).toHaveBeenLastCalledWith({
       ...value,
@@ -223,7 +225,7 @@ describe('ReportPageEditor：数据集', () => {
     const onChange = jest.fn();
     render(<ReportPageEditor value={value} onChange={onChange} />);
     await screen.findByText('date');
-    // 数据集面板内两个列表：[0]=维度、[1]=指标
+    // two lists inside the dataset panel: [0] = dimensions, [1] = metrics
     fireEvent.click(screen.getAllByTestId('stub-reorder')[0]);
     expect(onChange).toHaveBeenLastCalledWith({
       ...value,
@@ -249,7 +251,7 @@ describe('ReportPageEditor：图表', () => {
     render(<ReportPageEditor value={value} onChange={onChange} />);
     expect(headerOf('图表').textContent).toContain('0 个');
     openPanel('图表');
-    // 图标 aria-label（plus）参与可访问名，用正则匹配按钮文案
+    // the icon's aria-label (plus) joins the accessible name; match the button copy with a regex
     fireEvent.click(await screen.findByRole('button', { name: /添加图表/ }));
     expect(onChange).toHaveBeenLastCalledWith({
       ...value,
@@ -265,7 +267,7 @@ describe('ReportPageEditor：图表', () => {
     openPanel('图表');
     const chartsPanel = panelOf('图表');
     await screen.findByText('趋势线');
-    // 卡片标题：首图用 zh-CN 文案；第二图 title 空对象回退 chart.type
+    // card titles: the first chart uses the zh-CN copy; the second chart's empty title object falls back to chart.type
     const titles = Array.from(chartsPanel.querySelectorAll('.ant-card-head-title')).map(
       (el) => el.textContent,
     );
@@ -273,7 +275,7 @@ describe('ReportPageEditor：图表', () => {
     expect(titles).toContain('pie');
 
     const firstCard = cardOf(chartsPanel, '趋势线');
-    // 卡片内 combobox：[0]=标题语言选择（正文先渲染），[1]=类型下拉
+    // in-card comboboxes: [0] = the title language picker (the body renders first), [1] = the type dropdown
     await pickOption(within(firstCard).getAllByRole('combobox')[1], 'bar');
     expect(onChange).toHaveBeenLastCalledWith({
       ...value,
@@ -331,7 +333,7 @@ describe('ReportPageEditor：查询表单', () => {
     expect(headerOf('查询表单').textContent).toContain('1 字段');
     openPanel('查询表单');
     expect(await screen.findByText(/这里只调整展示/)).toBeInTheDocument();
-    // 查询表单是首个面板，其 FPE 布局下拉是文档序首个 combobox
+    // the query form is the first panel; its FPE layout dropdown is the first combobox in document order
     await pickOption(screen.getAllByRole('combobox')[0], '网格');
     expect(onChange).toHaveBeenLastCalledWith({
       ...value,

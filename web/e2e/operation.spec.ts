@@ -1,5 +1,5 @@
 /**
- * 场景 4: 独立操作 - OperationPage 完整功能
+ * Scenario 4: standalone operations - the OperationPage's full functionality
  */
 
 import { test, expect } from '@playwright/test';
@@ -87,7 +87,7 @@ async function ensureMailOperationPublished(request: APIRequestContext): Promise
   expect(published.status()).toBe(200);
 }
 
-/** 已发布 mail.send 页挂到 mail 菜单（控制台导航 menu_items 驱动）。 */
+/** The published mail.send page is mounted into the mail menu (console navigation driven by menu_items). */
 async function ensureMailOperationMounted(request: APIRequestContext): Promise<void> {
   const api = await authenticatedAPI(request);
   await ensurePageMountedToMenu(request, api.headers, 'mail', 'operation--mail.send', '邮件');
@@ -121,7 +121,7 @@ test.describe('独立操作', () => {
     await navigateToConsole(page, 'mail', 'operation--mail.send');
     await waitForPageReady(page);
 
-    // 验证表单渲染
+    // verify the form renders
     await expectFormVisible(page);
   });
 
@@ -129,10 +129,10 @@ test.describe('独立操作', () => {
     await navigateToConsole(page, 'mail', 'operation--mail.send');
     await waitForPageReady(page);
 
-    // 验证表单存在
+    // verify the form exists
     await expectFormVisible(page);
 
-    // 填写表单
+    // fill the form
     const toInput = page.getByLabel(/^收件人|收件/i).first();
     await expect(toInput).toBeVisible();
     await toInput.fill('test@example.com');
@@ -141,7 +141,7 @@ test.describe('独立操作', () => {
     await expect(contentInput).toBeVisible();
     await contentInput.fill('测试邮件内容');
 
-    // 点击执行按钮
+    // click the execute button
     const submitBtn = page.getByRole('button', { name: /发\s*送|执\s*行|提\s*交/ }).first();
     await expect(submitBtn).toBeVisible();
     await submitBtn.click();
@@ -163,20 +163,20 @@ test.describe('独立操作', () => {
     await navigateToConsole(page, 'system', 'operation--system.dangerous-op');
     await waitForPageReady(page);
 
-    // 验证表单存在
+    // verify the form exists
     await expectFormVisible(page);
 
-    // 填写表单
+    // fill the form
     const reasonInput = page.getByLabel(/原因|理由/i).first();
     await expect(reasonInput).toBeVisible();
     await reasonInput.fill('测试原因');
 
-    // 点击执行
+    // click execute
     const submitBtn = page.getByRole('button', { name: /执\s*行|提\s*交/ }).first();
     await expect(submitBtn).toBeVisible();
     await submitBtn.click();
 
-    // 确认弹窗应该出现
+    // the confirmation modal should appear
     const confirmBtn = page
       .getByRole('dialog')
       .getByRole('button', { name: /确\s*定|确\s*认|OK/ })
@@ -214,8 +214,8 @@ test.describe('真实 SDK Operation 链路', () => {
   });
 
   test('@sdk-operation-publish 从 Inbox 预览并发布冻结快照', async ({ page }) => {
-    // 套件中 contract-change 等先行 spec 可能已发布该页面；先经 unpublish 路由
-    // 回到未发布状态，保证本测试验证完整的 Inbox 发布 UI 流程。
+    // earlier specs in the suite (contract-change etc.) may already have published this page; first go through the unpublish route
+    // back to the unpublished state so this test exercises the full Inbox publish UI flow.
     const api = await authenticatedAPI(page.request);
     const existing = await page.request.get(
       `${api.baseURL}/api/v1/console/pages/operation--mail.send`,
@@ -248,7 +248,7 @@ test.describe('真实 SDK Operation 链路', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
 
     await proposalRow.getByRole('button', { name: '发布' }).click();
-    // 发布确认弹窗（含可选挂载菜单选择）：不选菜单直接确定即仅发布
+    // the publish confirmation modal (with the optional mount-menu choice): confirm without picking a menu to publish only
     const confirm = page.locator('.ant-modal .ant-btn-primary');
     await expect(confirm).toBeVisible();
     const publishResponsePromise = page.waitForResponse(
@@ -270,7 +270,7 @@ test.describe('真实 SDK Operation 链路', () => {
 
   test('@sdk-operation-menu 菜单只来自挂载菜单的已发布 PageSpec', async ({ page }) => {
     await ensureMailOperationPublished(page.request);
-    // menu_items 驱动：发布不自动进菜单，须显式挂到 mail 菜单
+    // menu_items-driven: publishing does not enter the menu automatically; mount into the mail menu explicitly
     await ensureMailOperationMounted(page.request);
     await login(page);
     const headers = await browserAPIHeaders(page);
@@ -287,8 +287,8 @@ test.describe('真实 SDK Operation 链路', () => {
     await page.goto(mailItem!.path);
     await waitForPageReady(page);
     await expect(page.getByText('Send an in-game mail', { exact: true }).first()).toBeVisible();
-    // 页面身份以 URL 断言（副标题不再渲染 raw pageKey，控制台壳层只展示
-    // 本地化 title/description）
+    // assert the page identity via the URL (the subtitle no longer renders the raw pageKey; the console shell only shows
+    // the localized title/description)
     await expect(page).toHaveURL(/\/console\/mail\/operation--mail\.send/);
     await expect(page.getByRole('textbox', { name: /player[ _-]?id/i })).toBeVisible();
     await expectFormVisible(page);
