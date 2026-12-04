@@ -31,13 +31,13 @@ import {
 import ConvertToIncidentModal, { type ConvertPrefill } from '@/components/ConvertToIncidentModal';
 
 /**
- * Dev / CI-CD 集成（OPEN-ISSUES #58 批 2）：可插拔 provider 接入管理 +
- * 打包记录。
+ * Dev / CI-CD integration (OPEN-ISSUES #58 batch 2): pluggable provider onboarding management +
+ * packaging records.
  *
- * 核心契约：provider 类型下拉（后端注册表 kinds 透出）→ 动态出对应配置
- * 表单（jenkins=job/crumbDisabled；gitlab-ci=project/ref；github-actions=
- * repo/workflow/ref；generic=pipeline/triggerUrl/statusUrl/headerName/
- * headerValue）；凭据只写不读（掩码回显，空串=保留原凭据）。
+ * Core contract: the provider type dropdown (kinds exposed by the backend registry) -> the matching config
+ * form renders dynamically (jenkins=job/crumbDisabled; gitlab-ci=project/ref; github-actions=
+ * repo/workflow/ref; generic=pipeline/triggerUrl/statusUrl/headerName/
+ * headerValue); credentials are write-only (masked on display, an empty string keeps the original credential).
  */
 
 const KIND_LABELS: Record<string, { label: string; tip: string }> = {
@@ -47,7 +47,7 @@ const KIND_LABELS: Record<string, { label: string; tip: string }> = {
   generic: { label: '自定义 REST', tip: 'triggerUrl/statusUrl 模板 + 可选认证头' },
 };
 
-/** 类型 → 动态 extra 字段（label/placeholder/required） */
+/** Type -> dynamic extra fields (label/placeholder/required) */
 const KIND_EXTRA_FIELDS: Record<
   string,
   Array<{ key: string; label: string; required?: boolean; placeholder?: string }>
@@ -128,7 +128,7 @@ const CicdPage: React.FC = () => {
       setItems(resp.items);
       setKinds(resp.kinds);
     } catch {
-      // 拉取失败页面不崩：保留空列表
+      // A failed fetch does not crash the page: keep the empty list
     } finally {
       setLoading(false);
     }
@@ -141,7 +141,7 @@ const CicdPage: React.FC = () => {
       setBuilds(resp.items);
       setBuildsTotal(resp.total);
     } catch {
-      // 同上
+      // Same as above
     } finally {
       setBuildsLoading(false);
     }

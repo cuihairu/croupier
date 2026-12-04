@@ -67,10 +67,10 @@ export type AssignmentPageSchema = {
   >;
 };
 
-// 纯 schema 常量（本文件无 LocalizedText spec 内容数据，全部为 UI 文案）：
-// 经 getIntl 在模块加载时解析（SelectLang 切换语言会整页刷新重新求值）。
-// labelTemplate 中的 {active}/{total}/{selectedCount} 是 PageSchemaRenderer 的
-// 模板占位符，按 ICU 字面量转义（'{'）保留。
+// Pure schema constants (this file holds no LocalizedText spec content data, all UI copy):
+// resolved via getIntl at module load (switching language in SelectLang reloads the whole page and re-evaluates).
+// The {active}/{total}/{selectedCount} in labelTemplate are PageSchemaRenderer's
+// template placeholders, escaped as ICU literals ('{') to keep them.
 const intl = getIntl();
 
 export const ASSIGNMENTS_PAGE_SCHEMA: AssignmentPageSchema = {
