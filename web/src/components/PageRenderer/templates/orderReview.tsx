@@ -1,11 +1,11 @@
 /**
- * orderReview - 订单核查业务模板（默认菜单 payment 类）
+ * orderReview - the order-review business template (default menu, payment class)
  *
- * 覆盖业务闭环：订单列表（支付渠道/状态/游戏发货状态/对账结论）→ 详情
- * （支付凭据与游戏发货凭据分列）→ 补发奖励（行操作，仅缺发货订单）。
+ * Covers the business loop: order list (payment channel/status/game delivery status/reconciliation verdict) -> details
+ * (payment credentials and game delivery credentials in separate columns) -> re-grant rewards (row action, only orders missing delivery).
  *
- * 内置 demo 执行器（内存数据），接入真实环境时将 onExecute 替换为
- * `executePageBinding` 即可。
+ * A demo executor is built in (in-memory data); to wire a real environment, replace onExecute with
+ * `executePageBinding`.
  *
  * @module components/PageRenderer/templates/orderReview
  */
@@ -18,7 +18,7 @@ import type { PageSpec, PageExecuteFn, PageExecutionResult } from '@/types/dashb
 import { asRecord, createRequestIdFactory, type GameOpsDemoStore } from './gameOpsDemoData';
 import { gameOpsDemoRuntimeStore } from './gameOpsDemoRuntime';
 
-/** 订单核查页面规格 */
+/** The order-review page spec */
 export const orderReviewPageSpec: PageSpec = {
   pageKey: 'template--order-review',
   type: 'resource',
@@ -42,8 +42,8 @@ export const orderReviewPageSpec: PageSpec = {
           width: 140,
           fixed: 'left',
           render: 'copy',
-          // order.list 契约只支持 nickname/channel/reconciliation 过滤（GUX-017 实测发现），
-          // 身份列不进查询栏，避免出现「可输入但后端忽略」的装饰性条件。
+          // the order.list contract supports only nickname/channel/reconciliation filters (found in GUX-017 live testing),
+          // identity columns stay out of the query bar, avoiding decorative conditions the backend would silently ignore.
         },
         {
           key: 'playerId',
@@ -165,8 +165,8 @@ export const orderReviewPageSpec: PageSpec = {
           sortable: true,
         },
       ],
-      // 查询栏可用条件须与 order.list 入参契约一致（nickname contains / channel /
-      // reconciliation 精确），同时作为列表绑定 selectors 校验的 form 来源清单。
+      // the query bar's available conditions must match the order.list input contract (nickname contains / channel /
+      // reconciliation exact), while also serving as the form source list for list-binding selectors validation.
       filters: [
         { key: 'nickname', title: { 'zh-CN': '昵称', 'en-US': 'Nickname' }, type: 'text' },
         {
@@ -269,8 +269,8 @@ export const orderReviewPageSpec: PageSpec = {
       functionId: 'order.list',
       usage: 'query',
       selectors: {
-        // 查询栏条件与分页入参透传给 order.list；空映射会让查询栏成为
-        // 装饰（GUX-017 实测发现：点击查询后列表恒为全量）。
+        // the query-bar conditions and pagination inputs pass through to order.list; an empty mapping turns the query bar
+        // into decoration (found in GUX-017 live testing: after clicking query the list always came back full).
         input: {
           assignments: [
             { target: '/current', source: { kind: 'form', path: '/current' } },
@@ -316,8 +316,8 @@ export const orderReviewPageSpec: PageSpec = {
 };
 
 /**
- * 创建订单核查 demo 执行器：内存实现 list/detail 与补发奖励。
- * 补发仅允许「缺发货」订单，重复补发与已发货订单直接报错（幂等边界示例）。
+ * Creates the order-review demo executor: an in-memory implementation of list/detail and reward re-granting.
+ * Re-grants are allowed only for orders missing delivery; duplicate re-grants and already-delivered orders error out directly (an idempotency-boundary example).
  */
 export function createOrderReviewDemoExecute(
   store: GameOpsDemoStore = gameOpsDemoRuntimeStore,
@@ -406,7 +406,7 @@ export function createOrderReviewDemoExecute(
 }
 
 /**
- * 订单核查模板页面：订单列表 + 凭据分列详情 + 缺发货补发。
+ * The order-review template page: order list + separate-column credentials details + re-grant for missing delivery.
  */
 const OrderReviewTemplate: React.FC = () => {
   const intl = useIntl();

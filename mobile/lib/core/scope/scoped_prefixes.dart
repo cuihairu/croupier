@@ -1,14 +1,14 @@
-/// scoped API 前缀清单——从 web `services/core/scope.ts` 的
-/// SCOPED_API_PREFIXES 移植（后端挂在 GameDBMiddleware 的路由组）。
+/// The scoped API prefix list -- ported from the web's `services/core/scope.ts`
+/// SCOPED_API_PREFIXES (backend route groups mounted on GameDBMiddleware).
 ///
-/// 命中前缀的请求由拦截器注入 `X-Game-ID` / `X-Env`（见 api_client）。
-/// 移动端只消费设计稿 §3.1 的域，但清单保持与 web 同源全量移植：
-/// 后端把新域挂进 scoped 组时改一处即可。
+/// Requests hitting a prefix get `X-Game-ID` / `X-Env` injected by the interceptor (see api_client).
+/// The mobile app consumes only the domains of design §3.1, but the list is ported in full, same source as the web:
+/// when the backend mounts a new domain into the scoped group, one place changes.
 library;
 
 const List<String> kScopedApiPrefixes = [
   '/api/v1/analytics',
-  // #45：公告按顶栏游戏过滤
+  // #45: announcements filtered by the top-bar game
   '/api/v1/announcements',
   '/api/v1/approvals',
   '/api/v1/assignments',
@@ -23,7 +23,7 @@ const List<String> kScopedApiPrefixes = [
   '/api/v1/ops',
   '/api/v1/pages',
   '/api/v1/players',
-  // #38 审计：后端 scoped 组一律显式带头，不依赖中间件「持久化 scope 兜底」
+  // #38 audit: backend scoped groups always carry the headers explicitly, not relying on the middleware's "persisted scope fallback"
   '/api/v1/proposals',
   '/api/v1/versioning',
   '/api/v1/execution-logs',
@@ -33,12 +33,12 @@ const List<String> kScopedApiPrefixes = [
   '/api/v1/resource-catalog',
   '/api/v1/resources',
   '/api/v1/tasks',
-  // #21：工单迁入后端 scoped 组
+  // #21: tickets moved into the backend scoped group
   '/api/v1/tickets',
 ];
 
-/// 路径是否命中 scoped 组：精确相等或 `前缀 + '/'` 起始。
-/// 与 web `needsResolvedScope` 同语义——`/api/v1/opsfoo` 不得误命中
+/// Whether the path hits the scoped group: exact equality or a `prefix + '/'` start.
+/// Same semantics as the web's `needsResolvedScope` -- `/api/v1/opsfoo` must not match by mistake
 /// `/api/v1/ops`。
 bool isScopedApiPath(String path) {
   for (final prefix in kScopedApiPrefixes) {
