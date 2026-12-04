@@ -1,9 +1,12 @@
 /**
- * SimpleList（antd 6 废弃 List 的内部替身，docs/BUGS.md BUG-015）组件行为测试。
+ * The SimpleList (the in-house stand-in for antd 6's
+ * deprecated List, docs/BUGS.md BUG-015) component
+ * behavior test.
  *
- * 覆盖六个迁移调用方用到的全部 API 面：
- * dataSource/renderItem/rowKey/locale.emptyText/loading/pagination、
- * Item(actions/style/onClick)、Item.Meta(title/description)。
+ * Covers the full API face used by the six migrated
+ * callers: dataSource/renderItem/rowKey/locale.emptyText/
+ * loading/pagination, Item(actions/style/onClick), and
+ * Item.Meta(title/description).
  */
 import { render, screen, fireEvent } from '@testing-library/react';
 import SimpleList from '@/components/SimpleList';
@@ -93,8 +96,8 @@ describe('SimpleList', () => {
     );
     expect(rowKey).toHaveBeenCalledTimes(2);
     const lis = container.querySelectorAll('ul > li');
-    // Fragment 的 key 不直接落到 DOM，但至少保证条目数与顺序正确；
-    // key 唯一性由 React 在 dev 下告警兜底，此处断言 rowKey 确实被逐条调用。
+    // the Fragment's key does not land in the DOM directly, but at least the item count and order are verified;
+    // key uniqueness is backstopped by React's dev warning; here we assert rowKey really is called per item.
     expect(lis).toHaveLength(2);
     expect(lis[0]).toHaveTextContent('k1');
     expect(lis[1]).toHaveTextContent('k2');

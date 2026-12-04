@@ -1,8 +1,15 @@
 /**
- * ContractChangesPanel 契约变更队列回归：
- * 1. 「一键重新发布全部」按钮只在存在已发布态漂移页面时可用（草稿态不计入）；
- * 2. 点击后确认弹窗带上页面数量，确认后按已发布 pageKeys 调 bulkRepublishPages；
- * 3. 部分失败时展示 warning（含失败页面明细），成功后刷新队列并通知控制台菜单。
+ * The ContractChangesPanel contract-change queue
+ * regression:
+ * 1. the republish-all button is only enabled when
+ *    published-state drift pages exist (drafts do not
+ *    count);
+ * 2. clicking opens a confirm dialog carrying the page
+ *    count; confirming calls bulkRepublishPages with the
+ *    published pageKeys;
+ * 3. partial failure shows a warning (with the failed-page
+ *    details); success refreshes the queue and notifies
+ *    the console menu.
  */
 import React from 'react';
 import { App as AntdApp } from 'antd';
@@ -11,7 +18,7 @@ import ContractChangesPanel from '../ContractChangesPanel';
 import { bulkRepublishPages } from '@/services/api/pages';
 import type { ContractChangeInfo } from '@/types/dashboard';
 
-// coverage instrumentation 下渲染更慢：放宽异步查询与用例超时
+// rendering runs slower under coverage instrumentation: relax the async queries and the per-case timeout
 configure({ asyncUtilTimeout: 5000 });
 jest.setTimeout(20000);
 
@@ -108,7 +115,7 @@ describe('ContractChangesPanel 一键重新发布', () => {
     expect(button).toBeEnabled();
     fireEvent.click(button);
 
-    // 确认弹窗出现在 body，内容包含已发布页面数量（草稿不计入）
+    // the confirm dialog appears in body, its content includes the published page count (drafts excluded)
     const confirmText = await screen.findByText(/将把 2 个已发布页面/);
     expect(confirmText).toBeInTheDocument();
 

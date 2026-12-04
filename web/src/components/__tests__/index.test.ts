@@ -1,7 +1,10 @@
 /**
- * components barrel（index.ts）导出面冒烟：统一出口的每个 re-export
- * 都可访问且为真值（覆盖编译产物的导出 getter），并按形态分类断言，
- * 防止 re-export 路径/拼写回归静默产出 undefined。
+ * The components barrel (index.ts) export-face smoke:
+ * every re-export of the unified outlet is accessible and
+ * truthy (covering the compiled artifact's export
+ * getters), with shape-classified assertions, so a
+ * re-export path/typo regression cannot silently produce
+ * undefined.
  */
 import {
   AvatarDropdown,
@@ -79,8 +82,8 @@ describe('components barrel 导出面', () => {
     expect(typeof DASHBOARD_PAGE_TOKENS).toBe('object');
     expect(typeof playerManagePageSpec).toBe('object');
     expect(typeof createPlayerManageDemoExecute).toBe('function');
-    // PageRenderer 族与 SchemaFormRenderer 经 default 导出（函数或
-    // memo/forwardRef 包装对象，typeof 为 object），仅断言真值形态
+    // the PageRenderer family and SchemaFormRenderer come through a default export (a function or
+    // a memo/forwardRef wrapper object, typeof object); only the truthy shape is asserted
     for (const renderer of [
       PageRenderer,
       ResourcePageRenderer,

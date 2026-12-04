@@ -1,19 +1,32 @@
 /**
- * Agent 扩展同步调试页单测（覆盖率巡检：AgentSync/index.tsx 93 行 0% →
- * 收口，Extensions 簇余量顺序第三位）。
+ * The agent extension-sync debug page unit test (the
+ * coverage patrol: AgentSync/index.tsx 93 lines at 0% ->
+ * closure, third in the Extensions cluster's remaining
+ * order).
  *
- * 锁定契约：空输入/纯空白拦截（warning + 不触达服务）、trim 后查询
- * （getAgentSyncPayload 收归一值）、载荷 pretty-print（JSON.stringify
- * null,2）与 payload 缺省 '{}' 兜底、onPressEnter 等价查询、清空双态
- * 复位（输入 + 载荷回「暂无数据」）、Card 标题与空态文案。
+ * Locked contract: empty/whitespace-only input is blocked
+ * (a warning + the service untouched), the query runs on
+ * the trimmed value (getAgentSyncPayload receives the
+ * normalized one), the payload is pretty-printed
+ * (JSON.stringify null,2) with a missing payload falling
+ * back to '{}', onPressEnter queries equivalently,
+ * clearing resets both states (input + payload back to
+ * the no-data copy), and the Card title and empty-state
+ * copy.
  *
- * mock 口径：services/api/extensions 的 getAgentSyncPayload jest.mock；
- * @umijs/max 本地 mock；PageContainer/antd 真实渲染（App 包裹供 message）。
+ * Mock conventions: services/api/extensions's
+ * getAgentSyncPayload jest.mocked; @umijs/max a local
+ * mock; PageContainer/antd render for real (wrapped in
+ * App for message).
  *
- * 边界（诚实）：runSyncQuery 是 try/finally 无 catch——查询 reject 会产生
- * unhandled rejection（现状行为，与 InstallationDetailDrawer/openDetail 巡检
- * 结论同族，不改组件），不造假 reject 场景；`resp?.payload || {}` 的右翼经
- * payload undefined 的 resolve 形态覆盖。
+ * Boundary (honest): runSyncQuery is try/finally with no
+ * catch -- a query reject would produce an unhandled
+ * rejection (current behavior, same family as the
+ * InstallationDetailDrawer/openDetail patrol conclusion;
+ * the component is not changed), and no fake reject
+ * scenario is staged; the right wing of
+ * `resp?.payload || {}` is covered via a resolve shape
+ * whose payload is undefined.
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -88,8 +101,8 @@ describe('Agent 扩展同步调试页', () => {
     fireEvent.click(screen.getByRole('button', { name: '查询同步载荷' }));
 
     await waitFor(() => expect(mSync).toHaveBeenCalledWith('agent-001'));
-    // getByDisplayValue 会对 value 做空白归一（折叠连续空白）——多行
-    // pretty JSON 以「单空格折叠形态」断言（坑记：字面换行正则不匹配）
+    // getByDisplayValue normalizes whitespace in the value (collapsing consecutive blanks) -- the multi-line
+    // pretty JSON is asserted in its "single-space collapsed form" (pit note: a literal-newline regex does not match)
     expect(
       await screen.findByDisplayValue('{ "extensions": [ "chatops@1.4.0" ], "revision": 7 }'),
     ).toBeInTheDocument();

@@ -1,7 +1,7 @@
 import { render } from '@testing-library/react';
 import Spark from '../Spark';
 
-/** Spark 分支面：空数据占位、退化序列（x/y 全等走防除零分支）、常规折线路径。 */
+/** The Spark branch face: the empty-data placeholder, degenerate sequences (equal x/y hit the divide-by-zero guard branches), and the regular polyline path. */
 describe('Spark 趋势折线', () => {
   it('data 为 null/undefined 或少于 2 点时渲染空占位（不画线）', () => {
     for (const data of [null, undefined, [], [[1, 2]] as [number, number][]]) {
@@ -23,7 +23,7 @@ describe('Spark 趋势折线', () => {
     );
     const path = container.querySelector('path');
     expect(path).not.toBeNull();
-    // x1===x0 → sx 恒 p=3；两点都在 x=3 处（垂直线段）
+    // x1===x0 -> sx stays p=3; both points sit at x=3 (a vertical segment)
     expect(path!.getAttribute('d')).toContain('M3,');
     expect(path!.getAttribute('d')).toMatch(/L3,/);
   });
@@ -39,7 +39,7 @@ describe('Spark 趋势折线', () => {
       />,
     );
     const d = container.querySelector('path')!.getAttribute('d')!;
-    // y1===y0 → sy 恒 h-p=37：所有点的 y 坐标都是 37（水平线段）
+    // y1===y0 -> sy stays h-p=37: every point's y coordinate is 37 (a horizontal segment)
     const ys = d
       .split(/[ML]/)
       .filter(Boolean)

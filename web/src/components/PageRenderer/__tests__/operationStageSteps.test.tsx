@@ -1,9 +1,13 @@
-/** 操作页多阶段状态反馈 Steps（D1 状态反馈）覆盖。
+/** The operation-page multi-stage status-feedback Steps
+ * (the D1 status feedback) coverage.
  *
- * 阶段条由结果卡同源状态派生、追加展示：断言阶段标题顺序与 antd Steps 的
- * item 状态类（ant-steps-item-<status>），覆盖同步成功/任务进行中/审批
- * （未查询·拒绝·通过转任务）/提交失败/确认链/重置各形态，以及未执行不渲染。
- */
+ * The stage bar is derived from the same source state as
+ * the result card and rendered additionally: asserts the
+ * stage title order and the antd Steps item status classes
+ * (ant-steps-item-<status>), covering the sync success /
+ * task in-progress / approval (unqueried, rejected,
+ * passed-to-task) / submit failure / confirm chain / reset
+ * forms, plus no render when not executed. */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -15,7 +19,7 @@ import type {
   PageFunctionBinding,
 } from '@/types/dashboard';
 
-// SchemaFormRenderer 替身：渲染提交按钮直接触发 onFinish
+// the SchemaFormRenderer stand-in: rendering the submit button fires onFinish directly
 jest.mock('@/components/SchemaFormRenderer', () => ({
   __esModule: true,
   default: jest.fn(({ onFinish }: { onFinish: (v: Record<string, unknown>) => void }) => (
@@ -78,7 +82,7 @@ function renderOp(options: RenderOptions = {}) {
 
 const submit = () => fireEvent.click(screen.getByTestId('form-submit'));
 
-/** 阶段标题所在的 Steps item 节点；className 携带 ant-steps-item-<status>。 */
+/** The Steps item node holding the stage title; its className carries ant-steps-item-<status>. */
 const stage = (title: string): HTMLElement =>
   screen.getByText(title).closest('.ant-steps-item') as HTMLElement;
 

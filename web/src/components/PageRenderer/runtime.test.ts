@@ -110,7 +110,7 @@ describe('projectBindingContext', () => {
   });
 
   test('literal 来源与空 path 来源跳过投影（不产生上下文键）', () => {
-    // literal：值内联于 assignment，不经上下文投影；path 缺省同样跳过
+    // literal: the value is inline in the assignment and skips the context projection; a missing path skips too
     const context = projectBindingContext(
       binding([
         { target: '/mode', source: { kind: 'literal', value: 'force' } },
@@ -138,8 +138,8 @@ describe('projectBindingContext', () => {
   });
 
   test('selection 上下文为非数组脏值时按赋值整体覆盖（不经逐行合并）', () => {
-    // 防御：selection 语义上是行数组，但契约是 JSONValue——服务端/历史状态
-    // 可能给出对象形态，此时走通用投影并直接覆盖而非 mergeProjectedSelection
+    // defense: selection is semantically a row array, but the contract is JSONValue -- the server or historical state
+    // may deliver an object shape; then the generic projection runs and overwrites directly instead of mergeProjectedSelection
     const context = projectBindingContext(
       binding([{ target: '/id', source: { kind: 'selection', path: '/id' } }]),
       { selection: { id: 's-1' } },

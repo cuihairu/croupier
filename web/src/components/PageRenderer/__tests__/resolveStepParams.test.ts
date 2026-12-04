@@ -1,4 +1,4 @@
-/** V5 T5.3：resolveStepParams（表达式求值器薄封装）+ 运行时状态形态测试。 */
+/** V5 T5.3: resolveStepParams (a thin wrapper over the expression evaluator) + runtime state shape tests. */
 import { resolveStepParams } from '../index';
 
 const state = {
@@ -47,8 +47,8 @@ describe('resolveStepParams（V5 表达式 + 遗留兼容）', () => {
   });
 
   it('遗留裸形态多段路径不套 data 前缀，按字面路径直取', () => {
-    // 多段（区块key.data.字段 / 区块key.values.字段）不满足「单段遗留」判据，
-    // 直接以原路径求值——data 键在 RUNTIME_STATE_KEYS 中也同理直取
+    // multi-segment (blockkey.data.field / blockkey.values.field) paths do not satisfy the "single-segment legacy" criterion,
+    // and are evaluated with the original path -- a data key in RUNTIME_STATE_KEYS is taken directly the same way
     expect(resolveStepParams({ total: 'playerListTable.data.total' }, state)).toEqual({
       total: 2,
     });

@@ -1,9 +1,14 @@
 /**
- * Assignments 执行闸门语义说明回归（OPEN-ISSUES #36 / BUG-032）
+ * The Assignments execution-gate semantics explainer
+ * regression (OPEN-ISSUES #36 / BUG-032).
  *
- * 后端 EnsureFunctionAssigned 落地「默认开放 / 有分配记录即白名单」语义后，
- * 分配页必须把语义讲清（用户反馈 #36 ③），否则「未分配也能调用」的旧印象
- * 与「分配后调用 403」的新行为都会显得像 bug。
+ * After the backend's EnsureFunctionAssigned landed the
+ * "open by default / assignment records form the whitelist"
+ * semantics, the assignments page must explain it clearly
+ * (user feedback #36 item 3); otherwise both the old
+ * impression that "unassigned can still invoke" and the
+ * new "403 after assignment" behavior would read like
+ * bugs.
  */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
@@ -20,7 +25,7 @@ jest.mock('@/services/api', () => ({
   setAssignments: jest.fn().mockResolvedValue({ ok: true }),
 }));
 
-// 目录总开关状态源（hook 内 .catch 降级，这里直接给空集）
+// the catalog master-switch state source (the hook degrades via .catch; here an empty set directly)
 jest.mock('@/services/api/functions-enhanced', () => ({
   getFunctionSummary: jest.fn().mockResolvedValue([]),
 }));
@@ -73,7 +78,7 @@ describe('Assignments 执行闸门语义说明（#36 ③）', () => {
   });
 });
 
-// scope store 需要初始化（页面 useScope 读取）；置顶避免空 scope 噪声
+// the scope store needs initializing (the page's useScope reads it); mounting up front avoids empty-scope noise
 beforeAll(() => {
   setScope({ gameId: 'default', env: 'dev' });
 });

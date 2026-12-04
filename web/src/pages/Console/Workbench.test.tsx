@@ -1,14 +1,19 @@
-/** Console/Workbench（GUX-003 运营工作台）覆盖。
+/** The Console/Workbench (the GUX-003 ops workbench)
+ * coverage.
  *
- * 覆盖面：
- * - 待办：审批面板按 audit:read 显隐、行渲染与跳转、空态、错误+重试；
- *   未读消息计数（登录即可见）
- * - 异常：契约失效页计数（来自 pages prop，不发请求）、告警面板按 ops:read
- *   显隐、行渲染与跳转
- * - 最近处理：mine=true 执行记录行渲染、入口链接按 audit:read 显隐
- * - 常用入口：审批中心/菜单管理按权限过滤，模板入口常驻
- * - 单面板失败只影响自身（其余面板正常渲染）
- */
+ * Coverage face:
+ * - todos: the approval panel gated by audit:read, row
+ *   rendering and jumps, the empty state, error + retry,
+ *   and the unread-message count (visible on login alone);
+ * - anomalies: the contract-invalidated page count (from
+ *   the pages prop, no request fired), the alert panel
+ *   gated by ops:read, row rendering and jumps;
+ * - recent handling: mine=true execution-record rows, the
+ *   entry link gated by audit:read;
+ * - quick entries: the approval center / menu management
+ *   permission-filtered, the template entry permanent;
+ * - a single panel's failure affects only itself (the
+ *   other panels render normally). */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { history, useAccess } from '@umijs/max';
 import ConsoleWorkbench from './Workbench';
@@ -164,7 +169,7 @@ describe('ConsoleWorkbench 运营工作台', () => {
   it('作用域切换：旧 scope 晚到响应被丢弃，不覆盖新 scope 面板（GUX-004）', async () => {
     type ApprovalsResp = Awaited<ReturnType<typeof listApprovals>>;
     let resolveFirst!: (value: ApprovalsResp) => void;
-    // 第一次请求挂起；切 scope 后的第二次请求立即落新数据
+    // the first request hangs; the second request after the scope switch lands the new data immediately
     mockedListApprovals
       .mockImplementationOnce(
         () =>
@@ -196,7 +201,7 @@ describe('ConsoleWorkbench 运营工作台', () => {
     await waitFor(() => expect(mockedListApprovals).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.getByText('order.deliver')).toBeInTheDocument());
 
-    // 旧请求此刻才落地：晚到不回写
+    // the old request lands only now: a late arrival does not write back
     resolveFirst({
       approvals: [
         {

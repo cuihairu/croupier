@@ -1,7 +1,10 @@
 /**
- * useScopeReload：全局 scope 切换联动的统一 hook 回归。
- * 核心契约——挂载不触发（避免与页面首拉重复）、scope 变化必触发、
- * 变化只触发一次（同一 scope 重复 set 不重拉）。
+ * useScopeReload: the unified hook regression for the
+ * global scope-switch linkage.
+ * Core contract -- mounting does not fire (avoiding a
+ * duplicate of the page's first pull), a scope change
+ * always fires, and a change fires exactly once
+ * (re-setting the same scope does not re-pull).
  */
 import { act, renderHook } from '@testing-library/react';
 import { useScopeReload, useScopeFreshGuard } from '../useScopeReload';
@@ -49,8 +52,10 @@ describe('useScopeReload', () => {
   });
 });
 
-/** useScopeFreshGuard（GUX-004）：fetch 型 loader 的在途结果防护原语。
- * begin 捕获当前作用域代次；gameId/env 实际变化后旧请求判 stale。 */
+/** useScopeFreshGuard (GUX-004): the in-flight result
+ * guard primitive for fetch-style loaders. begin captures
+ * the current scope generation; once gameId/env actually
+ * changes the old request is judged stale. */
 describe('useScopeFreshGuard', () => {
   it('begin 捕获当前代次；scope 实际变化后 isStale 为 true，重新 begin 复位', () => {
     const { result } = renderHook(() => useScopeFreshGuard());
@@ -71,7 +76,7 @@ describe('useScopeFreshGuard', () => {
     result.current.begin();
     act(() => setScope({ gameId: 'fresh-g3', env: 'dev' }));
     expect(result.current.isStale()).toBe(false);
-    // 仅单个字段变化同样判 stale
+    // a single-field-only change is likewise judged stale
     act(() => setScope({ env: 'prod' }));
     expect(result.current.isStale()).toBe(true);
   });

@@ -1,21 +1,35 @@
 /**
- * 本 worktree 功能词条字典回归（zh/en 契约对）：
- * - #7/#8/#9 菜单结构扁平化/个人中心合并（8a858e0，menu.ts）
- * - #19/#20 用户管理与密码策略（a43365f，permissionsUsers.ts 的
- *   form.mustChangePassword / form.passwordExpires.*；pages.ts 的
- *   pages.login.mustChange.* 强改密弹窗词条）
+ * The feature-entries dictionary regression of this
+ * worktree (the zh/en contract pair):
+ * - #7/#8/#9 menu flattening / personal-center merge
+ *   (8a858e0, menu.ts);
+ * - #19/#20 user management and password policy (a43365f:
+ *   permissionsUsers.ts's form.mustChangePassword /
+ *   form.passwordExpires.*; pages.ts's
+ *   pages.login.mustChange.* forced-password-change dialog
+ *   entries).
  *
- * 三本词典都是平铺 Record<string, string>，最终 spread 进 zh-CN.ts / en-US.ts
- * 聚合注册表。漏配、空值、命名空间漂移 tsc 全都抓不住（formatMessage 只要求
- * string id），线上会直接渲染 key 名或空白——与 directoryHints.test.ts 同型的
- * 存在性回归，锚点用例同时防特性词条被误删回退。
+ * All three dictionaries are flat Record<string, string>
+ * maps eventually spread into the zh-CN.ts / en-US.ts
+ * aggregate registries. Missing entries, empty values,
+ * and namespace drift are all invisible to tsc
+ * (formatMessage only requires a string id); in production
+ * the key name or blank renders -- the same existence
+ * regression shape as directoryHints.test.ts, and the
+ * anchor cases also guard the feature entries against
+ * accidental deletion fallback.
  *
- * 覆盖口径：这 6 个文件此前无任何测试 import（0%），本套件 import 即全覆盖。
+ * Coverage note: these 6 files previously had zero test
+ * imports (0%); importing them in this suite is full
+ * coverage.
  *
- * 范围（假设注明）：zh-CN/en-US 是 LocalizedText 契约的唯一强制对
- * （CLAUDE.md「Localized Text Contract」）。其余 6 个 locale 按仓库既有惯例
- * 只维护子集（menu 55 键 / pages 65 键，由各语种维护节奏决定），不在契约
- * 对内，不参与本断言。
+ * Scope (assumption stated): zh-CN/en-US are the only
+ * enforced pair of the LocalizedText contract (the
+ * CLAUDE.md localized text contract). The other 6 locales
+ * keep subsets per the repo's existing convention (menu 55
+ * keys / pages 65 keys, set by each language's maintenance
+ * cadence); they are not in the contract pair and do not
+ * join these assertions.
  */
 import zhMenu from '../zh-CN/menu';
 import enMenu from '../en-US/menu';
@@ -37,7 +51,7 @@ const PAIRS: Array<{ name: string; zh: Dict; en: Dict; prefixes: string[] }> = [
     name: '页面词典 pages（含 #20 强改密）',
     zh: zhPages as unknown as Dict,
     en: enPages as unknown as Dict,
-    // pages.ts 历史上还承载 profile.* 词条（早于本 worktree），同属平铺注册表
+    // pages.ts historically also carried profile.* entries (predating this worktree), same flat registry
     prefixes: ['pages.', 'profile.'],
   },
   {
@@ -70,7 +84,7 @@ describe.each(PAIRS)('$name', ({ zh, en, prefixes }) => {
 });
 
 describe('本 worktree 特性词条锚点（防误删回退）', () => {
-  // [词条, # 归属] —— 均由 8a858e0 / a43365f 引入（git pickaxe 可溯）
+  // [entry, originating issue] -- all introduced by 8a858e0 / a43365f (traceable via git pickaxe)
   const ANCHORS: Array<{ key: string; zh: Dict; en: Dict }> = [
     {
       key: 'menu.AccessControl.UserAccount',
