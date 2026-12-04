@@ -1,13 +1,13 @@
 import { localizedText } from '@/utils/localizedText';
 /**
- * PageRenderer - 页面渲染器统一入口
+ * PageRenderer - the unified entry for page rendering
  *
- * 根据 PageSpec 的类型自动选择合适的渲染器：
- * - CompositeRenderer: 组合页（见 ./CompositeRenderer.tsx）
- * - ResourcePageRenderer: 资源 CRUD 页面
- * - OperationPageRenderer: 独立操作页面
- * - TaskPageRenderer: 异步任务页面
- * - ReportPageRenderer: 报表页面
+ * Picks the right renderer automatically from the PageSpec type:
+ * - CompositeRenderer: composite pages (see ./CompositeRenderer.tsx)
+ * - ResourcePageRenderer: resource CRUD pages
+ * - OperationPageRenderer: standalone operation pages
+ * - TaskPageRenderer: async task pages
+ * - ReportPageRenderer: report pages
  *
  * @module components/PageRenderer
  */
@@ -43,24 +43,24 @@ import type {
 // ---------------------------------------------------------------------------
 
 export interface PageRendererProps {
-  /** 页面规格 */
+  /** The page spec */
   pageSpec: PageSpec;
-  /** 执行绑定函数 */
+  /** The execute-bound function */
   onExecute: PageExecuteFn;
-  /** 预览模式只展示页面结构，禁止触发真实函数执行 */
+  /** Preview mode only shows the page structure and forbids triggering real function execution */
   preview?: boolean;
-  /** 查询任务状态（仅 TaskPage 需要） */
+  /** Queries task status (only TaskPage needs it) */
   onQueryStatus?: (taskId: string) => Promise<TaskStatusResult>;
-  /** 取消任务（仅 TaskPage 需要） */
+  /** Cancels a task (only TaskPage needs it) */
   onCancelTask?: (taskId: string) => Promise<void>;
-  /** 查询审批状态（Operation/Task 等待审批需要） */
+  /** Queries approval status (needed when Operation/Task awaits approval) */
   onQueryApprovalStatus?: (approvalId: string) => Promise<ApprovalStatusResult>;
-  /** 导出数据（仅 ReportPage 需要） */
+  /** Exports data (only ReportPage needs it) */
   onExport?: (format: 'csv' | 'excel') => Promise<void>;
 }
 
 // ---------------------------------------------------------------------------
-// PageRenderer 组件（类型路由器）
+// the PageRenderer component (a type router)
 // ---------------------------------------------------------------------------
 
 const PageRenderer: React.FC<PageRendererProps> = ({
@@ -104,7 +104,7 @@ const PageRenderer: React.FC<PageRendererProps> = ({
     [bindings, onExecute],
   );
 
-  // 根据页面类型选择渲染器
+  // pick the renderer from the page type
   switch (type) {
     case 'composite': {
       if (!pageSpec.composite || pageSpec.composite.sections.length === 0) {
@@ -284,7 +284,7 @@ const PageRenderer: React.FC<PageRendererProps> = ({
 export default PageRenderer;
 
 // ---------------------------------------------------------------------------
-// 兼容再导出（调用方与测试导入路径零改动）
+// compatibility re-export (zero changes to caller and test import paths)
 // ---------------------------------------------------------------------------
 
 export { CompositeRenderer } from './CompositeRenderer';

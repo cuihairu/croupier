@@ -1,17 +1,18 @@
 /**
- * 字段语义渲染（D1 列表/详情共用）。
+ * Field semantic rendering (D1, shared by list/detail).
  *
- * 列表列与详情项共用同一套业务语义渲染：enum+render:'tag' → 彩色本地化
- * Tag、boolean → 是/否 Tag、datetime/date → 带时区标签格式化、number+unit
- * → 单位后缀、render:'copy' → 可复制文本。详情抽屉按 key 命中列表列复用
- * 其语义元数据（enum/unit/datetime/render），避免两处描述漂移。
+ * List columns and detail items share one set of business semantic rendering: enum+render:'tag' ->
+ * a colored localized Tag, boolean -> a yes/no Tag, datetime/date -> formatted with a timezone
+ * label, number+unit -> a unit suffix, render:'copy' -> copyable text. The detail drawer matches
+ * a list column by key and reuses its semantic metadata (enum/unit/datetime/render), so the two
+ * descriptions cannot drift apart.
  *
- * 未知与无效显式标注（GUX-005/006）：未声明的枚举值不伪装成普通文本，
- * 无效时间不输出 Invalid Date 拼时区；枚举文案与单位跟随当前界面 locale
- * （GUX-007），不再固定 zh-CN。
+ * Unknown and invalid values are labeled explicitly (GUX-005/006): an undeclared enum value is
+ * not disguised as plain text, and an invalid time does not output "Invalid Date" glued to a
+ * timezone; enum copy and units follow the current UI locale (GUX-007) instead of a fixed zh-CN.
  *
- * 无匹配返回 undefined，调用方走各自默认渲染（ProTable valueEnum /
- * renderJSONValueSummary）。
+ * With no match, undefined is returned and callers fall to their own default rendering
+ * (ProTable valueEnum / renderJSONValueSummary).
  *
  * @module components/PageRenderer/resourceFieldSemantic
  */
@@ -23,7 +24,7 @@ import { localizedText } from '@/utils/localizedText';
 import { formatDateTime } from '@/utils/format';
 import type { EnumOption, LocalizedText } from '@/types/dashboard';
 
-/** 语义渲染所需的最小字段描述（列表列与详情项同构） */
+/** The minimal field description semantic rendering needs (list columns and detail items are isomorphic) */
 export interface FieldSemanticInput {
   key?: string;
   dataType?: string;
@@ -33,10 +34,11 @@ export interface FieldSemanticInput {
 }
 
 /**
- * 按字段语义渲染值。导出纯函数无法 useIntl：getIntl 调用点求值。
- * @param field 字段描述（enum/render/unit/dataType）
- * @param value 字段值
- * @returns 语义渲染节点；无匹配返回 undefined（走默认渲染）
+ * Renders a value by field semantics. Exported pure functions cannot useIntl: getIntl is
+ * evaluated at the call site.
+ * @param field the field description (enum/render/unit/dataType)
+ * @param value the field value
+ * @returns the semantic render node; undefined when there is no match (default rendering applies)
  */
 export function renderFieldSemantic(
   field: FieldSemanticInput,
@@ -47,7 +49,7 @@ export function renderFieldSemantic(
   }
 
   const intl = getIntl();
-  // umi 只部署 zh-CN / en-US 两套文案；其余 locale 按默认 zh 兜底。
+  // umi deploys only the zh-CN / en-US copies; other locales fall back to the zh default.
   const locale = intl.locale === 'en-US' ? 'en-US' : 'zh-CN';
   const stringValue = String(value);
   const unitText = field.unit ? localizedText(field.unit, locale, '') : '';
@@ -61,8 +63,8 @@ export function renderFieldSemantic(
       }
       return <Tag color={opt.color || 'default'}>{label}</Tag>;
     }
-    // GUX-005：枚举集合外的值显式标注未知——文案保留原始值便于排查，
-    // 且不只依赖颜色（Tag 与文字两种渲染都带完整「未知」字样）。
+    // GUX-005: values outside the enum set are labeled unknown explicitly -- the copy keeps the raw value for troubleshooting,
+    // and does not rely on color alone (both the Tag and text renderings carry the full "unknown" wording).
     const label = intl.formatMessage(
       {
         id: 'component.pageRenderer.fieldSemantic.unknownEnumValue',
@@ -100,8 +102,8 @@ export function renderFieldSemantic(
   }
 
   if (field.dataType === 'datetime' || field.dataType === 'date') {
-    // GUX-006：无效值显式标注（new Date 不抛错，NaN 时间会漏成
-    // "Invalid Date (UTC±xx)" 拼接），空值已在入口统一 '-'。
+    // GUX-006: invalid values are labeled explicitly (new Date does not throw, and a NaN time leaks as
+    // an "Invalid Date (UTC±xx)" concatenation); empty values are already unified to '-' at the entry.
     if (Number.isNaN(new Date(stringValue).getTime())) {
       const label = intl.formatMessage(
         {
@@ -116,15 +118,15 @@ export function renderFieldSemantic(
   }
 
   if (field.dataType === 'number' && unitText) {
-    // GUX-007：资产/数量单位跟随当前界面 locale；单位是声明侧给的展示
-    // 语义（不做换算），未声明 unit 的 number 走默认渲染不加单位。
+    // GUX-007: asset/quantity units follow the current UI locale; the unit is display semantics declared by
+    // the declaring side (no conversion); numbers without a declared unit take the default rendering with no unit appended.
     return `${stringValue} ${unitText}`;
   }
 
   return undefined;
 }
 
-/** 合并列表列与详情项语义：详情项显式声明优先，未声明回落列表列 */
+/** Merges list-column and detail-item semantics: an explicit detail-item declaration wins, otherwise it falls back to the list column */
 export function mergeFieldSemantic(
   col: FieldSemanticInput | undefined,
   field: FieldSemanticInput,
