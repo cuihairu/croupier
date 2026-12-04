@@ -1,6 +1,6 @@
-/// 分析大盘页（MOB-ANA-001）：facade 一次拉全部域摘要卡片。三态齐全
-/// （加载/错误重试/空），卡片按 status 分色——ok 渲染指标、unavailable
-/// 描错、pending_data_source 显示「数据源待建」占位（诚实边界，不伪造数字）。
+/// The analytics dashboard page (MOB-ANA-001): the facade pulls all domain summary cards in one call. All three
+/// states are present (loading / error-retry / empty); cards are colored by status -- ok renders metrics, unavailable
+/// shows the error, pending_data_source shows a "data source pending" placeholder (an honest boundary; no fake numbers).
 library;
 
 import 'package:flutter/material.dart';
@@ -10,7 +10,7 @@ import 'analytics_controller.dart';
 import 'analytics_domain_page.dart';
 import 'analytics_service.dart';
 
-/// 域 → 中文标签（与 docs/design/game-analytics-requirements.md §3 对齐）。
+/// Domain -> Chinese label (aligned with docs/design/game-analytics-requirements.md §3).
 const Map<String, String> kAnalyticsDomainLabels = {
   'overview': '宏观大盘',
   'behavior': '玩家行为',
@@ -201,8 +201,8 @@ class _DomainCardTile extends StatelessWidget {
   }
 }
 
-/// ok 卡片的指标摘要行：从动态 data 中提取前 4 个数值键值
-/// （metrics / realtimeMetrics 子对象优先），列表形态报条目数。
+/// The ok card's metric summary lines: extract the first 4 numeric key/values from the dynamic data
+/// (the metrics / realtimeMetrics sub-objects first); for a list shape, report the entry count.
 List<MapEntry<String, String>> summarizeDomainData(Object? data) {
   if (data is Map) {
     final source = (data['metrics'] is Map)

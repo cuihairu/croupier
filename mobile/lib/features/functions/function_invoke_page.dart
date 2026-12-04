@@ -1,5 +1,5 @@
-/// 函数调用页（设计稿 §2.5）：描述符驱动动态表单 + 同步/异步 invoke +
-/// 异步任务跟进（5s 轮询 / 取消）。
+/// The function invoke page (design §2.5): descriptor-driven dynamic form + sync/async invoke +
+/// async task follow-up (5s polling / cancel).
 library;
 
 import 'dart:convert';
@@ -29,12 +29,12 @@ class _FunctionInvokePageState extends ConsumerState<FunctionInvokePage>
   );
   late final SchemaFormController _form = SchemaFormController(_formSpec);
 
-  // 高级路由区。
+  // The advanced routing section.
   String _route = '';
   final _targetController = TextEditingController();
   final _hashKeyController = TextEditingController();
 
-  // 异步任务开关：execution=task 的函数默认开。
+  // The async-task switch: functions with execution=task default to on.
   late bool _async = widget.spec.defaultsToTask;
 
   @override
@@ -54,7 +54,7 @@ class _FunctionInvokePageState extends ConsumerState<FunctionInvokePage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // 页面可见性：resumed 恢复任务轮询，后台停止（零请求契约）。
+    // Page visibility: resumed restarts task polling, background stops it (the zero-request contract).
     ref
         .read(functionsControllerProvider.notifier)
         .onVisibility(state == AppLifecycleState.resumed);
@@ -85,7 +85,7 @@ class _FunctionInvokePageState extends ConsumerState<FunctionInvokePage>
   }
 
   Future<void> _doInvoke(Map<String, Object?> payload) async {
-    // 只读复杂参数：以原默认值合并（用户无法编辑）。
+    // Read-only complex params: merged with the original default values (the user cannot edit them).
     for (final field in _formSpec.readOnly) {
       if (field.defaultValue != null) payload[field.name] = field.defaultValue;
     }
