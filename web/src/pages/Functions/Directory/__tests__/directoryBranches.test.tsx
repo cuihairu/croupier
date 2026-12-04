@@ -1,14 +1,20 @@
 /**
- * useDirectoryPage 残余分支（hook 级 Harness，避开整页重型组件）：
- * 1. buildInvokePath 拼接与行操作「调用函数」的 history.push 接线；
- * 2. reload 的非 Error 拒绝 → 国际化「加载失败」；
- * 3. reloadFloors 拉取失败 → 静默降级（列保持旧值，不抛错）；
- * 4. headerActions「刷新」接线 → 触发 reload；
- * 5. drawerActions「调用函数」→ 跳转调用页并关闭抽屉。
+ * The useDirectoryPage residual branches (a hook-level Harness,
+ * avoiding the whole-page heavy components):
+ * 1. buildInvokePath concatenation and the row action "invoke
+ *    function"'s history.push wiring;
+ * 2. reload's non-Error rejection -> the localized load-failure copy;
+ * 3. reloadFloors fetch failure -> silent degradation (the column
+ *    keeps the old value, no throw);
+ * 4. headerActions' "refresh" wiring -> triggers reload;
+ * 5. drawerActions' "invoke function" -> jumps to the invoke page
+ *    and closes the drawer.
  *
- * 已知不可达：handleViewDetail 外层 catch（201-208 行）——
- * `{...record}` 与其后语句不抛错，listFunctionInstances 的异常已被内层
- * try/catch 吞掉，外层 catch 在当前实现下无任何进入路径。
+ * Known unreachable: handleViewDetail's outer catch (lines 201-208)
+ * -- `{...record}` and the statements after it do not throw;
+ * listFunctionInstances' exceptions are already swallowed by the
+ * inner try/catch, so the outer catch has no entry path under the
+ * current implementation.
  */
 import React from 'react';
 import { App as AntdApp } from 'antd';
@@ -29,7 +35,7 @@ jest.mock('@umijs/max', () => {
         defaultMessage,
       ),
   );
-  // 稳定引用：reload effect 依赖 intl，每次渲染新建对象会无限重建
+  // a stable reference: the reload effect depends on intl; a fresh object per render would rebuild without end
   const intl = { formatMessage };
   return {
     __esModule: true,
@@ -50,7 +56,7 @@ jest.mock('@/services/api/functions-enhanced', () => ({
   getFunctionSummary: jest.fn(),
 }));
 
-// listFunctionVersionHistory 在 reload 里被 .then() 消费，必须 resolve（否则同步抛错）
+// listFunctionVersionHistory is consumed via .then() inside reload and must resolve (otherwise it throws synchronously)
 jest.mock('@/services/api/functions', () => ({
   batchSetFunctionVersionFloor: jest.fn(),
   listFunctionVersionFloors: jest.fn(),
@@ -59,7 +65,7 @@ jest.mock('@/services/api/functions', () => ({
   deleteFunctionVersionFloor: jest.fn(),
 }));
 
-// PageSchemaRenderer 依赖图过重：目标是 onAction 路由分支而非渲染器本身
+// PageSchemaRenderer's dependency graph is too heavy: the target is the onAction routing branch, not the renderer itself
 jest.mock('@/components/page-schema/PageSchemaRenderer', () => ({
   renderSchemaActions: (
     props: { onAction: (key: string) => void; flags: Record<string, boolean> },
@@ -237,7 +243,7 @@ describe('useDirectoryPage 残余分支', () => {
   });
 
   it('批量请求以非 Error 失败 → 回落通用兜底文案（AUD-030）', async () => {
-    // AUD-030：非 Error 拒绝值不再直出 String(err)——extractErrorMessage 回落通用文案。
+    // AUD-030: a non-Error rejection value no longer goes straight to String(err) -- extractErrorMessage falls back to the generic copy.
     renderHarness();
     await waitFor(() => expect(mockSummary).toHaveBeenCalled());
     fireEvent.click(screen.getByTestId('select-row'));
@@ -261,12 +267,12 @@ describe('useDirectoryPage 残余分支', () => {
     renderHarness();
     await waitFor(() => expect(mockSummary).toHaveBeenCalled());
 
-    // 第二行不在 floors map 里 → floors[r.id] || undefined 走右支
-    //（#26 后门槛列是下拉：无值时展示占位「未设置」，不出现 ≥ 选中项）
+    // the second row is not in the floors map -> floors[r.id] || undefined takes the right arm
+    // (since #26 the floor column is a dropdown: an empty value shows the unset placeholder and no "at-or-above" badge appears)
     expect(within(screen.getByTestId('row-1')).queryByText(/≥/)).toBeNull();
     expect(within(screen.getByTestId('row-1')).getByText('未设置')).toBeInTheDocument();
 
-    // 之后门槛拉取失败 → reloadFloors 的 catch 分支：列保持旧值、不抛错
+    // then the floors fetch fails -> reloadFloors' catch branch: the column keeps the old value, no throw
     mockFloors.mockRejectedValue(new Error('floors down'));
     fireEvent.click(screen.getByTestId('select-row'));
     fireEvent.click(screen.getByTestId('apply-batch'));

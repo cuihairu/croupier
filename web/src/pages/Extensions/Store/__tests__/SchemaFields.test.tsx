@@ -1,22 +1,30 @@
 /**
- * SchemaFields 单测（Extensions 簇余量真缺口收口：64.36% → 100%）。
+ * The SchemaFields unit test (the Extensions cluster's remaining real
+ * gap closed: 64.36% -> 100%).
  *
- * 背景：此前该组件仅经 Store 安装弹窗间接覆盖（enum/number/string 三路），
- * boolean/array/object 三类控件与无 properties 守卫、title 缺省回退、
- * description 空兜底、raw null 防御全部未触达。
+ * Background: this component was previously covered only indirectly
+ * via the Store install dialog (the enum/number/string three paths);
+ * the boolean/array/object controls, the no-properties guard, the
+ * title fallback, the empty-description fallback, and the raw null
+ * defense were all untouched.
  *
- * 锁定契约：schema 无 properties/非对象 → null；字段类型分派矩阵
- * （enum→Select、boolean→true/false Select、number/integer→InputNumber、
- * array/object→TextArea（placeholder '[]'/'{}'）、string→Input）；label
- * title 缺省回退 key；extra=description、空则 array/object 兜底
- * 「{type} 类型，支持 JSON 文本」；required 星标两态；Form initialValues
- * 经 ['config', key] 挂载的默认值回显。
+ * Locked contracts: a schema without properties / non-object ->
+ * null; the field-type dispatch matrix (enum -> Select, boolean ->
+ * true/false Select, number/integer -> InputNumber, array/object ->
+ * TextArea (placeholder '[]'/'{}'), string -> Input); the label
+ * falls back to the key when title is absent; extra = description,
+ * or when empty the array/object fallback copy "the {type} type
+ * accepts JSON text"; the required star's two states; Form
+ * initialValues echoing defaults mounted via ['config', key].
  *
- * mock 口径：@umijs/max 本地 mock（对齐 Store 套件先例）；antd 真实渲染。
+ * Mock conventions: the @umijs/max local mock (aligned with the
+ * Store suite's precedent); antd renders really.
  *
- * 边界（诚实）：默认路 Input 的 placeholder `type === 'number' || type ===
- * 'integer' ? '0' : ''`（167 行）'0' 翼构造性不可达——number/integer 在
- * 86 行已被 InputNumber 分派拦截，到不了默认路；不造假用例。
+ * Boundary (honest): the default-path Input's placeholder `type ===
+ * 'number' || type === 'integer' ? '0' : ''` (line 167) -- the '0'
+ * arm is constructively unreachable; number/integer are already
+ * intercepted by the InputNumber dispatch at line 86 and never
+ * reach the default path; no fabricated cases.
  */
 import React from 'react';
 import { Form } from 'antd';
@@ -70,16 +78,16 @@ describe('SchemaFields 守卫与类型分派', () => {
     });
 
     expect(screen.getByText('配置字段（来自 manifest.configSchema）')).toBeInTheDocument();
-    // 控件分派：2 Select + 2 InputNumber + 2 TextArea + 1 Input
+    // the control dispatch: 2 Select + 2 InputNumber + 2 TextArea + 1 Input
     expect(document.querySelectorAll('.ant-select').length).toBeGreaterThanOrEqual(2);
     expect(document.querySelectorAll('.ant-input-number').length).toBe(2);
     expect(screen.getByPlaceholderText('[]')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('{}')).toBeInTheDocument();
-    // label 全渲染
+    // all labels render
     for (const label of ['模式', '启用', '重试', '并发', '主机', '附加', '备注']) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
-    // description 透传为 extra
+    // the description passes through as extra
     expect(screen.getByText('逗号分隔')).toBeInTheDocument();
   });
 
@@ -93,8 +101,8 @@ describe('SchemaFields 守卫与类型分派', () => {
     fireEvent.click(
       within(dropdown).getByText('fast', { selector: '.ant-select-item-option-content' }),
     );
-    // antd6 Select 选中态渲染在 .ant-select-content（v6 DOM 变更，旧版
-    // .ant-select-selection-item 不存在；input value 恒空）
+    // antd6's Select renders the selected state in .ant-select-content (the v6 DOM change; the legacy
+    // .ant-select-selection-item does not exist; the input value stays empty)
     const selected = await screen.findByText('fast', { selector: '.ant-select-content' });
     expect(selected).toBeInTheDocument();
   });
@@ -114,9 +122,9 @@ describe('SchemaFields 守卫与类型分派', () => {
         bad: null,
       },
     });
-    // title 缺省 → label = key
+    // title absent -> label = key
     expect(screen.getByText('bare_key')).toBeInTheDocument();
-    // raw null → (raw || {}) → type 缺省 'string' → Input 而非崩溃
+    // raw null -> (raw || {}) -> the type defaults to 'string' -> Input instead of crashing
     expect(screen.getByText('bad')).toBeInTheDocument();
     expect(document.querySelector('input.ant-input')).not.toBeNull();
   });

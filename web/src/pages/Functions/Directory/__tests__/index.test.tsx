@@ -1,34 +1,54 @@
 /**
- * 函数目录页单测（覆盖率巡检：Functions/Directory/index.tsx 651 行 0% →
- * 收口——全仓最大零覆盖页面组件；同目录既有六个测试只打 hook/columns/
- * schema/BatchFloorModal，无人 import 页面本体）。
+ * The function-catalog page unit test (coverage inspection:
+ * Functions/Directory/index.tsx 651 lines 0% -> closed -- the
+ * repo's largest zero-coverage page component; the six existing
+ * tests in the same directory only hit the hook/columns/schema/
+ * BatchFloorModal surfaces, nobody imports the page itself).
  *
- * 锁定契约：
- * - summary 汇总（enabled 过滤、resource 缺省并入「未声明」参与 distinct
- *   计数、operation 真值计数、topResource 降序取首；空数据 → topResource
- *   缺省 `|| undeclaredLabel` / `|| 0` 兜底翼，紫 Tag 条件渲染翼）；
- * - GUX-015 按需帮助：引导默认折叠（intro 文案/按钮不可见，展开后才出现），
- *   展开后保留导航回调（resource-catalog 直跳、前往函数开放范围、测试调用
- *   selectedFunction 有无两翼：buildInvokePath(id) vs /functions/invoke；
- *   原 Alert「查看资源」与建议动作主按钮同目标，去重后仅保留后者）；
- * - 空范围提示（!loading && 空表才显示；scope.gameId/env 缺省 '-' 兜底）；
- * - 批量门槛链（已选 N 项告警、设置门槛开弹窗、Popconfirm 清除 →
- *   applyBatchFloor('')、取消选择；BatchFloorModal props 接线：open/
- *   count/submitting/versionOptions 去重并集、onSubmit/onClose 回流）；
- * - ProTable 数据透传（行渲染 + showTotal 共 N 个函数）；
- * - 详情抽屉（富/贫/无三形态：version/resource/operation/instances 缺省
- *   兜底、enabled 徽标双翼、displayName/summary/tags 三卡条件渲染、
- *   drawerActions extra、onClose 回调、Footer 双导航）。
+ * Locked contracts:
+ * - the summary aggregation (the enabled filter, resource absent
+ *   merged into "undeclared" in the distinct count, operation
+ *   truthy counting, topResource descending taking the first;
+ *   empty data -> the topResource `|| undeclaredLabel` / `|| 0`
+ *   fallback arms, the purple Tag's conditional render arm);
+ * - GUX-015 on-demand help: the guide is collapsed by default (the
+ *   intro copy/button invisible, appearing only after expanding),
+ *   the navigation callbacks survive expanding (resource-catalog
+ *   direct jump, go-to-function open scope, test-invoke's two arms
+ *   by selectedFunction presence: buildInvokePath(id) vs
+ *   /functions/invoke; the legacy Alert's view-resource and the
+ *   suggested action's primary button share the same target; after
+ *   dedup only the latter stays);
+ * - the empty-scope hint (shown only when !loading && the table is
+ *   empty; scope.gameId/env falling back to '-');
+ * - the batch floor chain (the N-selected warning, set-floor
+ *   opening the dialog, Popconfirm clear -> applyBatchFloor(''),
+ *   canceling the selection; BatchFloorModal props wiring:
+ *   open/count/submitting/versionOptions deduped union, onSubmit/
+ *   onClose backflow);
+ * - ProTable data pass-through (row rendering + showTotal N
+ *   functions in total);
+ * - the detail drawer (rich/poor/none three shapes: version/
+ *   resource/operation/instances fallbacks, the enabled badge's
+ *   two arms, displayName/summary/tags three-card conditional
+ *   rendering, drawerActions extra, the onClose callback, the
+ *   Footer's dual navigation).
  *
- * mock 口径：`../useDirectoryPage` 整体 mock（hook 面已由 batchFloor/
- * drawerActions/directoryBranches/fetchSummary 覆盖，本文件只锁页面渲染
- * 分支）；BatchFloorModal 以桩替换（内部已由 BatchFloorModal.test 覆盖，
- * 桩暴露 props 数据与 onSubmit/onClose 触发钮锁接线）；antd/
- * pro-components/@umijs/History 同款真实实现；@umijs/max 本地 mock
- * （useIntl 带 values 插值 + locale，FormattedMessage 直出 defaultMessage）。
+ * Mock conventions: `../useDirectoryPage` mocked wholesale (the
+ * hook face is already covered by batchFloor/drawerActions/
+ * directoryBranches/fetchSummary; this file locks only the page
+ * render branches); BatchFloorModal replaced by a stub (its
+ * interior is covered by BatchFloorModal.test; the stub exposes
+ * the props data and the onSubmit/onClose trigger buttons to lock
+ * the wiring); antd/pro-components/@umijs/History keep their real
+ * implementations; the @umijs/max local mock (useIntl with values
+ * interpolation + locale, FormattedMessage emitting
+ * defaultMessage directly).
  *
- * 边界（诚实）：intro「测试函数调用」依赖 selectedFunction（由行点击链
- * 设置，hook 域），此处经 mock 直供两翼值，不经过表格交互。
+ * Boundary (honest): the intro's test-invoke entry depends on
+ * selectedFunction (set by the row-click chain on the hook side);
+ * here the mock supplies both arms' values directly, not through
+ * table interaction.
  */
 import React from 'react';
 import {
@@ -48,7 +68,7 @@ import type { DetailRow, SummaryRow } from '../types';
 jest.setTimeout(30000);
 configure({ asyncUtilTimeout: 5000 });
 
-// mock* 前缀变量：babel-jest hoist 白名单（工厂体内惰性求值，无 TDZ）
+// mock*-prefixed variables: the babel-jest hoist whitelist (lazily evaluated inside the factory, no TDZ)
 const mockIntl = {
   locale: 'zh-CN',
   formatMessage: (opts: { defaultMessage?: string }, values?: Record<string, unknown>) => {
@@ -147,7 +167,7 @@ function renderPage() {
   );
 }
 
-/** 混合数据：2 启用/1 禁用、resource player×2+缺省、operation 真值×2 */
+/** Mixed data: 2 enabled/1 disabled, resource player x2 + absent, operation truthy x2 */
 const mixedRows: SummaryRow[] = [
   { id: 'fn.query', enabled: true, resource: 'player', operation: 'query' },
   { id: 'fn.mutate', enabled: false, resource: 'player', operation: 'mutate' },
@@ -176,12 +196,12 @@ describe('函数目录页概览汇总', () => {
     setHook({ processedData: mixedRows });
     renderPage();
 
-    // PageContainer 骨架
+    // the PageContainer skeleton
     expect(screen.getByText('函数目录')).toBeInTheDocument();
     expect(screen.getByText(/函数目录只管理原子能力契约/)).toBeInTheDocument();
     expect(screen.getByTestId('header-actions')).toBeInTheDocument();
 
-    // intro 标签：能力供给层 / 可装配 2 / 已声明操作 2 / 紫色 topResource
+    // the intro tags: capability supply layer / assemblable 2 / declared operations 2 / purple topResource
     expect(screen.getByText('能力供给层')).toBeInTheDocument();
     expect(screen.getByText('可装配函数 2')).toBeInTheDocument();
     expect(screen.getByText('已声明操作 2')).toBeInTheDocument();
@@ -189,13 +209,13 @@ describe('函数目录页概览汇总', () => {
     expect(purple).not.toBeNull();
     expect(purple?.textContent).toContain('当前最大资源 player · 2');
 
-    // SummaryOverview：总数 3/启用 2/禁用 1/资源 2（player + 未声明 去重）
+    // SummaryOverview: total 3/enabled 2/disabled 1/resources 2 (player + undeclared deduped)
     expect(screen.getByText('总数 3')).toBeInTheDocument();
     expect(screen.getByText('启用 2')).toBeInTheDocument();
     expect(screen.getByText('禁用 1')).toBeInTheDocument();
     expect(screen.getByText('资源 2')).toBeInTheDocument();
 
-    // 列表区：resultText + 行渲染 + showTotal
+    // the list area: resultText + row rendering + showTotal
     expect(screen.getByText('当前结果 3 个函数')).toBeInTheDocument();
     expect(await screen.findByText('fn.query')).toBeInTheDocument();
     expect(screen.getByText('共 3 个函数')).toBeInTheDocument();
@@ -216,7 +236,7 @@ describe('函数目录页概览汇总', () => {
 });
 
 describe('函数目录页导航回调（GUX-015：按需帮助，默认折叠）', () => {
-  /** 展开折叠的帮助面板（antd Collapse：点 header 后 children 才挂载） */
+  /** The expanded help panel (the antd Collapse: children mount only after clicking the header) */
   const expandHelp = async () => {
     fireEvent.click(screen.getByText('使用说明与常见误解'));
     await screen.findByText('先确认函数能力，再进入 Page Studio 编排页面');

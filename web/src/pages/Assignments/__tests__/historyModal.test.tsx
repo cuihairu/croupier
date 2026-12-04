@@ -1,8 +1,12 @@
-/** Assignments 变更历史明细回归（OPEN-ISSUES #37）：
- * 1. 每条记录渲染 diff 摘要：新增/移除/未识别着色标签 + 变更前后计数行；
- * 2. 全量 before/after 清单默认折叠，展开可见且不截断；
- * 3. details 缺失或全空：不渲染 diff 区且不崩溃；
- * 4. 未知扩展 key 不被吞：仍走原始键值兜底表格。 */
+/** The Assignments change-history detail regression (OPEN-ISSUES #37):
+ * 1. each record renders a diff summary: added/removed/unrecognized
+ *    colored tags + before/after count lines;
+ * 2. the full before/after inventory is collapsed by default, visible
+ *    and untruncated when expanded;
+ * 3. details missing or all empty: the diff area does not render and
+ *    nothing crashes;
+ * 4. unknown extension keys are not swallowed: they still go through
+ *    the raw key/value fallback table. */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { App } from 'antd';
@@ -80,7 +84,7 @@ describe('Assignments 变更历史明细（#37）', () => {
     expect(screen.getByText('a')).toBeInTheDocument();
     expect(screen.getByText('未识别')).toBeInTheDocument();
     expect(screen.getByText('ghost.fn')).toBeInTheDocument();
-    // 原始英文 key 不再作为展示行
+    // the raw English key no longer serves as a display row
     expect(screen.queryByText('before')).toBeNull();
     expect(screen.queryByText('added')).toBeNull();
   });
@@ -98,15 +102,15 @@ describe('Assignments 变更历史明细（#37）', () => {
       }),
     ]);
 
-    // 默认折叠态（jsdom + antd cssinjs 下 toBeVisible 不可靠，用 aria 断言）
+    // the collapsed-by-default state (toBeVisible is unreliable under jsdom + antd cssinjs; assert by aria)
     const header = screen
       .getByText('展开全量清单')
       .closest('.ant-collapse-header') as HTMLElement | null;
     expect(header).not.toBeNull();
     expect(header?.getAttribute('aria-expanded')).toBe('false');
 
-    // 展开后全量清单渲染：b 同时出现在 before/after 全量行（共 2 处），
-    // 内容不被丢弃（antd6 折叠面板 children 惰性渲染，展开后才进 DOM）
+    // expanded, the full inventory renders: b appears in both the before and after full rows (2 places total),
+    // the content is not dropped (antd6 collapse panels render children lazily; they enter the DOM only after expanding)
     fireEvent.click(screen.getByText('展开全量清单'));
     expect(screen.getAllByText('b')).toHaveLength(2);
   });
@@ -171,11 +175,11 @@ describe('Assignments 变更历史明细（#37）', () => {
       }),
     ]);
 
-    // 摘要行只展示前 8 项，余量以 +N 汇总
+    // the summary row shows only the first 8 items; the remainder summarizes as +N
     expect(screen.getByText('+2')).toBeInTheDocument();
 
-    // 余量项（9/10）完整保留在折叠的全量清单中，展开后可见、不被静默丢弃
-    // ——若全量行也被截断则查询结果为 0
+    // the remainder items (9/10) stay intact in the collapsed full inventory; visible after expanding, not silently dropped
+    // -- if the full rows were also truncated the query result would be 0
     fireEvent.click(screen.getByText('展开全量清单'));
     expect(screen.getAllByText('9').length).toBeGreaterThan(0);
     expect(screen.getAllByText('10').length).toBeGreaterThan(0);

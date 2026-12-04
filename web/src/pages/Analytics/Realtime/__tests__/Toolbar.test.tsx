@@ -1,7 +1,11 @@
 /**
- * 实时大屏工具栏：连接状态 Tag 全分支、阈值输入（InputNumber 输入值回调、
- * null 归零）、「最后更新」文案、刷新/自动刷新/清空趋势回调、
- * 窗口 CSV 与近 10 分钟 CSV 导出（series 合并、时间窗过滤、失败静默）。 */
+ * The realtime dashboard toolbar: the connection-status Tag's full
+ * branches, the threshold input (InputNumber's on-value callback,
+ * null normalized to zero), the "last updated" copy, the
+ * refresh/auto-refresh/clear-trend callbacks, and the window CSV
+ * plus last-10-minutes CSV exports (series merging, time-window
+ * filtering, silent failure).
+ */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import Toolbar from '../Toolbar';
@@ -9,9 +13,9 @@ import { fetchRealtimeSeries } from '@/services/api/analytics';
 import { exportToCSV } from '@/utils/export';
 import type { StreamStatus } from '../types';
 
-// 全量并行/串行组合跑时 worker 变慢，5s 每 test 预算曾反复超时（隔离跑与
-// 低负载基线均稳定绿，同 Announcements 套件同型——见 086e1f4 先例与
-// docs/BUGS.md 同批记录）。放宽套件预算与 RTL waitFor 上限，断言零改动。
+// under full-suite parallel/serial combination runs workers slow down and the 5s per-test budget repeatedly timed out (isolated runs and
+// the low-load baseline are both stably green; the same shape as the Announcements suite -- see the 086e1f4 precedent and
+// the same-batch docs/BUGS.md record). Relax the suite budget and the RTL waitFor ceiling; assertions untouched.
 configure({ asyncUtilTimeout: 5000 });
 jest.setTimeout(30000);
 
@@ -54,7 +58,7 @@ describe('Toolbar 阈值输入（InputNumber）', () => {
   it('输入在线阈值回调数值', () => {
     const props = baseProps();
     render(<Toolbar {...props} />);
-    // aria-label 可能透传到 input 本身或包在 wrapper 上，两者兼容
+    // the aria-label may pass through to the input itself or wrap on the wrapper; both are compatible
     const el = screen.getByLabelText('threshold-online');
     const input = (el.tagName === 'INPUT' ? el : el.querySelector('input')) as HTMLInputElement;
     fireEvent.change(input, { target: { value: '100' } });
@@ -94,7 +98,7 @@ describe('Toolbar 连接状态与操作回调', () => {
 
   it('刷新/清空趋势按钮触发回调；loading 时刷新按钮进入加载态', () => {
     const props = baseProps();
-    // 刷新按钮文案「刷新」与「自动刷新」共享子串：按去空白后的完整文案区分
+    // the refresh buttons' copy shares a substring (refresh vs auto-refresh); distinguish by the whitespace-trimmed full copy
     const findRefresh = (): HTMLElement | null =>
       Array.from(document.querySelectorAll('button')).find((btn) => {
         const text = (btn.textContent || '').replace(/\s/g, '');
@@ -179,7 +183,7 @@ describe('Toolbar CSV 导出', () => {
     expect(mockExport).toHaveBeenCalledTimes(1);
     const [name, rows] = mockExport.mock.calls[0] as [string, string[][]];
     expect(name).toBe('realtime_last10m.csv');
-    // 表头 + 仅窗口内时间戳一行
+    // the header row + one row of in-window timestamps only
     expect(rows).toHaveLength(2);
     expect(rows[0]).toEqual(['ts', 'online', 'active_5m', 'active_15m', 'rev_5m_yuan']);
     expect(rows[1][0]).toBe(new Date(inWindow).toISOString());
@@ -211,7 +215,7 @@ describe('Toolbar 分支补齐：区间参数、序列缺字段与导出兜底',
     });
     const { container } = render(<Toolbar {...baseProps()} />);
 
-    // showTime 模式下需逐段确认：选开始日 → OK → 选结束日 → OK 才触发 onChange
+    // in showTime mode each stage needs confirming: pick the start day -> OK -> pick the end day -> OK before onChange fires
     const panelOk = () =>
       Array.from(document.querySelectorAll('.ant-picker-dropdown button')).find(
         (b) => (b.textContent || '').trim() === 'OK',

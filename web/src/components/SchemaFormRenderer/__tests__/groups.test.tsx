@@ -1,5 +1,6 @@
 /**
- * F7 验收测试：FormGroupSpec 分组渲染（自定义根级 ObjectFieldTemplate）
+ * The F7 acceptance test: FormGroupSpec grouped rendering (a custom
+ * root-level ObjectFieldTemplate)
  */
 import * as umiMax from '@umijs/max';
 import { fireEvent, render, screen, within } from '@testing-library/react';
@@ -55,17 +56,23 @@ describe('F7: 分组渲染', () => {
     const card = container.querySelector('[data-testid="group-basic"]');
     expect(card).toBeTruthy();
     expect(screen.getByText('基本信息')).toBeTruthy();
-    // SUI-024：分组标题跟随当前语言
+    // SUI-024: group titles follow the current language
     const specEn: FormPresentationSpec = {
       jsonSchema: spec.jsonSchema,
-      groups: [{ key: 'basic', title: { 'zh-CN': '基本信息', 'en-US': 'Basic info' }, fields: ['title', 'level'] }],
+      groups: [
+        {
+          key: 'basic',
+          title: { 'zh-CN': '基本信息', 'en-US': 'Basic info' },
+          fields: ['title', 'level'],
+        },
+      ],
     };
     umiMock.getLocale = (): string => 'en-US';
     const en = render(<SchemaFormRenderer spec={specEn} onFinish={jest.fn()} />);
     expect(en.getByText('Basic info')).toBeTruthy();
     en.unmount();
     delete umiMock.getLocale;
-    // title/level 在卡内，solo 在卡外
+    // title/level inside the card, solo outside it
     expect(within(card as HTMLElement).getByLabelText('标题')).toBeTruthy();
     expect(within(card as HTMLElement).getByLabelText('等级')).toBeTruthy();
     expect(within(card as HTMLElement).queryByLabelText('独立字段')).toBeNull();
@@ -92,9 +99,9 @@ describe('F7: 分组渲染', () => {
     const collapse = container.querySelector('[data-testid="group-advanced"]') as HTMLElement;
     expect(collapse).toBeTruthy();
     const item = collapse.querySelector('.ant-collapse-item') as HTMLElement;
-    // 默认折叠
+    // collapsed by default
     expect(item.className).not.toContain('ant-collapse-item-active');
-    // 点击头部展开
+    // expanded by clicking the header
     fireEvent.click(collapse.querySelector('.ant-collapse-header') as Element);
     expect(item.className).toContain('ant-collapse-item-active');
   });
@@ -111,7 +118,7 @@ describe('F7: 分组渲染', () => {
     const col = container.querySelector('.ant-col-12');
     expect(col).toBeTruthy();
     expect(col?.querySelector('input#root_half')).toBeTruthy();
-    // 窄屏独占整行、中屏保持半行、宽屏按完整跨度
+    // a full row on narrow screens, half a row on medium, the full span on wide
     expect(col?.className).toContain('ant-col-xs-24');
     expect(col?.className).toContain('ant-col-md-12');
     expect(col?.className).toContain('ant-col-lg-12');
@@ -141,7 +148,7 @@ describe('F7: 分组渲染', () => {
     const { container } = render(<SchemaFormRenderer spec={spec} onFinish={jest.fn()} />);
     const card = container.querySelector('[data-testid="group-g"]') as HTMLElement;
     expect(card).toBeTruthy();
-    // 无 per-field width → colSpan 12 优先于 defaultSpan（非 24）
+    // no per-field width -> colSpan 12 wins over defaultSpan (not 24)
     expect(card.querySelectorAll('.ant-col-12')).toHaveLength(2);
   });
 
@@ -175,7 +182,7 @@ describe('F7: 分组渲染', () => {
     const collapse = container.querySelector('[data-testid="group-open"]') as HTMLElement;
     expect(collapse).toBeTruthy();
     const item = collapse.querySelector('.ant-collapse-item') as HTMLElement;
-    // defaultActiveKey=[key] → 默认展开态
+    // defaultActiveKey=[key] -> the expanded state by default
     expect(item.className).toContain('ant-collapse-item-active');
   });
 });
