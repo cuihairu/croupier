@@ -48,7 +48,7 @@ export default function OpsAlertsPage() {
   const [hst, setHst] = useState('');
   const [detail, setDetail] = useState<OpsAlert | null>(null);
   const [convert, setConvert] = useState<ConvertPrefill | null>(null);
-  // 工作流流转（风险事件扩展）：目标行 + 动作 + 备注，一次 Modal 提交。
+  // Workflow transitions (the risk-event extension): target row + action + remark, submitted in one Modal.
   const [handleTarget, setHandleTarget] = useState<{
     id: string;
     action: AlertHandleAction;
@@ -130,8 +130,8 @@ export default function OpsAlertsPage() {
     [rows, sev, svc, hst, q, lk, lv],
   );
 
-  // 工作流流转提交：处理人在服务端取认证上下文；成功后整表刷新（对账行
-  // 的 handledBy/remark/at 一并更新）。行 id 来自 labels.id（ops 列表装载）。
+  // Workflow transition submit: the handler is taken server-side from the auth context; on success the whole table refreshes (the
+  // reconciliation row's handledBy/remark/at update together). The row id comes from labels.id (loaded with the ops list).
   const submitHandle = useCallback(async () => {
     if (!handleTarget) return;
     setHandling(true);
@@ -201,7 +201,7 @@ export default function OpsAlertsPage() {
       render: (v) => (v ? <Tag>silenced</Tag> : <Tag color="volcano">firing</Tag>),
     },
     {
-      // 工作流状态（独立于 firing/silenced 入站态）；tooltip 带审计三件套
+      // Workflow state (independent of the firing/silenced inbound state); the tooltip carries the audit trio
       title: intl.formatMessage({
         id: 'pages.opsAlerts.column.handleStatus',
         defaultMessage: '处理状态',
@@ -517,7 +517,7 @@ export default function OpsAlertsPage() {
                       {cfg?.grafanaExploreUrl && (
                         <Button
                           onClick={() => {
-                            // C-007：外链走 http/https 白名单，非法 scheme 不弹窗。
+                            // C-007: external links go through the http/https whitelist; illegal schemes never open the dialog.
                             const u = safeExternalHref(cfg.grafanaExploreUrl);
                             if (u) window.open(u, '_blank');
                           }}
@@ -623,7 +623,7 @@ export default function OpsAlertsPage() {
                             <Button
                               size="small"
                               onClick={() => {
-                                // C-007：AM 深链走白名单；无合法基址（相对/非法 scheme）不弹窗。
+                                // C-007: Alertmanager deep links go through the whitelist; without a legal base URL (relative/illegal scheme) no dialog opens.
                                 const u = safeExternalHref(
                                   (cfg?.alertmanagerUrl || '').replace(/\/$/, '') +
                                     `/#/silences/${encodeURIComponent(r.id)}`,
@@ -938,7 +938,7 @@ export default function OpsAlertsPage() {
               {typeof (detail.annotations || {}).runbook_url === 'string' && (
                 <Button
                   onClick={() => {
-                    // C-007：runbook 外链走白名单；javascript:/data: 等不弹窗。
+                    // C-007: runbook external links go through the whitelist; javascript:/data: and friends never open the dialog.
                     const u = safeExternalHref((detail.annotations || {}).runbook_url as string);
                     if (u) window.open(u, '_blank');
                   }}

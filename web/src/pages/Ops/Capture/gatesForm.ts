@@ -1,11 +1,11 @@
 /**
- * capture.gates 三段闸表单的纯数据层（web 侧镜像 agents/capture/config
- * Gates + gate.*Rule 形状；列集变更需两侧同步）。
+ * The pure data layer of the capture.gates three-section gates form (the web side mirrors agents/capture/config's
+ * Gates + gate.*Rule shapes; a column-set change needs syncing on both sides).
  *
- * 定位：表单是 JSON 生产者——所有编辑最终都序列化回 capture.gates wire
- * JSON，走既有的 updateContent → 校验/发布链（校验真值与发布路径零改动）。
- * parse 容错（存量内容缺段/类型漂移时兜底空值），serialize 恒输出全四段
- * （空数组 = 只采不限，与 agent 配置文件语义一致）。
+ * Positioning: the form is a JSON producer -- every edit ultimately serializes back into the capture.gates wire
+ * JSON and goes through the existing updateContent -> validate/publish chain (the validation truth and publish path stay untouched).
+ * parse is forgiving (missing sections/type drift in legacy content falls back to empty values), serialize always outputs all four sections
+ * (empty arrays = capture-all with no limits, matching the agent config file's semantics).
  */
 export type GateSeverity = 'warn' | 'critical';
 
@@ -77,11 +77,11 @@ export interface GatesFormState {
   eventOps: string[];
 }
 
-// ops 闭集（gate.checkOps / filter.NewEventFilter 同一约束）
+// The closed ops set (the same constraint as gate.checkOps / filter.NewEventFilter)
 export const GATE_OPS = ['insert', 'update', 'delete'] as const;
 export const GATE_SEVERITIES = ['warn', 'critical'] as const;
 
-/** 宽容取串：非串值兜底空（存量手写 JSON 的类型漂移不炸表单）。 */
+/** Lenient string take: non-string values fall back to empty (type drift in legacy hand-written JSON never breaks the form). */
 function asString(v: unknown): string {
   return typeof v === 'string' ? v : '';
 }
@@ -110,7 +110,7 @@ function asArray(v: unknown): unknown[] {
   return Array.isArray(v) ? v : [];
 }
 
-/** capture.gates JSON → 表单状态（坏 JSON 抛错由调用方拦在模式切换外）。 */
+/** capture.gates JSON -> form state (bad JSON throws; the caller blocks it outside the mode switch). */
 export function parseGatesForm(content: string): GatesFormState {
   const root = asRecord(JSON.parse(content || '{}'));
   const reconcile = asRecord(root.reconcile);
@@ -189,7 +189,7 @@ export function parseGatesForm(content: string): GatesFormState {
   };
 }
 
-/** 表单状态 → capture.gates wire JSON（恒输出全四段；两空格缩进）。 */
+/** Form state -> capture.gates wire JSON (always outputs all four sections; two-space indent). */
 export function serializeGatesForm(s: GatesFormState): string {
   return JSON.stringify(
     {
@@ -207,7 +207,7 @@ export function serializeGatesForm(s: GatesFormState): string {
   );
 }
 
-/** 空状态（未发布/空内容时的表单初始态）。 */
+/** The empty state (the form's initial state when nothing is published or content is empty). */
 export function emptyGatesForm(): GatesFormState {
   return {
     reconcile: [],
@@ -219,7 +219,7 @@ export function emptyGatesForm(): GatesFormState {
   };
 }
 
-/** 分钟数（0-1439）→ HH:mm（表格列展示）。 */
+/** Minutes (0-1439) -> HH:mm (for the table column display). */
 export function minutesToHHmm(min: number): string {
   const m = Math.max(0, Math.min(1439, Math.floor(min)));
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
