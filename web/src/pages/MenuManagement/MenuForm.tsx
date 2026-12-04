@@ -8,7 +8,7 @@ import type { MenuItem } from '@/services/api/menu';
 import { MENU_ICON_NAMES, resolveMenuIcon } from '@/utils/menuIcon';
 import { localizedText } from '@/utils/localizedText';
 
-/** TreeSelect treeData 节点（value/title/children 结构即满足 antd 契约）。 */
+/** A TreeSelect treeData node (the value/title/children structure alone satisfies antd's contract). */
 interface ParentOption {
   value: number;
   title: string;
@@ -17,7 +17,7 @@ interface ParentOption {
 
 export interface MenuFormValues {
   menuKey: string;
-  /** 0 = 顶级菜单。 */
+  /** 0 = a top-level menu. */
   parentId: number;
   labels: LocalizedText;
   icon?: string;
@@ -28,11 +28,11 @@ export interface MenuFormValues {
 
 export interface MenuFormProps {
   open: boolean;
-  /** null = 新建；非 null = 编辑该菜单。 */
+  /** null = create; non-null = edit that menu. */
   editing: MenuItem | null;
-  /** 当前全部菜单（父菜单候选）。 */
+  /** All current menus (the parent-menu candidates). */
   items: MenuItem[];
-  /** 新建子菜单时的预选父级。 */
+  /** The preselected parent when creating a child menu. */
   presetParentId?: number;
   onOpenChange: (open: boolean) => void;
   onSubmit: (values: MenuFormValues) => Promise<boolean>;
@@ -40,7 +40,7 @@ export interface MenuFormProps {
 
 const MENU_KEY_PATTERN = /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/;
 
-/** 收集 id 及其全部子孙 id（编辑时这些节点不能作为父菜单候选）。 */
+/** Collects the id and all its descendant ids (while editing, these nodes cannot be parent-menu candidates). */
 function collectSubtreeIds(nodes: MenuItem[]): Set<number> {
   const out = new Set<number>();
   const walk = (list: MenuItem[]) => {
@@ -67,7 +67,7 @@ function buildParentTreeData(
     }));
 }
 
-/** MenuForm 菜单新建/编辑弹窗（ModalForm + LocalizedTextEditor）。 */
+/** The MenuForm menu create/edit modal (ModalForm + LocalizedTextEditor). */
 export default function MenuForm({
   open,
   editing,

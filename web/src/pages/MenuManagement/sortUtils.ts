@@ -1,12 +1,12 @@
 import type { MenuItem } from '@/services/api/menu';
 
 /**
- * 菜单树拖拽排序的纯逻辑计算：把 antd Tree 的 onDrop 语义翻译成
- * 受影响节点的新 (parentId, sortOrder) 列表，供 API 顺序提交。
- * 纯函数无副作用，便于单元测试。
+ * Pure logic for menu-tree drag sorting: translates antd Tree's onDrop semantics into
+ * a list of new (parentId, sortOrder) pairs for the affected nodes, submitted to the API in order.
+ * Pure functions with no side effects, easy to unit test.
  */
 
-/** MenuTree 归一后的放置语义。 */
+/** The placement semantics after MenuTree's normalization. */
 export type DropPosition = 'before' | 'after' | 'inside';
 
 export interface DragDropPlan {
@@ -15,7 +15,7 @@ export interface DragDropPlan {
   position: DropPosition;
 }
 
-/** 单个节点的新位置（parentId=null 表示顶级）。 */
+/** One node's new position (parentId=null means top level). */
 export interface SortUpdate {
   id: number;
   parentId: number | null;
@@ -39,7 +39,7 @@ function flatten(items: MenuItem[]): Map<number, FlatNode> {
   return out;
 }
 
-/** dropKey 是否是 dragKey 的子孙（拖入自身子树会成环，必须拒绝）。 */
+/** Whether dropKey is a descendant of dragKey (dropping into one's own subtree forms a cycle and must be rejected). */
 function isDescendant(items: MenuItem[], ancestorKey: number, targetKey: number): boolean {
   const ancestor = flatten(items).get(ancestorKey)?.node;
   if (!ancestor) return false;
@@ -49,8 +49,8 @@ function isDescendant(items: MenuItem[], ancestorKey: number, targetKey: number)
 }
 
 /**
- * 计算拖拽后的位置更新。返回 null 表示非法或无操作；
- * 返回列表覆盖受影响父级的全部子节点（顺序号重排为 1..n）。
+ * Computes the position updates after a drag. A null return means illegal or a no-op;
+ * a returned list covers all children of the affected parents (order numbers renumbered to 1..n).
  */
 export function computeDragUpdates(items: MenuItem[], plan: DragDropPlan): SortUpdate[] | null {
   const flat = flatten(items);
@@ -60,7 +60,7 @@ export function computeDragUpdates(items: MenuItem[], plan: DragDropPlan): SortU
   if (plan.dragKey === plan.dropKey) return null;
   if (isDescendant(items, plan.dragKey, plan.dropKey)) return null;
 
-  // 以「父级 → 有序子节点列表」的快照模拟移动
+  // Simulates the move over a snapshot of "parent -> ordered child list"
   const childrenLists = new Map<number | null, MenuItem[]>();
   const collect = (nodes: MenuItem[], parent: number | null) => {
     childrenLists.set(parent, [...nodes]);
@@ -95,7 +95,7 @@ export function computeDragUpdates(items: MenuItem[], plan: DragDropPlan): SortU
     list.forEach((node, index) => {
       const next: SortUpdate = { id: node.id, parentId: parent, sortOrder: index + 1 };
       const before = flat.get(node.id);
-      // 过滤无变化节点：parentId 与 sortOrder 均未变则无需提交
+      // Filters out unchanged nodes: if neither parentId nor sortOrder changed, nothing needs submitting
       if (before && before.parent === next.parentId && before.node.sortOrder === next.sortOrder) {
         return;
       }
