@@ -4,10 +4,10 @@ import { FormattedMessage, useIntl } from '@umijs/max';
 import type { ExtensionCatalogItem } from '@/services/api/extensions';
 
 /**
- * 扩展商店管理动作弹窗（OPEN-ISSUES #46 批次 3 写路径的 UI 接线）：
- * CatalogRegisterModal 登记扩展 / ReleasePublishModal 发布版本。
- * 两弹窗均为受控开关 + 父组件持提交逻辑；表单校验为前端预检，
- * 后端仍做闭集/形态校验（重复登记 409、坏 semver 400 透出 message）。
+ * Extension store management action modals (the UI wiring of OPEN-ISSUES #46 batch 3's write paths):
+ * CatalogRegisterModal registers an extension / ReleasePublishModal publishes a version.
+ * Both modals are controlled switches with the parent holding the submit logic; form validation is a frontend
+ * pre-check, and the backend still validates the closed set/shape (a duplicate registration surfaces 409, a bad semver 400, message passed through).
  */
 
 export type CatalogRegisterValues = {
@@ -69,7 +69,7 @@ export function CatalogRegisterModal({
       confirmLoading={confirmLoading}
       onCancel={onClose}
       onOk={() => {
-        // 校验失败即 inline 报错，属正常 UX 流程，吞掉 rejection 防未处理告警。
+        // A validation failure reports inline as part of the normal UX flow; swallow the rejection to avoid an unhandled-rejection warning.
         void form
           .validateFields()
           .then((v) => onSubmit(v))
@@ -85,7 +85,7 @@ export function CatalogRegisterModal({
             { required: true },
             {
               pattern: /^[a-z0-9][a-z0-9._-]*$/,
-              // trim 后再校验（提交载荷也 trim，两侧一致）。
+              // Validate after trim (the submit payload trims too, keeping both sides consistent).
               transform: (v: string | undefined) => (v ?? '').trim(),
               message: intl.formatMessage({
                 id: 'pages.extensionsStore.manage.extensionIdPattern',
@@ -176,7 +176,7 @@ export function ReleasePublishModal({
       confirmLoading={confirmLoading}
       onCancel={onClose}
       onOk={() => {
-        // 校验失败即 inline 报错，属正常 UX 流程，吞掉 rejection 防未处理告警。
+        // A validation failure reports inline as part of the normal UX flow; swallow the rejection to avoid an unhandled-rejection warning.
         void form
           .validateFields()
           .then((v) => onSubmit(v))

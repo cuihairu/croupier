@@ -22,9 +22,9 @@ export default function ExecutionOptions(props: ExecutionOptionsProps) {
   const { route, targetServiceId, hashKey, asyncMode } = props;
   const intl = useIntl();
 
-  // 路由 × 执行模式合法性矩阵（与服务端 validateInvokeRoute 一致）：
-  // broadcast 仅支持同步调用（异步广播被服务端 400 拒绝）；
-  // targeted / hash 对同步与异步任务均有效。
+  // The route x execution-mode validity matrix (consistent with the server's validateInvokeRoute):
+  // broadcast supports synchronous calls only (async broadcast is rejected by the server with a 400);
+  // targeted / hash are valid for both sync calls and async tasks.
   const routeOptions = useMemo(
     () => [
       {
@@ -60,7 +60,7 @@ export default function ExecutionOptions(props: ExecutionOptionsProps) {
     [asyncMode, intl],
   );
 
-  // 切到异步任务时若停留在 broadcast，自动回落负载均衡（避免必然 400 的组合）。
+  // When switching to an async task while still on broadcast, fall back to load balancing automatically (avoids a guaranteed-400 combination).
   useEffect(() => {
     if (asyncMode && route === 'broadcast') {
       props.onRouteChange('lb');
