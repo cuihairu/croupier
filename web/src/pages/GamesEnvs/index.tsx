@@ -13,11 +13,11 @@ import {
 } from '@/services/api/envs';
 import { getScope, subscribeScope } from '@/stores/scope';
 
-// 游戏本体的新增/编辑已迁出本页：见 /system/games 独立页面（games:write 权限）。
+// Game create/edit has moved off this page: see the standalone /system/games page (games:write permission).
 export default function GamesEnvsPage() {
   const { message, modal } = App.useApp();
   const intl = useIntl();
-  // useIntl 的 mock 每渲染返回新实例；回调内取文案走 ref，避免 intl 进 loadEnvs 依赖触发重复请求
+  // useIntl's mock returns a new instance on every render; callbacks fetch copy via a ref, keeping intl out of loadEnvs's dependencies to avoid duplicate requests
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const access = useAccess();
@@ -33,10 +33,10 @@ export default function GamesEnvsPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [editing, setEditing] = useState<GameEnv | null>(null);
 
-  // 游戏数据源与全局选择器同源：/profile/games 授权视图（admin 全量、其余按
-  // admin_game_env_scopes 过滤）。页面不再消费全量 /games 列表、不提供游离于
-  // 全局选择器的游戏切换——目标游戏恒等于 scope.gameId（业务 game_id），
-  // 后端环境端点对该 (game, env) 再做一道授权校验。
+  // The game data source shares origin with the global selector: the /profile/games authorized view (admin sees all, others are
+  // filtered by admin_game_env_scopes). The page no longer consumes the full /games list and offers no game switching
+  // independent of the global selector -- the target game always equals scope.gameId (the business game_id),
+  // and the backend environment endpoint does one more authorization check on that (game, env).
   const loadGames = useCallback(async () => {
     const resp = await listMyGames();
     setGames(resp.games || []);
@@ -84,7 +84,7 @@ export default function GamesEnvsPage() {
     };
   }, []);
 
-  // scope.gameId 是业务 game_id（=Name）；授权视图的 name 同源，直接寻址
+  // scope.gameId is the business game_id (=Name); the authorized view's name shares the same origin, so it addresses directly
   const current = useMemo(
     () => games.find((g) => Boolean(g.name) && g.name === scopeGameId),
     [games, scopeGameId],
@@ -150,7 +150,7 @@ export default function GamesEnvsPage() {
       loadEnvs(currentKey);
       return true;
     } catch {
-      // 原实现无本地弹错（全局拦截器已 toast），失败时弹窗保持开启
+      // The original implementation had no local error popup (the global interceptor already toasts); on failure the modal stays open
       return false;
     }
   };
@@ -162,7 +162,7 @@ export default function GamesEnvsPage() {
       loadEnvs(currentKey);
       return true;
     } catch {
-      // 原实现无本地弹错（全局拦截器已 toast），失败时弹窗保持开启
+      // The original implementation had no local error popup (the global interceptor already toasts); on failure the modal stays open
       return false;
     }
   };
@@ -335,8 +335,8 @@ export default function GamesEnvsPage() {
           },
         }}
         layout="vertical"
-        // destroyOnHidden 使弹窗每次关闭即卸载表单，重开时按最新 editing
-        // 重新挂载，取代原「挂载后 setFieldsValue 回填」的 useEffect 预填
+        // destroyOnHidden unmounts the form each time the modal closes; on reopen it remounts from the latest editing record,
+        // replacing the old "mount then setFieldsValue backfill" useEffect prefill
         initialValues={editing ?? undefined}
         onFinish={onEdit}
       >

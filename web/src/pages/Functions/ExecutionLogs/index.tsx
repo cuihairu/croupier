@@ -54,7 +54,7 @@ function toLocalInput(value: Date): string {
   )}:${pad(value.getMinutes())}:${pad(value.getSeconds())}`;
 }
 
-/** 从失败记录的 responseBody 中提取失败原因（写入端约定 responseBody={"error": ...}）。 */
+/** Extracts the failure reason from the failed record's responseBody (the writer-side contract is responseBody={"error": ...}). */
 function extractErrorReason(body: unknown): string {
   if (body && typeof body === 'object' && 'error' in (body as Record<string, unknown>)) {
     const err = (body as Record<string, unknown>).error;
@@ -64,18 +64,18 @@ function extractErrorReason(body: unknown): string {
   return '';
 }
 
-/** 执行留痕（管理员审计视角）：全量执行记录按操作人/函数/来源/状态/时间过滤。 */
+/** Execution audit trail (admin audit view): full execution records filtered by operator/function/source/status/time. */
 export default function ExecutionLogsPage() {
   const intl = useIntl();
   const { message } = App.useApp();
   const actionRef = useRef<ActionType | undefined>(undefined);
   const [loadError, setLoadError] = useState('');
-  // 高频筛选默认展示；Trace ID / 时间范围低频，收进「更多筛选」减少常驻占位
+  // High-frequency filters are shown by default; Trace ID / time range are low-frequency, tucked into "More filters" to cut permanent placeholders
   const [advancedOpen, setAdvancedOpen] = useState(false);
-  // 服务端分页总数：供概览指标与筛选栏结果计数
+  // Server-side pagination total: feeds the overview metrics and the filter-bar result count
   const [total, setTotal] = useState(0);
 
-  // 全局 scope 切换 → scopeKey 变化 → ProTable 因 params 变化重发请求（#33 族）
+  // Global scope switch -> scopeKey changes -> ProTable re-sends the request because params changed (#33 family)
   const { scopeKey } = useScope();
   const [actor, setActor] = useState('');
   const [functionId, setFunctionId] = useState('');
@@ -211,7 +211,7 @@ export default function ExecutionLogsPage() {
       ),
     },
     {
-      // 页面执行的记录展示所属页面 Key，调用链路溯源到发起页面
+      // Records of page executions show the owning page key, tracing the call chain back to the originating page
       title: intl.formatMessage({
         id: 'pages.functionsExecutionLogs.column.pageKey',
         defaultMessage: '页面 Key',
@@ -393,7 +393,7 @@ export default function ExecutionLogsPage() {
             )}
             controls={
               <>
-                {/* #33：操作人选项由服务端聚合（distinct actor 全集 + 留痕条数） */}
+                {/* #33: operator options are aggregated server-side (the full distinct actor set + trail record counts) */}
                 <ServerOptionsSelect
                   placeholder={intl.formatMessage({
                     id: 'pages.functionsExecutionLogs.filter.actor',
@@ -402,8 +402,8 @@ export default function ExecutionLogsPage() {
                   value={actor || undefined}
                   onChange={(v) => {
                     setActor(v || '');
-                    // 筛选变化回第 1 页：params 变化与 setPageInfo 的双触发由
-                    // ProTable 内部 debounce + abort 合并，不会出现错序数据
+                    // Filter changes go back to page 1: the double trigger of params change and setPageInfo is merged by
+                    // ProTable's internal debounce + abort, so out-of-order data cannot appear
                     backToFirstPage();
                   }}
                   style={{ width: 160 }}
@@ -590,8 +590,8 @@ export default function ExecutionLogsPage() {
                       '暂无执行留痕。函数被调用或页面发起执行后，记录会出现在这里；可先确认对应函数是否已被调用。',
                   }),
             }}
-            // scopeKey 仅作为 ProTable 重发请求的触发器（request 不解构它，
-            // 不会漏进查询串）：顶栏切游戏 → 数据必须重拉（#33/#38 审计族）
+            // scopeKey only serves as the trigger for ProTable to re-send the request (request does not destructure it,
+            // so it never leaks into the query string): switching games in the top bar -> data must be re-fetched (#33/#38 audit family)
             params={{ actor, functionId, source, status, traceId, range, scopeKey }}
             request={async ({
               current = 1,
