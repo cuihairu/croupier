@@ -105,11 +105,11 @@ const PermissionsPage: React.FC = () => {
             key="edit"
             type="link"
             onClick={async () => {
-              // 先取权限再开窗：permDraft 与 editing 同批落 state，弹窗内容以
-              // 最新 draft 挂载。若先 setEditing，ModalForm 字段会在旧 draft
-              // （首次为 {}）上挂载而 initialValue 不再重放——编辑态
-              // verbs/scopes 恒空显示，且 tags 增删会整组覆盖 store 值，
-              // 提交即丢失既有 verbs/scopes/i18n（回归锁定见 __tests__）。
+              // Fetch the permission first, then open the dialog: permDraft and editing land in state in the same batch, so the dialog mounts with the
+              // newest draft. If setEditing ran first, the ModalForm fields would mount over the old draft
+              // ({} on the first open) and initialValue would not replay -- the edit state
+              // would show empty verbs/scopes forever, and tag add/remove would overwrite the whole store group,
+              // so submitting would lose the existing verbs/scopes/i18n (regression locked in __tests__).
               const perm = await fetchPermissions(r.id);
               setPermDraft(perm || {});
               setFormI18nKeys([]);
@@ -134,8 +134,8 @@ const PermissionsPage: React.FC = () => {
         dataSource={rows}
         pagination={{ pageSize: 10 }}
       />
-      {/* destroyOnHidden：表单实例随关闭销毁，重开按最新 permDraft 重新
-          挂载 initialValue——否则 form store 存活、二次编辑沿用首开的旧值 */}
+      {/* destroyOnHidden: the form instance is destroyed on close; on reopen it remounts initialValue from the newest
+          permDraft -- otherwise the form store survives and a second edit reuses the values from the first open */}
       <ModalForm
         modalProps={{ destroyOnHidden: true }}
         title={

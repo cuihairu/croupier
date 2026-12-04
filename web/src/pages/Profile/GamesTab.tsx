@@ -6,10 +6,10 @@ import type { ProfileGame } from '@/services/api/me';
 
 const { Text } = Typography;
 
-/** 我的项目（游戏）列表 Tab。 */
+/** The "my projects" (games) list tab. */
 export default function GamesTab({ games, loading }: { games: ProfileGame[]; loading: boolean }) {
   const intl = useIntl();
-  // 带 defaultMessage 的形式：新文案在旧 locale 里查不到时不会显示成裸 key
+  // The form with defaultMessage: new copy missing from an old locale never shows up as a bare key
   const formatMessage = useCallback(
     (id: string, fallback?: string) => intl.formatMessage({ id, defaultMessage: fallback }),
     [intl],
@@ -20,9 +20,9 @@ export default function GamesTab({ games, loading }: { games: ProfileGame[]; loa
         dataSource={games}
         locale={{ emptyText: formatMessage('profile.games.empty') }}
         renderItem={(game) => {
-          // 后端未升级（无 accessLevel）时按 permissions 推断，并保证**任何情况下
-          // 都不会渲染出空白的权限区**——空白既可能是「全部」也可能是「没有」，
-          // 用户无从判断，只能当成 bug。
+          // When the backend is not yet upgraded (no accessLevel), infer from permissions, and guarantee that **under no circumstance
+          // will a blank permission section render** -- blank could mean either "all" or "none",
+          // and the user cannot tell which, so it would only read as a bug.
           const perms = game.permissions || [];
           const level: 'full' | 'scoped' | 'none' =
             game.accessLevel ??
@@ -64,7 +64,7 @@ export default function GamesTab({ games, loading }: { games: ProfileGame[]; loa
                           )}
                         </Space>
                         {level === 'none' ? (
-                          // 空列表必须给出解释：留白会被当成 bug（BUG-018）
+                          // An empty list must come with an explanation: blank space reads as a bug (BUG-018)
                           <Text type="secondary">
                             {formatMessage(
                               'profile.games.permissions.none.hint',
