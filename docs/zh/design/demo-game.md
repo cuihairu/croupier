@@ -135,6 +135,11 @@ original 指纹（`orig:s2:<role>`），`mergedAt` 钉在目标玩家的创建�
   只有数量与派生属性随 N 变化。
 - 同 N 重跑 no-op；不同 N 被拒绝，除非 `-reseed` 清库重播。
 - 种子 7：26 玩家（含 DGR-004 身份数据集）、30 订单、12 封禁、邮件/活动集合——E2E 与截图依赖它。
+- 边界访问样本（DGR-010）：`store.BoundaryVisitSamples(anchorMS)` 在种子旁构建一套确定的 17 行
+  事件样本（不进种子——种子行数受漂移锁保护）。月界/跨年行随锚点相对偏移；DST 行按锚点年份的
+  美国切换规则生成（fall-back 重复 1 点墙钟、spring-forward 跳过它），覆盖 Asia/Shanghai
+  （UTC+8）、America/New_York（UTC-5）、America/Los_Angeles。每行携带带实际时区偏移的 RFC3339
+  时间戳加 IANA 时区标签，供 DATA-005 留存口径演练月界/时界/DST 切分不丢不重。
 
 ## 5. 运行
 

@@ -164,6 +164,14 @@ and the oplog entry joinable by that key (`ops.query`).
 - Same N re-run is a no-op; a different N is rejected unless `-reseed` wipes and re-seeds.
 - Seed 7: 26 players (with the DGR-004 identity dataset), 30 orders, 12 bans, mail/activity
   sets — the E2E and screenshots rely on it.
+- Boundary visit samples (DGR-010): `store.BoundaryVisitSamples(anchorMS)` builds a deterministic
+  17-row event sample set next to the seed (not part of it — the seeded row counts stay
+  drift-locked). Month-boundary and cross-year rows are anchor-relative; DST rows follow the US
+  transition rule for the anchor year (fall-back repeats the 1:00 wall hour, spring-forward skips
+  it) across Asia/Shanghai (UTC+8), America/New_York (UTC-5) and America/Los_Angeles. Each row
+  carries an RFC3339 timestamp with the zone offset actually in force plus the IANA zone label,
+  so the DATA-005 retention 口径 can be drilled for month/timezone/DST day-splitting with no
+  loss or duplication.
 
 ## 5. Running It
 
