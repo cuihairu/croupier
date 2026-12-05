@@ -1,4 +1,4 @@
-// 聚合 en-US 全部命名空间文件（umi 只发现根级 en-US.ts，子目录必须在此显式接线）
+// Aggregates all en-US namespace files (umi only discovers the root-level en-US.ts; subdirectories must be wired up explicitly here)
 import adminLogs from './en-US/adminLogs';
 import analyticsBehavior from './en-US/analyticsBehavior';
 import analyticsInvocations from './en-US/analyticsInvocations';

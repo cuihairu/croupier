@@ -1,4 +1,4 @@
-// pages.analyticsBehavior.* — Analytics/Behavior 与漏斗预设
+// pages.analyticsBehavior.* - Analytics/Behavior and funnel presets
 export default {
   'pages.analyticsBehavior.adoption.baseline': 'Baseline ({per}): {baseline}',
   'pages.analyticsBehavior.adoption.breakdown.column.baseline': 'Baseline',
