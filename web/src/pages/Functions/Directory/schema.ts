@@ -39,8 +39,8 @@ export type DirectoryPageSchema = {
   }>;
 };
 
-// 展示 label/tooltip/title 经 getIntl 求值（SelectLang 切换语言会整页刷新
-// 重新求值，先例 services/api/bugs.ts）；key/icon 是行为契约，保持不动
+// Display label/tooltip/title are evaluated via getIntl (SelectLang language switches reload the whole page
+// and re-evaluate, precedent services/api/bugs.ts); key/icon are the behavior contract and stay untouched
 const intl = getIntl();
 
 export const DIRECTORY_PAGE_SCHEMA: DirectoryPageSchema = {

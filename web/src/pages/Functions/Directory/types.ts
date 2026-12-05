@@ -11,11 +11,11 @@ export type SummaryRow = {
   operation?: string;
   tags?: string[];
   version?: string;
-  /** 函数级最低 SDK 版本门槛（未配置为 undefined） */
+  /** The function-level minimum SDK version gate (undefined when not configured) */
   minVersion?: string;
   /**
-   * 开放范围摘要：open=开放该函数的环境数、total=已保存白名单的环境数。
-   * undefined=白名单拉取失败（未知）；total=0=该游戏默认开放（未配置白名单）。
+   * Open-scope summary: open = the number of envs exposing this function, total = the number of envs with a saved whitelist.
+   * undefined = the whitelist fetch failed (unknown); total = 0 = the game is open by default (no whitelist configured).
    */
   assignmentScope?: { open: number; total: number };
 };
