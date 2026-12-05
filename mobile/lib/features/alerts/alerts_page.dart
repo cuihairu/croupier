@@ -1,5 +1,5 @@
-/// 告警列表页（设计稿 §2.2）：level/status 筛选芯片 + 分页 +
-/// 静默（duration 分钟 + reason 必填）+ 静默规则只读弹层。
+/// The alerts list page (design doc section 2.2): level/status filter chips + pagination +
+/// muting (a duration in minutes + a required reason) + the read-only mute-rules sheet.
 library;
 
 import 'package:flutter/material.dart';
@@ -262,7 +262,7 @@ class _AlertsPageState extends ConsumerState<AlertsPage> {
   }
 }
 
-/// level 色阶：critical 红 / warning 橙 / info 蓝 / 未知灰。
+/// The level color scale: critical red / warning orange / info blue / unknown gray.
 Color _levelColor(String level) => switch (level) {
   'critical' => Colors.red,
   'warning' => Colors.orange,
