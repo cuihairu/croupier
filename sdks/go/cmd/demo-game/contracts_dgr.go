@@ -26,6 +26,8 @@ var dgrExtensionIDs = []string{
 	"mail_task.recipients",    // DGR-005
 	"player.roles_by_account", // DGR-004
 	"player.resolve_role",     // DGR-004
+	"oplog.list",              // DGR-006
+	"ops.query",               // DGR-006
 }
 
 // refundCredentialSchema is one exactly-once refund receipt.
@@ -66,6 +68,16 @@ const identityRedirectSchema = `{"type":"object","properties":{"id":{"type":"str
 // resolution state per (roleId, optional serverId) query.
 const identityResolveSchema = `{"type":"object","properties":{"resolution":{"type":"string","enum":["current","merged","ambiguous","not_found"]},"players":{"type":"array","items":` + identityPlayerSchema + `},"redirect":{"type":["object","null"]}},"required":["resolution","players"]}`
 
+// opLogEntrySchema is one committed write operation in the operation log
+// (DGR-006): keyed by the resolved operationId, one entry per committed
+// execution — replays append nothing.
+const opLogEntrySchema = `{"type":"object","properties":{"id":{"type":"string"},"op":{"type":"string"},"operationId":{"type":"string"},"operator":{"type":"string"},"target":{"type":"string"},"result":{"type":"string"},"inputSummary":{"type":"string"},"at":{"type":"string","format":"date-time"}},"required":["id","op","operationId","at"]}`
+
+// opsQueryViewSchema is the ops.query output: the operation's oplog entries
+// joined with its audit rows and credential rows (ledger / mail recipients /
+// refund credentials) into one timeline.
+const opsQueryViewSchema = `{"type":"object","properties":{"operationId":{"type":"string"},"entries":{"type":"array","items":` + opLogEntrySchema + `},"audit":{"type":"array","items":{"type":"object"}},"credentials":{"type":"object","properties":{"ledger":{"type":"array","items":` + balanceEntrySchema + `},"mailRecipients":{"type":"array","items":` + mailRecipientSchema + `},"refunds":{"type":"array","items":` + refundCredentialSchema + `}}}},"required":["operationId","entries","audit","credentials"]}`
+
 // dgrFunctionDefinitions returns the extension surface.
 func dgrFunctionDefinitions(st *store.Store) []gameDefinition {
 	return []gameDefinition{
@@ -100,5 +112,12 @@ func dgrFunctionDefinitions(st *store.Store) []gameDefinition {
 		// view carries the original fingerprint and merge version so the
 		// GAME-008 TargetRef chain can drill all three states.
 		{croupier.FunctionDescriptor{ID: "player.resolve_role", Version: "1.0.0", Resource: "player", Operation: "resolve_role", Capability: "item_query", Execution: "sync", Risk: "safe", Enabled: true, InputSchema: `{"type":"object","properties":{"roleId":{"type":"string"},"serverId":{"type":"string"}},"required":["roleId"]}`, OutputSchema: identityResolveSchema}, st.ResolveRole},
+		// oplog.list pages the operation log newest-first (DGR-006): one
+		// entry per committed write execution, filters on op and operationId.
+		{croupier.FunctionDescriptor{ID: "oplog.list", Version: "1.0.0", Resource: "oplog", Operation: "list", Capability: "collection_query", Execution: "sync", Risk: "safe", Enabled: true, InputSchema: listInputSchema(`"op":{"type":"string"},"operationId":{"type":"string"}`), OutputSchema: collectionSchema(opLogEntrySchema)}, st.OpLogList},
+		// ops.query is the authoritative per-operation timeline (DGR-006):
+		// oplog entry + audit rows + credential rows sharing the operationId,
+		// the GAME-010 audit chain's game-side comparison view.
+		{croupier.FunctionDescriptor{ID: "ops.query", Version: "1.0.0", Resource: "ops", Operation: "query", Capability: "item_query", Execution: "sync", Risk: "safe", Enabled: true, InputSchema: `{"type":"object","properties":{"operationId":{"type":"string"}},"required":["operationId"]}`, OutputSchema: opsQueryViewSchema}, st.OpsQuery},
 	}
 }

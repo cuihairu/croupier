@@ -65,6 +65,13 @@ gameops-demo 集合 == demo-game 集合 == 模板集合（33 个 binding ID）+ 
   命中合服时返回重定向视图（original 指纹、merge 版本）与合并后玩家。存活匹配优先于重定向，
   两个服仍共存的号先读出 ambiguous。玩家行携带增量键 `roleId` / `accountId`（基础
   `playerSchema` 与 gameops-demo 保持逐字一致，新键由扩展 schema 记载）。
+- `oplog.list` / `ops.query`（DGR-006）：操作日志读面。每个已提交的写执行追加一条以解析后的
+  `operationId` 为键的 `demo_oplog` 条目——与变更本身一样 exactly-once（重放不追加；提交失败
+  时条目随快照一并回滚）。`oplog.list` 按新到旧分页（`op` / `operationId` 过滤）；`ops.query`
+  把一次操作的完整时间线拼起来——oplog 条目、被补写同一 `operationId` 的审计行、凭据行
+  （余额流水、邮件收件人、退款凭据）——即 GAME-010 审计链的游戏侧对照视图。条目含操作类型、
+  入参摘要（去掉 `operationId` 后的 payload，512 字符截断）、对象、结果与时间；对象取自该操作
+  的审计行，无审计行时（`player.*` 族不推审计）回落到回执里的对象 id。
 
 ## 3. Exactly-Once 存储
 
@@ -83,6 +90,7 @@ gameops-demo 集合 == demo-game 集合 == 模板集合（33 个 binding ID）+ 
 | `demo_balance_ledger` | 只追加的余额流水（DGR-003）：每笔金币变动一行                     |
 | `demo_mail_recipients` | 逐收件人发放凭据（DGR-005），键 (task, player)                  |
 | `demo_identity_redirects` | 合服重定向（DGR-004）：老 (服, 角色号) → 新玩家              |
+| `demo_oplog`       | 操作日志（DGR-006）：每个已提交写执行一条                                |
 | `demo_meta`        | 种子标记与 report 运行序列                                           |
 
 协议（每个变更 handler，单事务）：
@@ -114,6 +122,10 @@ Fail 释放之外的「结果未知」收敛同样归 GAME-010。
 original 指纹（`orig:s2:<role>`），`mergedAt` 钉在目标玩家的创建时刻——新种子与存量库回填
 产出完全相同的行。先于本表播种的库在加载时一次性修复（幂等键 `identity.backfill`）：角色号
 默认取玩家 id，基础 fixture 玩家重新归入账号组，合服行重新物化。
+
+操作日志（DGR-006）：写链在与变更同一个事务里追加一条 `demo_oplog` 条目——重放的执行不追加、
+提交失败时条目随快照回滚，因此日志恰好等于已提交写集合。同一次执行追加的审计行会被补写
+`operationId`，审计行与 oplog 条目由此可按该键关联（`ops.query`）。
 
 ## 4. 确定性种子
 
@@ -254,3 +266,6 @@ demo-game 内置确定性故障注入面，供平台侧重试 / 幂等 / 未知�
    幂等补种缺失的烘焙条目（已存在的游戏绝不修改；被刻意删除的烘焙条目重启会被重建，在意此语义时
    保持开关关闭）。dashboard 手建 scope 已支持显式连字符 gameId（GAME-013）；名称派生的回落路径
    仍把 `-` 归一成 `_`。
+11. 操作日志（DGR-006）只记录携带该能力的二进制上执行的写——不回填 DGR-006 之前的历史，升级后
+   的库 oplog 从空开始、自首次写入起增长。`report.generate` 不在 oplog 路径上：它是唯一的
+   task-mode 契约，幂等归平台任务层管。入参摘要 512 字符截断；完整入参留在调用方的请求里。

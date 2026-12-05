@@ -77,6 +77,16 @@ Beyond the locked base, demo-game serves a small extension surface in `contracts
   win over redirects, so a number two servers still host reads ambiguous first. Player rows
   carry the additive `roleId` / `accountId` keys (the base `playerSchema` stays verbatim with
   gameops-demo; the extension schemas document the new keys).
+- `oplog.list` / `ops.query` (DGR-006): the operation-log read surface. Every committed write
+  execution appends one `demo_oplog` entry keyed by its resolved `operationId` — exactly once,
+  like the mutation itself (replays append nothing; a failed commit rolls the entry back with
+  the snapshot). `oplog.list` pages entries newest-first (`op` / `operationId` filters);
+  `ops.query` assembles one operation's full timeline — the oplog entry, the audit rows patched
+  to carry the same `operationId`, and the credential rows (balance ledger, mail recipients,
+  refund credentials) — the GAME-010 audit chain's game-side comparison view. Entries carry the
+  operation type, input summary (payload minus `operationId`, truncated at 512 chars), target,
+  result and time; targets derive from the operation's audit row, falling back to the receipt's
+  object id (the `player.*` family pushes no audit rows).
 
 ## 3. Exactly-Once Store
 
@@ -95,6 +105,7 @@ Tables (all prefixed `demo_`, gorm AutoMigrate — this is a demo-owned database
 | `demo_balance_ledger` | Append-only balance ledger (DGR-003): one row per gold movement       |
 | `demo_mail_recipients` | Per-recipient delivery credentials (DGR-005), keyed (task, player)  |
 | `demo_identity_redirects` | Server-merge redirects (DGR-004): old (server, role) → new player |
+| `demo_oplog`       | Operation log (DGR-006): one entry per committed write execution         |
 | `demo_meta`        | Seed marker and report run sequence                                      |
 
 Protocol (every mutation handler, one transaction):
@@ -136,6 +147,12 @@ same role number `30001` live on s2 and s3 as two different people — the ambig
 backfills emit identical rows. Databases seeded before this table existed are repaired once
 at load (idempotency key `identity.backfill`): role ids default to the player id, base
 fixture players rejoin their account groups, and the merge rows are re-materialized.
+
+Operation log (DGR-006): the write chain appends one `demo_oplog` entry inside the same
+transaction as the mutation — replayed executions append nothing and commit failures roll the
+entry back with the snapshot, so the log holds exactly the set of committed writes. Audit rows
+appended by the same execution are patched to reference the `operationId`, making audit rows
+and the oplog entry joinable by that key (`ops.query`).
 
 ## 4. Deterministic Seed
 
@@ -299,3 +316,8 @@ needs a connection-reset hook the public SDK client does not expose;
    are never modified; a deliberately deleted baked entry is re-created on restart, so keep the
    flag off when that matters). Dashboard manual creation now accepts an explicit hyphenated
    gameId (GAME-013); the name-derived fallback still normalizes `-` to `_`.
+11. The operation log (DGR-006) records only writes executed on binaries that carry it — there
+   is no backfill of pre-DGR-006 history, so an upgraded database's oplog starts empty and
+   grows from the first write. `report.generate` stays off the oplog path: it is the single
+   task-mode contract and the platform task layer owns its idempotency. Input summaries are
+   truncated at 512 characters; full inputs remain with the caller's request.

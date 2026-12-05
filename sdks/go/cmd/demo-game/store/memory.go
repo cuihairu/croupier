@@ -33,6 +33,7 @@ func (b *memoryBackend) LoadAll() (LoadedState, error) {
 		Audit:             []OpRecord{},
 		Ledger:            []BalanceEntry{},
 		IdentityRedirects: []IdentityRedirect{},
+		OpLog:             []OpLogEntry{},
 	}, nil
 }
 

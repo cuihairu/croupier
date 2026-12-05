@@ -95,6 +95,10 @@ func (s *Store) write(op opKey, payload []byte, fn func(m map[string]any) (any, 
 		var receipt []byte
 		receipt, err = encodeJSON(out)
 		if err == nil {
+			// The oplog entry joins the mutation inside the same transaction
+			// (DGR-006): one entry per committed execution, rolled back with
+			// the snapshot when the commit fails.
+			s.appendOpLogLocked(op, begun, m, out)
 			err = s.commitWriteLocked(begun, receipt)
 			if err == nil {
 				return receipt, nil
@@ -133,15 +137,17 @@ func (s *Store) beginWriteLocked(op opKey, m map[string]any) (replay []byte, beg
 func (s *Store) commitWriteLocked(begun *begunTx, receipt []byte) error {
 	cur := s.snapshotLocked()
 	set := WriteSet{
-		Players:        cur.players,
-		Tasks:          cur.tasks,
-		Bans:           cur.bans,
-		Orders:         cur.orders,
-		Activities:     cur.activities,
-		Audit:          cur.opRecords,
-		MailRecipients: cur.mailRecipients,
-		Ledger:         cur.ledger,
-		Meta:           s.metaLocked(),
+		Players:           cur.players,
+		Tasks:             cur.tasks,
+		Bans:              cur.bans,
+		Orders:            cur.orders,
+		Activities:        cur.activities,
+		Audit:             cur.opRecords,
+		MailRecipients:    cur.mailRecipients,
+		Ledger:            cur.ledger,
+		IdentityRedirects: cur.identityRedirects,
+		OpLog:             cur.opLog,
+		Meta:              s.metaLocked(),
 	}
 	return s.backend.CommitOp(begun.key, receipt, set)
 }

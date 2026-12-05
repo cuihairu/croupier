@@ -40,6 +40,7 @@ type Store struct {
 	mailRecipients    []MailRecipient
 	ledger            []BalanceEntry
 	identityRedirects []IdentityRedirect
+	opLog             []OpLogEntry
 	opSeq             int
 	reportRunSeq      int
 	meta              MetaState
@@ -87,6 +88,7 @@ func (s *Store) load() error {
 	// replays each player's balance top-down.
 	s.ledger = loaded.Ledger
 	s.identityRedirects = loaded.IdentityRedirects
+	s.opLog = loaded.OpLog
 	// opSeq invariant: every pushed record op-demo-N is committed (append-only
 	// audit), so len == the highest N; the scan below is cheap insurance for
 	// hand-edited databases.
@@ -464,6 +466,7 @@ func (s *Store) snapshotLocked() snapshot {
 		mailRecipients:    cloneSlice(s.mailRecipients),
 		ledger:            cloneSlice(s.ledger),
 		identityRedirects: cloneSlice(s.identityRedirects),
+		opLog:             cloneSlice(s.opLog),
 		opSeq:             s.opSeq,
 	}
 }
@@ -478,6 +481,7 @@ func (s *Store) restoreLocked(snap snapshot) {
 	s.mailRecipients = snap.mailRecipients
 	s.ledger = snap.ledger
 	s.identityRedirects = snap.identityRedirects
+	s.opLog = snap.opLog
 	s.opSeq = snap.opSeq
 }
 

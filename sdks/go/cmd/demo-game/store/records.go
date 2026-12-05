@@ -118,11 +118,35 @@ type Order struct {
 }
 
 // RefundCredential is one completed refund execution on an order.
+// OperationID links the credential to the write chain operation that
+// produced it (DGR-006 oplog join); rows written before the field existed
+// simply omit it.
 type RefundCredential struct {
-	RefundID   string `json:"refundId"`
-	Amount     int64  `json:"amount"`
-	Reason     string `json:"reason,omitempty"`
-	RefundedAt string `json:"refundedAt"`
+	RefundID    string `json:"refundId"`
+	Amount      int64  `json:"amount"`
+	Reason      string `json:"reason,omitempty"`
+	RefundedAt  string `json:"refundedAt"`
+	OperationID string `json:"operationId,omitempty"`
+}
+
+// OpLogEntry is one committed write operation in the operation log
+// (demo_oplog, DGR-006): the caller-facing operation record keyed by the
+// resolved operationId (client-supplied or auto-generated). One entry per
+// committed execution — replays return the committed receipt and append
+// nothing. InputSummary is the compact input JSON without the operationId
+// key itself (it is the entry's key); audit records produced by the same
+// execution carry the operationId in their OperationID field, so the
+// ops.query view can join entries, audit rows and credential rows into one
+// timeline.
+type OpLogEntry struct {
+	EntryID      string `json:"id"` // <op>:<operationId>, unique
+	Op           string `json:"op"` // function id, e.g. "player.recharge"
+	OperationID  string `json:"operationId"`
+	Operator     string `json:"operator"`
+	Target       string `json:"target"`
+	Result       string `json:"result"`
+	InputSummary string `json:"inputSummary"`
+	At           string `json:"at"`
 }
 
 // ActivityVersion is one published config revision of an activity. Version
@@ -211,6 +235,7 @@ type snapshot struct {
 	mailRecipients    []MailRecipient
 	ledger            []BalanceEntry
 	identityRedirects []IdentityRedirect
+	opLog             []OpLogEntry
 	opSeq             int
 }
 
@@ -228,6 +253,7 @@ type WriteSet struct {
 	MailRecipients    []MailRecipient
 	Ledger            []BalanceEntry
 	IdentityRedirects []IdentityRedirect
+	OpLog             []OpLogEntry
 	Meta              MetaState
 }
 
@@ -244,5 +270,6 @@ type LoadedState struct {
 	MailRecipients    []MailRecipient
 	Ledger            []BalanceEntry
 	IdentityRedirects []IdentityRedirect
+	OpLog             []OpLogEntry
 	Meta              MetaState
 }

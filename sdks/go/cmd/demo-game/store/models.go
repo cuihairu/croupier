@@ -400,6 +400,40 @@ func (r demoIdentityRedirectRow) record() IdentityRedirect {
 	}
 }
 
+// demoOpLogRow is the append-only operation log (DGR-006). Seq is an
+// auto-increment rowid so reload ordering matches insertion; EntryID
+// ("<op>:<operationId>") is the unique business key, so CommitOp can
+// insert-missing like audit and ledger.
+type demoOpLogRow struct {
+	Seq          uint64 `gorm:"primaryKey;column:seq"`
+	EntryID      string `gorm:"column:entry_id;size:192;uniqueIndex"`
+	Op           string `gorm:"column:op;size:64;index"`
+	OperationID  string `gorm:"column:operation_id;size:128;index"`
+	Operator     string `gorm:"column:operator;size:64"`
+	Target       string `gorm:"column:target;size:192"`
+	Result       string `gorm:"column:result;size:64"`
+	InputSummary string `gorm:"column:input_summary;type:text"`
+	At           string `gorm:"column:at;size:40"`
+}
+
+func (demoOpLogRow) TableName() string { return "demo_oplog" }
+
+func opLogToRow(e OpLogEntry) demoOpLogRow {
+	return demoOpLogRow{
+		EntryID: e.EntryID, Op: e.Op, OperationID: e.OperationID,
+		Operator: e.Operator, Target: e.Target, Result: e.Result,
+		InputSummary: e.InputSummary, At: e.At,
+	}
+}
+
+func (r demoOpLogRow) record() OpLogEntry {
+	return OpLogEntry{
+		EntryID: r.EntryID, Op: r.Op, OperationID: r.OperationID,
+		Operator: r.Operator, Target: r.Target, Result: r.Result,
+		InputSummary: r.InputSummary, At: r.At,
+	}
+}
+
 type demoIdemRow struct {
 	Seq         uint64 `gorm:"primaryKey;column:seq"`
 	GameID      string `gorm:"column:game_id;size:64;uniqueIndex:idx_demo_idem_scope"`
@@ -428,6 +462,6 @@ func allModels() []any {
 		demoPlayerRow{}, demoTaskRow{}, demoBanRow{}, demoOrderRow{},
 		demoActivityRow{}, demoActivityVersionRow{}, demoAuditRow{},
 		demoBalanceEntryRow{}, demoMailRecipientRow{}, demoIdentityRedirectRow{},
-		demoIdemRow{}, demoMetaRow{},
+		demoOpLogRow{}, demoIdemRow{}, demoMetaRow{},
 	}
 }

@@ -188,7 +188,9 @@ func (s *Store) PlayerRecharge(_ context.Context, payload []byte) ([]byte, error
 		amount := valueInt64(m, "amount")
 		p.BalanceGold += amount
 		s.appendLedgerLocked(p, amount, string(opPlayerRecharge), valueString(m, "operationId"))
-		return map[string]any{"success": true, "amount": amount}, nil
+		// playerId rides the receipt so the oplog entry derives its target
+		// (DGR-006) — the player.* family pushes no audit rows to fall back on.
+		return map[string]any{"success": true, "amount": amount, "playerId": p.ID}, nil
 	})
 }
 
@@ -941,10 +943,11 @@ func (s *Store) OrderRefund(_ context.Context, payload []byte) ([]byte, error) {
 		}
 		refundID := fmt.Sprintf("refund-%s-%d", o.OrderNo, len(o.Refunds)+1)
 		o.Refunds = append(o.Refunds, RefundCredential{
-			RefundID:   refundID,
-			Amount:     amount,
-			Reason:     valueString(m, "reason"),
-			RefundedAt: millisISO(nowMillis()),
+			RefundID:    refundID,
+			Amount:      amount,
+			Reason:      valueString(m, "reason"),
+			RefundedAt:  millisISO(nowMillis()),
+			OperationID: valueString(m, "operationId"),
 		})
 		remaining -= amount
 		if remaining == 0 {

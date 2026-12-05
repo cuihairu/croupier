@@ -118,6 +118,17 @@ func (b *sqlBackend) LoadAll() (LoadedState, error) {
 		loaded.IdentityRedirects = append(loaded.IdentityRedirects, r.record())
 	}
 
+	// Oplog reload is chronological (seq order = insertion order); the
+	// in-memory append order matches it.
+	var opLogRows []demoOpLogRow
+	if err := b.db.Order("seq").Find(&opLogRows).Error; err != nil {
+		return LoadedState{}, err
+	}
+	loaded.OpLog = make([]OpLogEntry, 0, len(opLogRows))
+	for _, r := range opLogRows {
+		loaded.OpLog = append(loaded.OpLog, r.record())
+	}
+
 	var metas []demoMetaRow
 	// Find (not First) so an empty meta table on first boot is not logged as
 	// a red "record not found" error.
@@ -273,6 +284,19 @@ func (b *sqlBackend) CommitOp(key IdemKey, receipt []byte, set WriteSet) error {
 			return err
 		}
 
+		// Oplog rows are append-only like audit/ledger: insert-missing on the
+		// unique entry id, never updated or pruned. One entry per committed
+		// execution — replays append nothing.
+		opLogRows := make([]demoOpLogRow, 0, len(set.OpLog))
+		for _, e := range set.OpLog {
+			opLogRows = append(opLogRows, opLogToRow(e))
+		}
+		if len(opLogRows) > 0 {
+			if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&opLogRows).Error; err != nil {
+				return err
+			}
+		}
+
 		if err := tx.Clauses(clause.OnConflict{UpdateAll: true}).Create(&demoMetaRow{
 			ID: 1, SeedN: set.Meta.SeedN, Seeded: set.Meta.Seeded, ReportRunSeq: set.Meta.ReportRunSeq,
 		}).Error; err != nil {
@@ -313,7 +337,7 @@ func (b *sqlBackend) WipeAll() error {
 			&demoPlayerRow{}, &demoTaskRow{}, &demoBanRow{}, &demoOrderRow{},
 			&demoActivityRow{}, &demoActivityVersionRow{}, &demoAuditRow{},
 			&demoBalanceEntryRow{}, &demoMailRecipientRow{}, &demoIdentityRedirectRow{},
-			&demoIdemRow{}, &demoMetaRow{},
+			&demoOpLogRow{}, &demoIdemRow{}, &demoMetaRow{},
 		} {
 			if err := tx.Session(&gorm.Session{AllowGlobalUpdate: true}).Delete(model).Error; err != nil {
 				return err
