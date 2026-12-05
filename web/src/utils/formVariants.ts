@@ -1,22 +1,22 @@
 /**
- * SUI-034：命名展示变体（SUI-031 协议）的呈现合并。
+ * SUI-034: presentation merging for named display variants (the SUI-031 protocol).
  *
- * 协议 overlay 语义（docs/architecture/pagespec-protocol.md「命名展示变体」）：
- * - jsonSchema 与调用相关项恒取基础——变体是纯展示操作，任何变体不改变
- *   提交结构、校验或治理；
- * - 页面级属性（layout/groups/submitButton/cancelButton）变体声明即整体
- *   替换，未声明继承基础；
- * - fields 按 key 合并：同 key 条目按声明属性逐项覆盖（变体赢），变体独有
- *   key（须能在 jsonSchema 解析，SUI-033 校验）追加为呈现条目；
- * - 无删除语义（v1 无 null-to-delete）：变体不能收回基础覆盖。
+ * Protocol overlay semantics (docs/architecture/pagespec-protocol.md "named display variants"):
+ * - jsonSchema and call-related items always come from the base: variants are pure presentation operations, and no variant changes
+ *   the submitted structure, validation, or governance;
+ * - page-level properties (layout/groups/submitButton/cancelButton): declaring them in a variant replaces the whole
+ *   set; undeclared ones inherit from the base;
+ * - fields merge by key: same-key entries are overridden per declared property (the variant wins); keys unique to the variant
+ *   (which must resolve in jsonSchema, validated by SUI-033) are appended as presentation entries;
+ * - no delete semantics (v1 has no null-to-delete): a variant cannot retract base overrides.
  *
- * 纯函数、幂等：仅读取输入。SUI-034 编辑器逐风格预览使用；SUI-035（生效
- * 默认解析）与 SUI-036（已发布表单切换）复用同一合并规则。
+ * Pure function, idempotent: reads its inputs only. Used by the SUI-034 editor per-style preview; SUI-035 (effective
+ * default resolution) and SUI-036 (published form switching) reuse the same merge rules.
  */
 import type { FormFieldSpec, FormPresentationSpec, FormVariantFieldSpec } from '@/types/dashboard';
 
-/** 解析命名风格的生效呈现：variantKey 为空或解析不到已声明变体时返回基础
- *  呈现本体（与协议解析链的兜底一致）。 */
+/** Resolve the effective presentation of a named style: when variantKey is empty or no declared variant resolves, return the base
+ *  presentation itself (consistent with the fallback in the protocol resolution chain). */
 export function resolveVariantPresentation(
   base: FormPresentationSpec,
   variantKey?: string,

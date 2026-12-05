@@ -1,10 +1,10 @@
 /**
- * 运行控制台动态菜单图标的运行期解析：PageSpec.Icon 存的是图标名字符串
- * （契约值），而 ProLayout MenuDataItem.icon 需要 ReactNode。静态路由的
- * icon 由 umi 构建期解析，运行期注入的字符串必须经这里的映射器转换。
+ * Runtime resolution of the operations-console dynamic menu icons: PageSpec.Icon stores the icon name as a string
+ * (a contract value), while ProLayout MenuDataItem.icon needs a ReactNode. Static routes resolve their icons
+ * at umi build time; strings injected at runtime must go through the mapper here.
  *
- * 清单覆盖页面编辑器（IconPicker）提供的全部候选图标；未知名兜底
- * AppstoreOutlined，保证菜单永远可渲染。
+ * The inventory covers every candidate icon the page editor (IconPicker) offers; unknown names fall back to
+ * AppstoreOutlined, keeping the menu always renderable.
  */
 import React from 'react';
 import {
@@ -129,7 +129,7 @@ const ICON_MAP: Record<string, React.ReactNode> = {
   UserOutlined: <UserOutlined />,
 };
 
-/** 图标名 → ReactNode；未知名返回 undefined（由调用方决定兜底）。 */
+/** Icon name to ReactNode; unknown names return undefined (the caller decides the fallback). */
 export function resolveMenuIcon(
   name: string | undefined | null,
   fallback: React.ReactNode = <AppstoreOutlined />,
