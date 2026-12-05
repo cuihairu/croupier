@@ -1,6 +1,6 @@
-// pages.opsAlerts.* — Ops/Alerts 告警中心与规则 Tab
+// pages.opsAlerts.* -- the Ops/Alerts alert center and rules tab
 export default {
-  // 风险事件工作流（risk-control-panel-design.md §3.3）
+  // Risk event workflow (risk-control-panel-design.md §3.3)
   'pages.opsAlerts.column.handleStatus': '处理状态',
   'pages.opsAlerts.filter.handleStatus': '处理状态',
   'pages.opsAlerts.handle.pending': '待处理',

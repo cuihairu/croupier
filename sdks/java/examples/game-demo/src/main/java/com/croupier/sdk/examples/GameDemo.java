@@ -597,8 +597,8 @@ public class GameDemo {
     }
 
     private static final Map<String, String[]> SCHEMAS = Map.ofEntries(
-        // 与 Go SDK demo（sdks/go/examples/demo/main.go）19 个共享契约槽位逐字对齐。
-        // 六语言心跳重注册会互相覆盖同一契约行——修改前先改 Go 基准，再逐语言同步。
+        // Character-for-character aligned with the 19 shared contract slots of the Go SDK demo (sdks/go/examples/demo/main.go).
+        // The six-language heartbeat re-registrations overwrite the same contract rows -- change the Go baseline first, then sync language by language.
         Map.entry("player.create", new String[]{
                 "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"},\"level\":{\"type\":\"integer\"},\"vip\":{\"type\":\"integer\"},\"gold\":{\"type\":\"integer\"},\"status\":{\"type\":\"string\"},\"server\":{\"type\":\"string\"},\"profile\":{\"type\":\"object\"}}}",
                 "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"},\"level\":{\"type\":\"integer\"},\"vip\":{\"type\":\"integer\"},\"gold\":{\"type\":\"integer\"},\"status\":{\"type\":\"string\"},\"server\":{\"type\":\"string\"},\"createdAt\":{\"type\":\"string\",\"format\":\"date-time\"},\"updatedAt\":{\"type\":\"string\",\"format\":\"date-time\"},\"lastLoginAt\":{\"type\":\"string\",\"format\":\"date-time\"},\"profile\":{\"type\":\"object\"}}}"}),
