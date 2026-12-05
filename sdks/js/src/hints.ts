@@ -4,8 +4,8 @@
 import type { FunctionDescriptor } from "./types";
 
 /**
- * F14：向函数描述符的 input schema 注入 x-ui 呈现 hints 的便捷层
- * （契约见 docs/architecture/presentation-hints.md）。
+ * F14: a convenience layer that injects x-ui presentation hints into a function descriptor's input schema
+ * (see docs/architecture/presentation-hints.md for the contract).
  */
 export function setFieldHint(
   descriptor: FunctionDescriptor,

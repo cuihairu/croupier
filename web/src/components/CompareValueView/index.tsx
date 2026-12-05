@@ -10,9 +10,9 @@ import { FormattedMessage } from '@umijs/max';
 import type { CompareDelta, CompareValue } from '@/services/api/incident';
 
 /**
- * 三列对比的渲染约定（docs/design/incident-reports.md §5.4）：
- * - pct=null（基数 0 或对照期无样本）→ 只显示差值箭头；
- * - missing=true（对照期无数据）→ 「无数据」占位，不算假数、不置 0。
+ * Rendering conventions for the three-column comparison (docs/design/incident-reports.md §5.4):
+ * - pct=null (zero base or no samples in the comparison period) shows only the delta arrow;
+ * - missing=true (no data in the comparison period) shows a "no data" placeholder; it is not treated as a fake number and is not set to 0.
  */
 export function DeltaView({
   delta,
