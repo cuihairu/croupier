@@ -19,8 +19,8 @@ export default function MessagesBell() {
     };
     // prime once
     poll();
-    // periodic poll：未读数是弱实时信息，5 分钟一轮足够；
-    // 页签不可见时跳过，避免后台页签空打请求。
+    // periodic poll: the unread count is weakly real-time information, one round per 5 minutes is enough;
+    // skipped while the tab is hidden, avoiding empty requests from a background tab.
     const loop = async () => {
       if (!document.hidden) {
         await poll();

@@ -7,10 +7,10 @@ import type useApp from 'antd/es/app/useApp';
 // instead of static message/notification/modal functions to avoid AntD 5 warnings
 // and get theme/token-aware rendering.
 
-/** 跟随 antd 版本的完整 App API 形状（message/notification/modal） */
+/** The full App API shape following the antd version (message/notification/modal) */
 export type AppApi = ReturnType<typeof useApp>;
 
-/** modal 实例类型（confirm/info/success/error/warning，App 上下文版本） */
+/** The modal instance type (confirm/info/success/error/warning, the App-context variant) */
 export type ModalHookAPI = AppApi['modal'];
 
 let appApi: AppApi | null = null;
@@ -20,9 +20,9 @@ export function setAppApi(api: AppApi) {
 }
 
 /**
- * 卸载持有该实例的 <AntdApp> 时清空注册。仅当仍指向同一实例时才清，
- * 避免误清后来者。不清理的话，页面会残留一个指向已卸载 holder 的死实例：
- * 对它调用 message.xxx 会被 antd 静默丢弃（docs/BUGS.md BUG-022）。
+ * Clears the registration when the <AntdApp> holding the instance unmounts. Only clears while still pointing at the same instance,
+ * avoiding a mistaken clear of a later holder. Without the cleanup the page keeps a dead instance pointing at the unmounted holder:
+ * calls like message.xxx on it are silently dropped by antd (docs/BUGS.md BUG-022).
  */
 export function clearAppApi(api: AppApi) {
   if (appApi === api) {
