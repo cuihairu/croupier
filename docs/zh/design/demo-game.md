@@ -53,6 +53,8 @@ gameops-demo 集合 == demo-game 集合 == 模板集合（33 个 binding ID）+ 
 - `order.reconcile`（DGR-002）：权威回读——订单行、入账凭据（`gameCreditRef`/`creditedAt`）、
   退款凭据列表与汇总（orderAmount/refundedTotal/remaining/refundCount/reconciliation/refundable）。
   GAME-010 审计链以该视图核对平台侧凭据。
+- `player.balance_history`（DGR-003）：按玩家分页回读余额流水（最新在前，可选 `currency` 过滤；
+  过滤项均可选，零对象请求即全表扫描——DATA-004 对账演练逐行走的就是它）。
 
 ## 3. Exactly-Once 存储
 
@@ -68,6 +70,7 @@ gameops-demo 集合 == demo-game 集合 == 模板集合（33 个 binding ID）+ 
 | `demo_orders`      | 订单与发货状态                                                       |
 | `demo_activities`  | 活动与 `demo_activity_versions`（`UNIQUE(activity_id, version)`）    |
 | `demo_audit_log`   | 只追加的操作审计                                                     |
+| `demo_balance_ledger` | 只追加的余额流水（DGR-003）：每笔金币变动一行                     |
 | `demo_meta`        | 种子标记与 report 运行序列                                           |
 
 协议（每个变更 handler，单事务）：
@@ -81,6 +84,14 @@ gameops-demo 集合 == demo-game 集合 == 模板集合（33 个 binding ID）+ 
 
 `operationId` 由调用方显式传入。平台侧 operationId 的签发与传播仍归 GAME-009/GAME-010；
 Fail 释放之外的「结果未知」收敛同样归 GAME-010。
+
+余额流水（DGR-003）：每笔金币变动在同一个写事务内追加一行 `demo_balance_ledger`——种子引导
+（`reason: seed.opening`，每个种子玩家在锚点时刻各一行）与两条充值路径（`reason` = 函数 ID）。
+行绝不改写；`change` 带符号，扣减记负数。写链在 handler 执行前先解析 operationId
+（含自动生成的），所以每行都引用其所属操作。不变式：玩家 `balanceGold` 恒等于其流水
+`SUM(change)`，每行 `balanceAfter` 等于截至该行的累计和——自上而下重放即可精确重建钱包
+（DATA-004 对账演练的基准，经 `player.balance_history` 回读）。在本表之前播种的老库会在加载时
+一次性补建：按玩家合成 opening 行（幂等键 `ledger.backfill:seed-<n>`），无需 reseed 即恢复不变式。
 
 存储拒绝库名为 `croupier` 的 DSN——demo 表绝不落平台库。
 
@@ -210,7 +221,10 @@ demo-game 内置确定性故障注入面，供平台侧重试 / 幂等 / 未知�
 5. 分析事件发射是编译期桩（未设 `ANALYTICS_INGEST_SECRET` 即 no-op；HMAC 契约已验证）。
    探针/压测钩子为注释占位。
 6. 种子锚点默认固定 2026-11-01；改 `-anchor` 只改派生时间戳，不改 fixture ID。
-7. games.json bootstrap 默认仍跳过非空 games 表；设置 `auth.gamesSeedReconcile: true` 后按启动
+7. 余额流水覆盖两条充值路径与种子引导。`player.mail` 只记录操作（无投递、无入账），
+   邮件补偿不产生流水行；也没有独立扣减契约——`player.recharge` 的负数 `amount` 即扣减路径，
+   记负 `change`。
+8. games.json bootstrap 默认仍跳过非空 games 表；设置 `auth.gamesSeedReconcile: true` 后按启动
    幂等补种缺失的烘焙条目（已存在的游戏绝不修改；被刻意删除的烘焙条目重启会被重建，在意此语义时
    保持开关关闭）。dashboard 手建 scope 已支持显式连字符 gameId（GAME-013）；名称派生的回落路径
    仍把 `-` 归一成 `_`。

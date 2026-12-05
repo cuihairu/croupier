@@ -66,6 +66,7 @@ func (s *Store) EnsureSeed(n int, anchorMS int64, reseed bool) (bool, error) {
 	s.orders = snap.orders
 	s.activities = snap.activities
 	s.opRecords = snap.opRecords
+	s.ledger = snap.ledger
 	s.opSeq = snap.opSeq
 	s.reportRunSeq = 0
 	s.meta = MetaState{SeedN: n, Seeded: true, ReportRunSeq: 0}
@@ -78,6 +79,7 @@ func (s *Store) EnsureSeed(n int, anchorMS int64, reseed bool) (bool, error) {
 		Orders:     s.orders,
 		Activities: s.activities,
 		Audit:      s.opRecords,
+		Ledger:     s.ledger,
 		Meta:       s.metaLocked(),
 	}
 	if err := s.backend.CommitOp(key, []byte(`{"seeded":true}`), set); err != nil {
@@ -281,6 +283,20 @@ func buildSeed(n int, anchorMS int64) snapshot {
 			Target: "act-4003", Result: "success", OperationID: "op-5003"},
 	}
 
+	// Opening ledger rows: one per player at the anchor instant, so every
+	// seeded balance is replayable as SUM(change) from an empty wallet
+	// (DGR-003 invariant). reason "seed.opening" marks them as bootstrap
+	// entries, not operator actions.
+	seedOpID := "seed-" + intStr(n)
+	ledger := make([]BalanceEntry, 0, len(players))
+	for _, p := range players {
+		ledger = append(ledger, BalanceEntry{
+			ID: "bal-" + seedOpID + "-" + p.ID, PlayerID: p.ID, ServerID: p.ServerID,
+			Currency: "gold", Change: p.BalanceGold, BalanceAfter: p.BalanceGold,
+			Reason: "seed.opening", OperationID: seedOpID, CreatedAt: iso(0),
+		})
+	}
+
 	return snapshot{
 		players:    players,
 		tasks:      tasks,
@@ -288,6 +304,7 @@ func buildSeed(n int, anchorMS int64) snapshot {
 		orders:     orders,
 		activities: activities,
 		opRecords:  opRecords,
+		ledger:     ledger,
 		opSeq:      len(opRecords),
 	}
 }

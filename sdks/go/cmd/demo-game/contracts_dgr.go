@@ -19,8 +19,9 @@ import (
 // registration completeness against this list, the drift test locks the file
 // surface to it.
 var dgrExtensionIDs = []string{
-	"order.refund",    // DGR-002
-	"order.reconcile", // DGR-002
+	"order.refund",           // DGR-002
+	"order.reconcile",        // DGR-002
+	"player.balance_history", // DGR-003
 }
 
 // refundCredentialSchema is one exactly-once refund receipt.
@@ -32,6 +33,10 @@ const refundReceiptSchema = `{"type":"object","properties":{"success":{"type":"b
 // orderReconcileSchema is the order.reconcile output: order row + credit
 // receipt + refund credentials + summary.
 const orderReconcileSchema = `{"type":"object","properties":{"order":{"type":"object"},"refunds":{"type":"array","items":` + refundCredentialSchema + `},"credit":{"type":"object","properties":{"gameCredit":{"type":"string"},"gameCreditRef":{"type":"string"},"creditedAt":{"type":"string","format":"date-time"}}},"summary":{"type":"object","properties":{"orderAmount":{"type":"integer"},"refundedTotal":{"type":"integer"},"remaining":{"type":"integer"},"refundCount":{"type":"integer"},"reconciliation":{"type":"string"},"refundable":{"type":"boolean"}},"required":["orderAmount","refundedTotal","remaining","refundCount"]}},"required":["order","refunds","credit","summary"]}`
+
+// balanceEntrySchema is one append-only ledger row: a signed gold movement
+// with the post-change balance, so SUM(change) replays the player's wallet.
+const balanceEntrySchema = `{"type":"object","properties":{"id":{"type":"string"},"playerId":{"type":"string"},"serverId":{"type":"string"},"currency":{"type":"string"},"change":{"type":"integer"},"balanceAfter":{"type":"integer"},"reason":{"type":"string"},"operationId":{"type":"string"},"createdAt":{"type":"string","format":"date-time"}},"required":["id","playerId","currency","change","balanceAfter"]}`
 
 // dgrFunctionDefinitions returns the extension surface.
 func dgrFunctionDefinitions(st *store.Store) []gameDefinition {
@@ -45,5 +50,9 @@ func dgrFunctionDefinitions(st *store.Store) []gameDefinition {
 		// credit receipt, refund credentials, summary. The GAME-010 audit
 		// chain compares platform credentials against this view.
 		{croupier.FunctionDescriptor{ID: "order.reconcile", Version: "1.0.0", Resource: "order", Operation: "reconcile", Capability: "item_query", Execution: "sync", Risk: "safe", Enabled: true, InputSchema: `{"type":"object","properties":{"orderNo":{"type":"string"}},"required":["orderNo"]}`, OutputSchema: orderReconcileSchema}, st.OrderReconcile},
+		// player.balance_history pages a player's ledger rows newest-first
+		// (DGR-003). Filters are optional so a zero-object request scans the
+		// whole ledger — the DATA-004 reconciliation drill walks every row.
+		{croupier.FunctionDescriptor{ID: "player.balance_history", Version: "1.0.0", Resource: "player", Operation: "balance_history", Capability: "collection_query", Execution: "sync", Risk: "safe", Enabled: true, InputSchema: listInputSchema(`"playerId":{"type":"string"},"currency":{"type":"string"}`), OutputSchema: collectionSchema(balanceEntrySchema)}, st.BalanceHistory},
 	}
 }

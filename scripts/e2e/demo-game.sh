@@ -6,8 +6,8 @@
 # Chain under test (sdks/go/cmd/demo-game is a simulated integrator — it only
 # imports the public Go SDK):
 #   1. Boot server (sqlite) + agent (demo-game scope) + demo-game (seed 7).
-#   2. Provider registration: demo-game's 34 functions surface in the scoped
-#      registry via agent → server.
+#   2. Provider registration: demo-game's function surface (34 base + DGR
+#      extensions) lands in the scoped registry via agent → server.
 #   3. Publish closure: PUT draft (fixture exported from the player-manage
 #      TSX template) → publish → published snapshot serves the console.
 #   4. Binding execution over the published page: list / create / detail

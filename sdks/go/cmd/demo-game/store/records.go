@@ -136,6 +136,22 @@ type OpRecord struct {
 	ApprovalID  *string `json:"approvalId"`
 }
 
+// BalanceEntry is one append-only balance ledger row (demo_balance_ledger).
+// Every gold mutation (seed opening, recharge, batch recharge) appends one
+// row, so a player's current BalanceGold equals SUM(Change) over its rows —
+// the reconciliation basis for DATA-004 drills. Entries are never mutated.
+type BalanceEntry struct {
+	ID           string `json:"id"` // bal-<operationId>-<playerId>, unique
+	PlayerID     string `json:"playerId"`
+	ServerID     string `json:"serverId"`
+	Currency     string `json:"currency"` // always "gold" today
+	Change       int64  `json:"change"`   // signed: credits positive, debits negative
+	BalanceAfter int64  `json:"balanceAfter"`
+	Reason       string `json:"reason"` // function id or "seed.opening"
+	OperationID  string `json:"operationId"`
+	CreatedAt    string `json:"createdAt"`
+}
+
 // MetaState is the single demo_meta row: seed marker + report run counter.
 type MetaState struct {
 	SeedN        int  `json:"seedN"`
@@ -152,12 +168,13 @@ type snapshot struct {
 	orders     []Order
 	activities []Activity
 	opRecords  []OpRecord
+	ledger     []BalanceEntry
 	opSeq      int
 }
 
 // WriteSet is the unit a backend applies atomically: every table is written
 // as "upsert all current rows, delete rows missing from the current set"
-// (the snapshot diff supplies delete detection); audit rows are
+// (the snapshot diff supplies delete detection); audit and ledger rows are
 // insert-missing (append-only); meta is upserted.
 type WriteSet struct {
 	Players    []Player
@@ -166,5 +183,6 @@ type WriteSet struct {
 	Orders     []Order
 	Activities []Activity
 	Audit      []OpRecord
+	Ledger     []BalanceEntry
 	Meta       MetaState
 }

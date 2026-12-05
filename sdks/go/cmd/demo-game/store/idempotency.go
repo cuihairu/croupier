@@ -84,6 +84,11 @@ func (s *Store) write(op opKey, payload []byte, fn func(m map[string]any) (any, 
 	if replay != nil {
 		return replay, nil
 	}
+	// Publish the resolved operationId (auto-generated ones included) to the
+	// handler: ledger rows reference the owning operation. Injection happens
+	// after the fingerprint was computed, so auto ids never enter replay
+	// arbitration.
+	m["operationId"] = begun.key.OperationID
 	out, err := fn(m)
 	if err == nil {
 		var receipt []byte
@@ -133,6 +138,7 @@ func (s *Store) commitWriteLocked(begun *begunTx, receipt []byte) error {
 		Orders:     cur.orders,
 		Activities: cur.activities,
 		Audit:      cur.opRecords,
+		Ledger:     cur.ledger,
 		Meta:       s.metaLocked(),
 	}
 	return s.backend.CommitOp(begun.key, receipt, set)

@@ -42,13 +42,15 @@ type Backend interface {
 	// LoadAll restores committed state. Called once at construction before
 	// any concurrent access.
 	LoadAll() (players []Player, tasks []Task, bans []Ban, orders []Order,
-		activities []Activity, audit []OpRecord, meta MetaState, err error)
+		activities []Activity, audit []OpRecord, ledger []BalanceEntry,
+		meta MetaState, err error)
 	// BeginOp inserts a pending idempotency row, or arbitrates an existing
 	// one (replay committed receipts, reject fingerprint conflicts, release
 	// stale pending rows from crashed attempts).
 	BeginOp(key IdemKey, fingerprint string) (BeginResult, error)
 	// CommitOp applies the write set and marks the row committed with its
-	// receipt, atomically. Audit rows are insert-missing (append-only).
+	// receipt, atomically. Audit and ledger rows are insert-missing
+	// (append-only).
 	CommitOp(key IdemKey, receipt []byte, set WriteSet) error
 	// ReleaseOp deletes a pending row so the operation can be retried
 	// (business failure or crash before commit). Committed rows are never
@@ -57,8 +59,8 @@ type Backend interface {
 	// UpdateMeta persists the meta row (report run counter). Used by the
 	// report.generate task path outside write transactions.
 	UpdateMeta(meta MetaState) error
-	// WipeAll clears every demo table (business rows, audit, idempotency
-	// history, meta) for an explicit reseed.
+	// WipeAll clears every demo table (business rows, audit, ledger,
+	// idempotency history, meta) for an explicit reseed.
 	WipeAll() error
 	Close() error
 }

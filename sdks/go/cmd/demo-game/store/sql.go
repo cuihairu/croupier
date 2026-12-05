@@ -16,10 +16,10 @@ type sqlBackend struct {
 	db *gorm.DB
 }
 
-func (b *sqlBackend) LoadAll() ([]Player, []Task, []Ban, []Order, []Activity, []OpRecord, MetaState, error) {
+func (b *sqlBackend) LoadAll() ([]Player, []Task, []Ban, []Order, []Activity, []OpRecord, []BalanceEntry, MetaState, error) {
 	var playerRows []demoPlayerRow
 	if err := b.db.Find(&playerRows).Error; err != nil {
-		return nil, nil, nil, nil, nil, nil, MetaState{}, err
+		return nil, nil, nil, nil, nil, nil, nil, MetaState{}, err
 	}
 	players := make([]Player, 0, len(playerRows))
 	for _, r := range playerRows {
@@ -28,20 +28,20 @@ func (b *sqlBackend) LoadAll() ([]Player, []Task, []Ban, []Order, []Activity, []
 
 	var taskRows []demoTaskRow
 	if err := b.db.Find(&taskRows).Error; err != nil {
-		return nil, nil, nil, nil, nil, nil, MetaState{}, err
+		return nil, nil, nil, nil, nil, nil, nil, MetaState{}, err
 	}
 	tasks := make([]Task, 0, len(taskRows))
 	for _, r := range taskRows {
 		rec, err := r.record()
 		if err != nil {
-			return nil, nil, nil, nil, nil, nil, MetaState{}, err
+			return nil, nil, nil, nil, nil, nil, nil, MetaState{}, err
 		}
 		tasks = append(tasks, rec)
 	}
 
 	var banRows []demoBanRow
 	if err := b.db.Find(&banRows).Error; err != nil {
-		return nil, nil, nil, nil, nil, nil, MetaState{}, err
+		return nil, nil, nil, nil, nil, nil, nil, MetaState{}, err
 	}
 	bans := make([]Ban, 0, len(banRows))
 	for _, r := range banRows {
@@ -50,7 +50,7 @@ func (b *sqlBackend) LoadAll() ([]Player, []Task, []Ban, []Order, []Activity, []
 
 	var orderRows []demoOrderRow
 	if err := b.db.Find(&orderRows).Error; err != nil {
-		return nil, nil, nil, nil, nil, nil, MetaState{}, err
+		return nil, nil, nil, nil, nil, nil, nil, MetaState{}, err
 	}
 	orders := make([]Order, 0, len(orderRows))
 	for _, r := range orderRows {
@@ -59,11 +59,11 @@ func (b *sqlBackend) LoadAll() ([]Player, []Task, []Ban, []Order, []Activity, []
 
 	var activityRows []demoActivityRow
 	if err := b.db.Find(&activityRows).Error; err != nil {
-		return nil, nil, nil, nil, nil, nil, MetaState{}, err
+		return nil, nil, nil, nil, nil, nil, nil, MetaState{}, err
 	}
 	var versionRows []demoActivityVersionRow
 	if err := b.db.Order("activity_id, version").Find(&versionRows).Error; err != nil {
-		return nil, nil, nil, nil, nil, nil, MetaState{}, err
+		return nil, nil, nil, nil, nil, nil, nil, MetaState{}, err
 	}
 	versionsByActivity := map[string][]demoActivityVersionRow{}
 	for _, r := range versionRows {
@@ -76,24 +76,35 @@ func (b *sqlBackend) LoadAll() ([]Player, []Task, []Ban, []Order, []Activity, []
 
 	var auditRows []demoAuditRow
 	if err := b.db.Order("seq").Find(&auditRows).Error; err != nil {
-		return nil, nil, nil, nil, nil, nil, MetaState{}, err
+		return nil, nil, nil, nil, nil, nil, nil, MetaState{}, err
 	}
 	audit := make([]OpRecord, 0, len(auditRows))
 	for _, r := range auditRows {
 		audit = append(audit, r.record())
 	}
 
+	// Ledger reload is chronological (seq order = insertion order), matching
+	// the in-memory append order.
+	var ledgerRows []demoBalanceEntryRow
+	if err := b.db.Order("seq").Find(&ledgerRows).Error; err != nil {
+		return nil, nil, nil, nil, nil, nil, nil, MetaState{}, err
+	}
+	ledger := make([]BalanceEntry, 0, len(ledgerRows))
+	for _, r := range ledgerRows {
+		ledger = append(ledger, r.record())
+	}
+
 	var metas []demoMetaRow
 	// Find (not First) so an empty meta table on first boot is not logged as
 	// a red "record not found" error.
 	if err := b.db.Where("id = ?", 1).Limit(1).Find(&metas).Error; err != nil {
-		return nil, nil, nil, nil, nil, nil, MetaState{}, err
+		return nil, nil, nil, nil, nil, nil, nil, MetaState{}, err
 	}
 	meta := demoMetaRow{ID: 1}
 	if len(metas) > 0 {
 		meta = metas[0]
 	}
-	return players, tasks, bans, orders, activities, audit,
+	return players, tasks, bans, orders, activities, audit, ledger,
 		MetaState{SeedN: meta.SeedN, Seeded: meta.Seeded, ReportRunSeq: meta.ReportRunSeq}, nil
 }
 
@@ -205,6 +216,18 @@ func (b *sqlBackend) CommitOp(key IdemKey, receipt []byte, set WriteSet) error {
 			}
 		}
 
+		// Ledger rows are append-only like audit: insert-missing on the
+		// unique entry id, never updated or pruned.
+		ledgerRows := make([]demoBalanceEntryRow, 0, len(set.Ledger))
+		for _, e := range set.Ledger {
+			ledgerRows = append(ledgerRows, balanceEntryToRow(e))
+		}
+		if len(ledgerRows) > 0 {
+			if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&ledgerRows).Error; err != nil {
+				return err
+			}
+		}
+
 		if err := tx.Clauses(clause.OnConflict{UpdateAll: true}).Create(&demoMetaRow{
 			ID: 1, SeedN: set.Meta.SeedN, Seeded: set.Meta.Seeded, ReportRunSeq: set.Meta.ReportRunSeq,
 		}).Error; err != nil {
@@ -244,7 +267,7 @@ func (b *sqlBackend) WipeAll() error {
 		for _, model := range []any{
 			&demoPlayerRow{}, &demoTaskRow{}, &demoBanRow{}, &demoOrderRow{},
 			&demoActivityRow{}, &demoActivityVersionRow{}, &demoAuditRow{},
-			&demoIdemRow{}, &demoMetaRow{},
+			&demoBalanceEntryRow{}, &demoIdemRow{}, &demoMetaRow{},
 		} {
 			if err := tx.Session(&gorm.Session{AllowGlobalUpdate: true}).Delete(model).Error; err != nil {
 				return err

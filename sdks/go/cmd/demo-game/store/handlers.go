@@ -185,6 +185,7 @@ func (s *Store) PlayerRecharge(_ context.Context, payload []byte) ([]byte, error
 		}
 		amount := valueInt64(m, "amount")
 		p.BalanceGold += amount
+		s.appendLedgerLocked(p, amount, string(opPlayerRecharge), valueString(m, "operationId"))
 		return map[string]any{"success": true, "amount": amount}, nil
 	})
 }
@@ -204,6 +205,7 @@ func (s *Store) PlayerBatchRecharge(_ context.Context, payload []byte) ([]byte, 
 					continue
 				}
 				s.players[i].BalanceGold += amount
+				s.appendLedgerLocked(&s.players[i], amount, string(opPlayerBatchRecharge), valueString(m, "operationId"))
 				credited++
 			}
 		}
@@ -259,6 +261,35 @@ func (s *Store) PlayerBatchUnban(_ context.Context, payload []byte) ([]byte, err
 		}
 		return fail.response(map[string]any{"success": true, "count": len(ids)}, unbanned), nil
 	})
+}
+
+// BalanceHistory is the DGR-003 read-back contract (player.balance_history):
+// one player's ledger rows, newest first. The authoritative reconciliation is
+// SUM(change) == current BalanceGold (DATA-004 drills page through this).
+func (s *Store) BalanceHistory(_ context.Context, payload []byte) ([]byte, error) {
+	m, err := decodePayload(payload)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	playerID := valueString(m, "playerId")
+	currency := valueString(m, "currency")
+	// The in-memory ledger is chronological (append order); walk it backwards
+	// so page 1 shows the latest movements.
+	filtered := make([]BalanceEntry, 0, len(s.ledger))
+	for i := len(s.ledger) - 1; i >= 0; i-- {
+		e := s.ledger[i]
+		if e.PlayerID != playerID {
+			continue
+		}
+		if currency != "" && e.Currency != currency {
+			continue
+		}
+		filtered = append(filtered, e)
+	}
+	pp := newPageParams(m)
+	return encodeJSON(collection(slicePage(filtered, pp), len(filtered), pp))
 }
 
 // --- mail_task.* ------------------------------------------------------------

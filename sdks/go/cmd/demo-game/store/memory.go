@@ -22,9 +22,9 @@ func newMemoryBackend() *memoryBackend {
 	return &memoryBackend{idem: map[IdemKey]memoryIdemEntry{}}
 }
 
-func (b *memoryBackend) LoadAll() ([]Player, []Task, []Ban, []Order, []Activity, []OpRecord, MetaState, error) {
+func (b *memoryBackend) LoadAll() ([]Player, []Task, []Ban, []Order, []Activity, []OpRecord, []BalanceEntry, MetaState, error) {
 	// Nothing durable to restore; an empty store starts from scratch.
-	return []Player{}, []Task{}, []Ban{}, []Order{}, []Activity{}, []OpRecord{}, MetaState{}, nil
+	return []Player{}, []Task{}, []Ban{}, []Order{}, []Activity{}, []OpRecord{}, []BalanceEntry{}, MetaState{}, nil
 }
 
 func (b *memoryBackend) BeginOp(key IdemKey, fingerprint string) (BeginResult, error) {

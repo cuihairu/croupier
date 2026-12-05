@@ -1,6 +1,8 @@
 package store
 
 import (
+	"fmt"
+
 	"github.com/cuihairu/croupier/sdks/go/cmd/demo-game/fault"
 	"strconv"
 	"strings"
@@ -34,6 +36,7 @@ type Store struct {
 	orders       []Order
 	activities   []Activity
 	opRecords    []OpRecord
+	ledger       []BalanceEntry
 	opSeq        int
 	reportRunSeq int
 	meta         MetaState
@@ -61,7 +64,7 @@ func NewStore(gameID, env string, backend Backend) (*Store, error) {
 }
 
 func (s *Store) load() error {
-	players, tasks, bans, orders, activities, audit, meta, err := s.backend.LoadAll()
+	players, tasks, bans, orders, activities, audit, ledger, meta, err := s.backend.LoadAll()
 	if err != nil {
 		return err
 	}
@@ -70,6 +73,9 @@ func (s *Store) load() error {
 	s.bans = bans
 	s.orders = orders
 	s.activities = activities
+	// Ledger reload keeps chronological (insertion) order: SUM over the slice
+	// replays each player's balance top-down.
+	s.ledger = ledger
 	// Reload order mirrors the in-memory prepend order (newest first).
 	for i, j := 0, len(audit)-1; i < j; i, j = i+1, j-1 {
 		audit[i], audit[j] = audit[j], audit[i]
@@ -86,6 +92,45 @@ func (s *Store) load() error {
 	}
 	s.reportRunSeq = meta.ReportRunSeq
 	s.meta = meta
+	return s.backfillLedger()
+}
+
+// backfillLedger repairs pre-DGR-003 databases: seeded players carry balances
+// but no ledger rows (demo_balance_ledger did not exist yet). One synthetic
+// opening row per player — reason "seed.opening", operationId "seed-<n>",
+// createdAt = the player's creation time — restores the SUM(change) ==
+// balance invariant without touching any balance. Runs once per database;
+// fresh seeds write their own opening rows and skip this path.
+func (s *Store) backfillLedger() error {
+	if !s.meta.Seeded || len(s.ledger) > 0 || len(s.players) == 0 {
+		return nil
+	}
+	seedOpID := "seed-" + intStr(s.meta.SeedN)
+	entries := make([]BalanceEntry, 0, len(s.players))
+	for _, p := range s.players {
+		entries = append(entries, BalanceEntry{
+			ID: "bal-" + seedOpID + "-" + p.ID, PlayerID: p.ID, ServerID: p.ServerID,
+			Currency: "gold", Change: p.BalanceGold, BalanceAfter: p.BalanceGold,
+			Reason: "seed.opening", OperationID: seedOpID, CreatedAt: p.CreatedAt,
+		})
+	}
+	key := IdemKey{GameID: s.gameID, Env: s.env, Op: "ledger.backfill", OperationID: seedOpID}
+	res, err := s.backend.BeginOp(key, "ledger-backfill-"+seedOpID)
+	if err != nil {
+		return err
+	}
+	if res.Decision == BeginReplay {
+		return nil
+	}
+	set := WriteSet{
+		Players: s.players, Tasks: s.tasks, Bans: s.bans, Orders: s.orders,
+		Activities: s.activities, Audit: s.opRecords, Ledger: entries, Meta: s.metaLocked(),
+	}
+	if err := s.backend.CommitOp(key, []byte(`{"backfilled":true}`), set); err != nil {
+		_ = s.backend.ReleaseOp(key)
+		return fmt.Errorf("ledger backfill commit: %w", err)
+	}
+	s.ledger = entries
 	return nil
 }
 
@@ -178,6 +223,24 @@ func (s *Store) pushOpLocked(operator, action, target, result string, approvalID
 	return id
 }
 
+// appendLedgerLocked records one balance movement in the append-only ledger
+// (DGR-003). Caller holds the write lock and has already applied the change
+// to the player. Entry ids embed the owning operationId and player id, which
+// keeps them unique per operation and stable across replays.
+func (s *Store) appendLedgerLocked(p *Player, change int64, reason, operationID string) {
+	s.ledger = append(s.ledger, BalanceEntry{
+		ID:           "bal-" + operationID + "-" + p.ID,
+		PlayerID:     p.ID,
+		ServerID:     p.ServerID,
+		Currency:     "gold",
+		Change:       change,
+		BalanceAfter: p.BalanceGold,
+		Reason:       reason,
+		OperationID:  operationID,
+		CreatedAt:    millisISO(nowMillis()),
+	})
+}
+
 // ---------------------------------------------------------------------------
 // Snapshot / restore (rollback sources for write transactions).
 // ---------------------------------------------------------------------------
@@ -190,6 +253,7 @@ func (s *Store) snapshotLocked() snapshot {
 		orders:     cloneSlice(s.orders),
 		activities: cloneSlice(s.activities),
 		opRecords:  cloneSlice(s.opRecords),
+		ledger:     cloneSlice(s.ledger),
 		opSeq:      s.opSeq,
 	}
 }
@@ -201,6 +265,7 @@ func (s *Store) restoreLocked(snap snapshot) {
 	s.orders = snap.orders
 	s.activities = snap.activities
 	s.opRecords = snap.opRecords
+	s.ledger = snap.ledger
 	s.opSeq = snap.opSeq
 }
 

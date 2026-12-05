@@ -59,6 +59,9 @@ Beyond the locked base, demo-game serves a small extension surface in `contracts
   (`gameCreditRef`/`creditedAt`), refund credential list and a summary
   (orderAmount/refundedTotal/remaining/refundCount/reconciliation/refundable). The GAME-010
   audit chain compares platform credentials against this view.
+- `player.balance_history` (DGR-003): paginated read-back of one player's balance ledger rows
+  (newest first, optional `currency` filter; filters are optional so a zero-object request scans
+  the whole ledger — the DATA-004 reconciliation drill walks every row).
 
 ## 3. Exactly-Once Store
 
@@ -74,6 +77,7 @@ Tables (all prefixed `demo_`, gorm AutoMigrate — this is a demo-owned database
 | `demo_orders`      | Orders with credit states                                                |
 | `demo_activities`  | Activities and `demo_activity_versions` (`UNIQUE(activity_id, version)`) |
 | `demo_audit_log`   | Append-only operation audit                                              |
+| `demo_balance_ledger` | Append-only balance ledger (DGR-003): one row per gold movement       |
 | `demo_meta`        | Seed marker and report run sequence                                      |
 
 Protocol (every mutation handler, one transaction):
@@ -89,6 +93,18 @@ Protocol (every mutation handler, one transaction):
 `operationId` is supplied explicitly by the caller. Platform-side issuance/propagation of
 operation IDs remains GAME-009/GAME-010; "unknown outcome" convergence beyond Fail-release is also
 GAME-010 scope.
+
+Balance ledger (DGR-003): every gold mutation appends one `demo_balance_ledger` row inside the
+same write transaction — seed bootstrap (`reason: seed.opening`, one row per seeded player at the
+anchor instant) and the two recharge paths (`reason` = the function id). Rows are never mutated;
+`change` is signed, so debits record negative amounts. The write chain resolves the operationId
+(auto-generated ones included) before the handler runs, so every row references its owning
+operation. Invariant: a player's `balanceGold` equals `SUM(change)` over its rows, and each row's
+`balanceAfter` equals the running sum up to that row — a top-down replay rebuilds the wallet
+exactly (the basis for DATA-004 reconciliation drills, read back via `player.balance_history`).
+Databases seeded before this table existed are repaired once at load: opening rows are
+synthesized per player (idempotency key `ledger.backfill:seed-<n>`), so the invariant holds
+without a reseed.
 
 The store refuses DSNs whose database name is `croupier` — demo tables must never land in a
 platform database.
@@ -236,7 +252,11 @@ needs a connection-reset hook the public SDK client does not expose;
    HMAC contract already verified). Probe/perf hooks are commented placeholders.
 6. Seed anchor is fixed at 2026-11-01 by default; changing `-anchor` changes derived timestamps
    but not fixture IDs.
-7. games.json bootstrap still skips a non-empty games table by default; setting
+7. The balance ledger covers the two recharge paths and the seed bootstrap. `player.mail` only
+   records the operation (no delivery, no crediting), so mail compensation never produces ledger
+   rows; there is no independent debit contract — negative `amount` on `player.recharge` is the
+   debit path and records negative `change`.
+8. games.json bootstrap still skips a non-empty games table by default; setting
    `auth.gamesSeedReconcile: true` backfills missing baked entries idempotently (existing games
    are never modified; a deliberately deleted baked entry is re-created on restart, so keep the
    flag off when that matters). Dashboard manual creation now accepts an explicit hyphenated

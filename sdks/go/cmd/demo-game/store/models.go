@@ -293,6 +293,41 @@ func (r demoAuditRow) record() OpRecord {
 	}
 }
 
+// demoBalanceEntryRow is the append-only balance ledger table. Seq is an
+// auto-increment rowid so reload ordering matches insertion (chronological,
+// oldest first — a top-down SUM replays the balance). EntryID is unique so
+// CommitOp can insert-missing like the audit table.
+type demoBalanceEntryRow struct {
+	Seq          uint64 `gorm:"primaryKey;column:seq"`
+	EntryID      string `gorm:"column:entry_id;size:128;uniqueIndex"`
+	PlayerID     string `gorm:"column:player_id;size:64;index"`
+	ServerID     string `gorm:"column:server_id;size:64"`
+	Currency     string `gorm:"column:currency;size:16"`
+	Change       int64  `gorm:"column:change_amount"`
+	BalanceAfter int64  `gorm:"column:balance_after"`
+	Reason       string `gorm:"column:reason;size:64"`
+	OperationID  string `gorm:"column:operation_id;size:128"`
+	CreatedAt    string `gorm:"column:created_at;size:40"`
+}
+
+func (demoBalanceEntryRow) TableName() string { return "demo_balance_ledger" }
+
+func balanceEntryToRow(e BalanceEntry) demoBalanceEntryRow {
+	return demoBalanceEntryRow{
+		EntryID: e.ID, PlayerID: e.PlayerID, ServerID: e.ServerID,
+		Currency: e.Currency, Change: e.Change, BalanceAfter: e.BalanceAfter,
+		Reason: e.Reason, OperationID: e.OperationID, CreatedAt: e.CreatedAt,
+	}
+}
+
+func (r demoBalanceEntryRow) record() BalanceEntry {
+	return BalanceEntry{
+		ID: r.EntryID, PlayerID: r.PlayerID, ServerID: r.ServerID,
+		Currency: r.Currency, Change: r.Change, BalanceAfter: r.BalanceAfter,
+		Reason: r.Reason, OperationID: r.OperationID, CreatedAt: r.CreatedAt,
+	}
+}
+
 type demoIdemRow struct {
 	Seq         uint64 `gorm:"primaryKey;column:seq"`
 	GameID      string `gorm:"column:game_id;size:64;uniqueIndex:idx_demo_idem_scope"`
@@ -320,6 +355,6 @@ func allModels() []any {
 	return []any{
 		demoPlayerRow{}, demoTaskRow{}, demoBanRow{}, demoOrderRow{},
 		demoActivityRow{}, demoActivityVersionRow{}, demoAuditRow{},
-		demoIdemRow{}, demoMetaRow{},
+		demoBalanceEntryRow{}, demoIdemRow{}, demoMetaRow{},
 	}
 }
