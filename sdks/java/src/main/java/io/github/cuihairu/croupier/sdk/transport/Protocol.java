@@ -62,7 +62,7 @@ public final class Protocol {
     public static final int MSG_PROVIDER_DRAIN_REQUEST = 0x050105;
     public static final int MSG_PROVIDER_DRAIN_RESPONSE = 0x050106;
     public static final int MSG_PROVIDER_HEARTBEAT_RESPONSE = 0x050104;
-    // F：文件下发原语（hotpatch P1 传输层）
+    // F: file delivery primitive (the hotpatch P1 transport layer)
     public static final int MSG_PROVIDER_FILE_PUSH_REQ = 0x050109;
     public static final int MSG_PROVIDER_FILE_PUSH_RESP = 0x05010A;
 

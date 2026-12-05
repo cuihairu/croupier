@@ -1,4 +1,4 @@
-/// 监控大盘控制器（设计稿 §2.2）：性能快照加载 / 刷新 / 错误面。
+/// The monitoring dashboard controller (design draft §2.2): performance snapshot loading / refresh / error face.
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
