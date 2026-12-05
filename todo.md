@@ -650,9 +650,12 @@
   - 完成证据：~/workspaces/evidence/dgr006-oplog/test-output.txt（4 新测试 PASS：全写函数逐一 invoke→读回、ops.query 轨迹/重放 exactly-once/未知 id 空段、oplog.list 过滤与分页、timeout 注入恢复+重启 round-trip；全模块 -race 绿）。
   - 已知边界：`report.generate` 不在 oplog 路径（task-mode，幂等归平台任务层）；oplog 只记录携带该能力的二进制上的写，不回填历史（升级后库从空开始）；入参摘要 512 字符截断，完整入参留在调用方请求；`player.*` 族无审计行，对象从回执回落推导（recharge 回执补 playerId）。附带修复两个潜伏 bug：commitWriteLocked 漏带 IdentityRedirects（SQL 后端任意常规写会清空 demo_identity_redirects）、load() 审计倒排重复执行（重启后审计顺序变正序）。
 
-- [ ] **DGR-007 · P1 · 实现 · 五模板 E2E fixture（mail/ban/order/activity 页面 spec）**
+- [x] **DGR-007 · P1 · 实现 · 五模板 E2E fixture（mail/ban/order/activity 页面 spec）**
   - 依赖：DGR-002/005（refund、逐对象凭据字段入 spec 才有意义）。交付与验收：现只有 player-manage 一个页面 spec fixture；补 mail/ban/order/activity 四模板页面 spec fixture（列表+详情+操作+表单 schema 对应各域函数）并跑通发布链（PageSpec→publish→web 渲染）；验收=五模板 spec 全部发布落库、web PageRenderer 渲染正常，作 UI-001/MOB-PAGESPEC-001 靶场。
   - 落位：页面 spec fixture 落平台侧既有 fixture 目录（demo-game 侧只供契约清单，不碰 internal/）。
+  - 状态/条件：LOCAL VERIFIED（2026-12-05，commit 98865f27f）。
+  - 完成证据：~/workspaces/evidence/dgr007-templates/{e2e-run.log,test-output.txt}（scripts/e2e/demo-game.sh 39 passed / 0 failed：五模板 PUT draft→publish→console 快照逐页断言 binding 数与本地化标题，四模板 list binding 执行；web 9 套件 48 用例绿——四 fixture 漂移锁、四模板 ResourcePageRenderer 渲染、模板组件套件；tsc 0 错误；docs 双树构建通过）。
+  - 已知边界：E2E 里只有 player-manage 跑写动作（create/detail 权威回读），四模板只执行 list binding，写动作由单测层覆盖；发布过程暴露并修复两处模板-契约漂移（ban createForm durationHours 改 integer；activity createForm 去 startAt/endAt——契约只收 name/type/timezone，服务端默认创建时刻，防静默忽略字段）。
 
 - [ ] **DGR-008 · P2 · 实现 · 分析事件真实发射（DATA-002 靶场）**
   - 依赖：—。交付与验收：`events/emitter.go` 现为编译壳——接通真实发射：login/pay/activity 业务节点经 HMAC（`ANALYTICS_INGEST_ENDPOINT`/`ANALYTICS_INGEST_SECRET`）向摄取端点发事件，失败有界重试且不阻塞业务主链；验收=本地起 ingest receiver，login/pay/activity 各触发一条事件且签名校验通过，端点不可达时业务操作不受影响。
