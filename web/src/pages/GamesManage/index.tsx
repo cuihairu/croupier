@@ -7,8 +7,8 @@ import { deleteGame, listGamesMeta, type Game } from '@/services/api/games';
 import GameIcon, { GAME_ICON_SIZE } from '@/components/GameIcon';
 
 /**
- * 游戏管理独立页面（games:write 与环境管理分离）：
- * 列表 + 新增/编辑跳页 + 删除门禁（环境清空才允许删，后端 409 兜底）。
+ * The standalone games-management page (games:write, split from environment management):
+ * list + create/edit on separate pages + a delete gate (deletion allowed only when envs are cleared, with a backend 409 backstop).
  */
 export default function GamesManagePage() {
   const { message, modal } = App.useApp();
@@ -53,7 +53,7 @@ export default function GamesManagePage() {
           );
           loadGames();
         } catch (e) {
-          // 环境未清空等 409 全局拦截器已 toast；此处兜底提示
+          // 409s like uncleared envs are already toasted by the global interceptor; this is the backstop hint
           message.error(e instanceof Error && e.message ? e.message : '删除失败');
         }
       },

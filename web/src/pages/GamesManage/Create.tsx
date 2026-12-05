@@ -8,14 +8,14 @@ import { notifyGamesChanged } from '@/utils/gamesChanged';
 
 type CreateFormValues = {
   name: string;
-  /** 显式业务标识（X-Game-ID 路由口径）；留空由后端从 name 派生。 */
+  /** Explicit business identifier (the X-Game-ID routing key); leave empty and the backend derives it from name. */
   gameId?: string;
   aliasName?: string;
   icon?: string;
   description?: string;
 };
 
-/** 新增游戏独立页面（games:write）：标识/显示名称/图标，icon 不指定走默认骰子。 */
+/** Standalone create-game page (games:write): identifier/display name/icon; an unspecified icon falls back to the default dice. */
 export default function GameCreatePage() {
   const { message } = App.useApp();
   const intl = useIntl();
