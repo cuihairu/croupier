@@ -3,7 +3,7 @@ import { useIntl } from '@umijs/max';
 import PageRenderer from '@/components/PageRenderer';
 import type { PageSpecDraft } from '@/types/dashboard';
 
-/** 页面预览抽屉：PageRenderer 预览态（不执行函数——发布后到运行控制台执行）。 */
+/** The page preview drawer: PageRenderer in preview mode (functions do not execute here; run them from the operations console after publishing). */
 export default function PreviewDrawer({
   open,
   draft,
@@ -29,7 +29,7 @@ export default function PreviewDrawer({
           pageSpec={draft}
           preview
           onExecute={async () => {
-            // 与 EditorModal 预览同文案，共用 editor.* 键
+            // Same copy as the EditorModal preview; shares the editor.* keys
             throw new Error(
               intl.formatMessage({
                 id: 'pages.pageStudio.studio.editor.previewExecuteError',
