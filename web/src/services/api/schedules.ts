@@ -22,8 +22,8 @@ export type ScheduleItem = {
 export type RunLogItem = {
   id: number;
   taskRunId?: string;
-  // ARCH-023：claimed=已领取；indeterminate=领取租约过期、派发结果未知。
-  // approval_required=政策要求审批未派发（Govern 入口写）。
+  // ARCH-023: claimed = picked up; indeterminate = the claim lease expired and the dispatch result is unknown.
+  // approval_required = the policy requires approval and dispatch has not happened (written by the Govern entry).
   status: 'claimed' | 'dispatched' | 'skipped' | 'failed' | 'indeterminate' | 'approval_required';
   message?: string;
   slot: string;

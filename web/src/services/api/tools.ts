@@ -18,8 +18,8 @@ export type ToolItem = {
 
 export type ToolCategory = 'ci' | 'repo' | 'monitor' | 'docs' | 'artifact' | 'other';
 
-// 展示 label 经 getIntl 解析（SelectLang 切换语言会整页刷新重新求值）；
-// Map key / options value 为后端枚举契约，保持不动
+// Display label is resolved via getIntl (SelectLang language switches reload the whole page and re-evaluate);
+// The Map key / options values are the backend enum contract and stay untouched
 const intl = getIntl();
 
 export const toolCategoryLabels: Record<ToolCategory, string> = {
