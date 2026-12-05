@@ -5,8 +5,8 @@ import { FormattedMessage, useIntl } from '@umijs/max';
 import { formatDateTime } from '@/utils/format';
 import type { FunnelPreset, ImportRow } from './types';
 
-/** 漏斗预设条：localStorage 持久化的漏斗条件预设（保存/应用/重命名/
- * 导入导出/清空）。已实现但当前未挂载到漏斗卡片（保持与拆分前一致）。 */
+/** The funnel preset bar: localStorage-persisted funnel condition presets (save/apply/rename/
+ * import/export/clear). Implemented but currently not mounted on the funnel card (kept as before the split). */
 const PresetBar: React.FC<{
   steps: string[];
   seq: boolean;
@@ -102,7 +102,7 @@ const PresetBar: React.FC<{
       found.lastUsed = new Date().toISOString();
       writeAll(sortPresets([...arr.filter((x) => x.name !== sel), found]));
       loadList();
-      // 过滤掉 undefined 值，确保类型安全
+      // Filter out undefined values to keep the types safe
       const cleaned: Record<string, string | number | boolean> = {};
       Object.entries(found).forEach(([key, value]) => {
         if (value !== undefined) {

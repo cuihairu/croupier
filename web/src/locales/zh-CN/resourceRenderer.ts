@@ -1,4 +1,4 @@
-// component.resourceRenderer.* — PageRenderer/ResourcePageRenderer 渲染兜底文案
+// component.resourceRenderer.* -- PageRenderer/ResourcePageRenderer rendering fallback copy
 export default {
   'component.resourceRenderer.action.failed': '操作失败',
   'component.resourceRenderer.action.previewBlocked': '预览模式不执行资源动作',
@@ -52,7 +52,7 @@ export default {
   'component.resourceRenderer.list.selectorMissed': '列表结果未命中 items selector：{source}',
   'component.resourceRenderer.pagination.total': '共 {total} 条',
   'component.resourceRenderer.rowAction.missingBinding': '未配置操作绑定',
-  // GUX-013 执行回执字段名（白名单提取后的标签）
+  // GUX-013 execution receipt field names (labels after whitelist extraction)
   'component.resourceRenderer.receipt.id': 'ID',
   'component.resourceRenderer.receipt.taskId': '任务 ID',
   'component.resourceRenderer.receipt.approvalId': '审批单号',
