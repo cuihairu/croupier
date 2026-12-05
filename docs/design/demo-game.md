@@ -307,8 +307,12 @@ needs a connection-reset hook the public SDK client does not expose;
    player-manage exercises write actions over its published page there; the other four execute
    their `list` binding and are otherwise covered at unit level (template component tests and
    `gameOpsPagespecRender.test.tsx`).
-5. Analytics event emission is a compile-time stub (no-op unless `ANALYTICS_INGEST_SECRET` is set;
-   HMAC contract already verified). Probe/perf hooks are commented placeholders.
+5. Analytics event emission is real (DGR-008): the login / pay / activity business nodes fire
+   signed events in a background goroutine (bounded retry: 3 attempts with linear backoff, then
+   the event is dropped silently) and never block or fail the business chain. Disabled without
+   `ANALYTICS_INGEST_ENDPOINT`; the server-side verifier for the game-side HMAC ingest contract
+   does not exist yet — the platform `/api/v1/analytics/ingest` stays admin-JWT gated. Probe/perf
+   hooks are commented placeholders.
 6. Seed anchor is fixed at 2026-11-01 by default; changing `-anchor` changes derived timestamps
    but not fixture IDs.
 7. The balance ledger covers the two recharge paths and the seed bootstrap. `player.mail` only

@@ -108,7 +108,8 @@ func (s *Store) PlayerGet(_ context.Context, payload []byte) ([]byte, error) {
 }
 
 func (s *Store) PlayerCreate(_ context.Context, payload []byte) ([]byte, error) {
-	return s.write(opPlayerCreate, payload, func(m map[string]any) (any, error) {
+	var newID, newServer string
+	out, err := s.write(opPlayerCreate, payload, func(m map[string]any) (any, error) {
 		maxID := 10000
 		for _, p := range s.players {
 			if n := atoi(p.ID); n > maxID {
@@ -116,11 +117,12 @@ func (s *Store) PlayerCreate(_ context.Context, payload []byte) ([]byte, error) 
 			}
 		}
 		id := intStr(maxID + 1)
+		server := strOr(valueString(m, "serverId"), "s1")
 		s.players = append([]Player{{
 			ID:          id,
 			Nickname:    strOr(valueString(m, "nickname"), "玩家"+id),
 			Character:   strOr(valueString(m, "character"), "角色"+id),
-			ServerID:    strOr(valueString(m, "serverId"), "s1"),
+			ServerID:    server,
 			RoleID:      id, // created roles default to roleId == playerId, no account
 			Level:       valueInt(m, "level"),
 			VIP:         valueInt(m, "vip"),
@@ -132,8 +134,15 @@ func (s *Store) PlayerCreate(_ context.Context, payload []byte) ([]byte, error) 
 		if s.players[0].Level == 0 {
 			s.players[0].Level = 1
 		}
+		newID, newServer = id, server
 		return map[string]any{"id": id}, nil
 	})
+	// The demo's login touch is creation time (LastLoginAt is stamped here;
+	// the base surface has no separate login contract).
+	if err == nil && newID != "" {
+		s.emitAsync("player_login", map[string]any{"playerId": newID, "serverId": newServer})
+	}
+	return out, err
 }
 
 func (s *Store) PlayerUpdate(_ context.Context, payload []byte) ([]byte, error) {
@@ -180,18 +189,28 @@ func (s *Store) PlayerBan(_ context.Context, payload []byte) ([]byte, error) {
 }
 
 func (s *Store) PlayerRecharge(_ context.Context, payload []byte) ([]byte, error) {
-	return s.write(opPlayerRecharge, payload, func(m map[string]any) (any, error) {
+	var payPlayer, payOp string
+	var payAmount int64
+	out, err := s.write(opPlayerRecharge, payload, func(m map[string]any) (any, error) {
 		p := s.playerByIDLocked(valueString(m, "playerId"))
 		if p == nil {
 			return nil, fmt.Errorf("player_not_found")
 		}
 		amount := valueInt64(m, "amount")
 		p.BalanceGold += amount
-		s.appendLedgerLocked(p, amount, string(opPlayerRecharge), valueString(m, "operationId"))
+		opID := valueString(m, "operationId")
+		s.appendLedgerLocked(p, amount, string(opPlayerRecharge), opID)
+		payPlayer, payAmount, payOp = p.ID, amount, opID
 		// playerId rides the receipt so the oplog entry derives its target
 		// (DGR-006) — the player.* family pushes no audit rows to fall back on.
 		return map[string]any{"success": true, "amount": amount, "playerId": p.ID}, nil
 	})
+	if err == nil && payPlayer != "" {
+		s.emitAsync("player_pay", map[string]any{
+			"playerId": payPlayer, "amount": payAmount, "operationId": payOp,
+		})
+	}
+	return out, err
 }
 
 func (s *Store) PlayerBatchRecharge(_ context.Context, payload []byte) ([]byte, error) {
@@ -1079,7 +1098,9 @@ func (s *Store) ActivityCreate(_ context.Context, payload []byte) ([]byte, error
 }
 
 func (s *Store) ActivityPublish(_ context.Context, payload []byte) ([]byte, error) {
-	return s.write(opActivityPublish, payload, func(m map[string]any) (any, error) {
+	var publishedID string
+	var publishedVersion int
+	out, err := s.write(opActivityPublish, payload, func(m map[string]any) (any, error) {
 		a := s.activityByIDLocked(valueString(m, "id"))
 		if a == nil {
 			return nil, fmt.Errorf("activity_not_found")
@@ -1091,9 +1112,16 @@ func (s *Store) ActivityPublish(_ context.Context, payload []byte) ([]byte, erro
 		})
 		a.CurrentVersion = version
 		a.Status = "published"
+		publishedID, publishedVersion = a.ID, version
 		s.pushOpLocked("admin", "activity.publish", a.ID, "success", nil)
 		return map[string]any{"version": version}, nil
 	})
+	if err == nil && publishedID != "" {
+		s.emitAsync("activity_published", map[string]any{
+			"activityId": publishedID, "version": publishedVersion,
+		})
+	}
+	return out, err
 }
 
 func (s *Store) ActivityActivate(_ context.Context, payload []byte) ([]byte, error) {

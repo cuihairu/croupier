@@ -259,8 +259,10 @@ demo-game 内置确定性故障注入面，供平台侧重试 / 幂等 / 未知�
 4. 五个 gameOps 模板在 E2E 里都有已发布页 fixture（DGR-007），但只有 player-manage 在那里
    跰写动作；其余四模板只执行 `list` binding，写动作由单测层覆盖（模板组件测试与
    `gameOpsPagespecRender.test.tsx`）。
-5. 分析事件发射是编译期桩（未设 `ANALYTICS_INGEST_SECRET` 即 no-op；HMAC 契约已验证）。
-   探针/压测钩子为注释占位。
+5. 分析事件发射已接通（DGR-008）：登录 / 支付 / 活动发布业务节点在后台 goroutine 发签名事件
+   （有界重试：3 次线性退避，超限静默丢弃），绝不阻塞或拖垮业务主链。未设
+   `ANALYTICS_INGEST_ENDPOINT` 即禁用；服务端对游戏侧 HMAC 摄取契约的校验器尚不存在——平台
+   `/api/v1/analytics/ingest` 仍走 admin-JWT。探针/压测钩子为注释占位。
 6. 种子锚点默认固定 2026-11-01；改 `-anchor` 只改派生时间戳，不改 fixture ID。
 7. 余额流水覆盖两条充值路径与种子引导。`player.mail` 只记录操作（无投递、无入账），
    邮件补偿不产生流水行；也没有独立扣减契约——`player.recharge` 的负数 `amount` 即扣减路径，

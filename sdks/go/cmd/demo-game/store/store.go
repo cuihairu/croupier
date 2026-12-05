@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 
+	"github.com/cuihairu/croupier/sdks/go/cmd/demo-game/events"
 	"github.com/cuihairu/croupier/sdks/go/cmd/demo-game/fault"
 	"strconv"
 	"strings"
@@ -29,6 +30,10 @@ type Store struct {
 	// faults is the optional drill controller (package fault); nil = no
 	// injection. Attached once at startup via SetFaults.
 	faults *fault.Controller
+
+	// emitter is the optional analytics emit hook (package events, DGR-008);
+	// nil = analytics disabled. Attached once at startup via SetEmitter.
+	emitter *events.Emitter
 
 	servers           []Server
 	players           []Player

@@ -26,6 +26,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cuihairu/croupier/sdks/go/cmd/demo-game/events"
 	"github.com/cuihairu/croupier/sdks/go/cmd/demo-game/fault"
 	"github.com/cuihairu/croupier/sdks/go/cmd/demo-game/httpapi"
 	"github.com/cuihairu/croupier/sdks/go/cmd/demo-game/store"
@@ -93,6 +94,15 @@ func run(cfg config) error {
 		return err
 	}
 	defer st.Close()
+
+	// Analytics emit hook (DGR-008): business nodes (player login / pay /
+	// activity publish) fire signed events in the background. Disabled
+	// without ANALYTICS_INGEST_ENDPOINT — the demo never blocks on it.
+	emitter := events.NewEmitter(cfg.gameID, cfg.env)
+	st.SetEmitter(emitter)
+	if emitter.Enabled() {
+		log.Printf("demo-game: analytics ingest enabled (%s)", emitter.Endpoint())
+	}
 
 	if cfg.seed > 0 {
 		seeded, err := st.EnsureSeed(cfg.seed, anchorMS, cfg.reseed)

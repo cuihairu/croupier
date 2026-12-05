@@ -1,4 +1,4 @@
-// Package events is the demo-game analytics emit hook (compile stub, Phase 2+).
+// Package events is the demo-game analytics emit hook (DGR-008).
 //
 // The platform's /api/v1/analytics/ingest is admin-JWT gated today; a
 // game-side HMAC ingest contract does not exist yet. This Emitter keeps the
@@ -13,8 +13,10 @@
 //     hex(HMAC-SHA256(secret, "<timestamp>.<body>")), mirroring the shape the
 //     platform verifier is expected to check when GAME-side ingest lands.
 //
-// Deliberately not wired into main.go yet: the server verifier is future
-// work (documented boundary in docs/design/demo-game.md).
+// EmitAsync is the business-path entry (wired into store handler call points
+// in main.go): it fires one event in a background goroutine with bounded
+// retry, so an unreachable ingest endpoint never blocks or fails the game
+// operation that produced the event.
 package events
 
 import (
@@ -75,6 +77,10 @@ func NewEmitter(gameID, env string) *Emitter {
 // Enabled reports whether emission is configured.
 func (e *Emitter) Enabled() bool { return e.endpoint != "" }
 
+// Endpoint returns the configured ingest base URL ("" when disabled) — for
+// startup logging only.
+func (e *Emitter) Endpoint() string { return e.endpoint }
+
 // Emit posts one batch; returns the accepted count (0 when disabled or on
 // any error — analytics must never break the game loop, so errors are
 // reported via the return value, not panics).
@@ -129,4 +135,34 @@ func Sign(secret string, timestamp string, body []byte) string {
 	mac.Write([]byte("."))
 	mac.Write(body)
 	return hex.EncodeToString(mac.Sum(nil))
+}
+
+// Bounded retry for the background emit path: three attempts (initial + two
+// retries) with linear backoff. Worst case a goroutine lives a few seconds
+// against a dead endpoint; the caller never waits on it.
+const (
+	emitAttempts     = 3
+	emitRetryBackoff = 200 * time.Millisecond
+)
+
+// EmitAsync fires one analytics event in the background: batch keyed by the
+// event type, retried with backoff up to emitAttempts, then dropped.
+// Analytics must never block or fail the business chain, so failures after
+// the bounded retries are silent by design. Safe for concurrent use; a
+// disabled emitter drops immediately.
+func (e *Emitter) EmitAsync(eventType string, payload map[string]any) {
+	if !e.Enabled() {
+		return
+	}
+	batch := map[string]any{eventType: payload}
+	go func() {
+		for attempt := 0; attempt < emitAttempts; attempt++ {
+			if attempt > 0 {
+				time.Sleep(emitRetryBackoff * time.Duration(attempt))
+			}
+			if _, err := e.Emit(batch); err == nil {
+				return
+			}
+		}
+	}()
 }
