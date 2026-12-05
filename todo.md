@@ -678,6 +678,15 @@
   - 完成证据：~/workspaces/evidence/dgr010-boundary-samples/test-output.txt（`store.BoundaryVisitSamples(anchorMS)` 17 行确定样本 + 4 用例 -race 绿：确定性逐行比对+黄金行数 17+ID 唯一；月界/跨年切分断言（anchor-8h 在 UTC+8 已翻 11-01 而 UTC-5 仍 10-31；Dec31 16:00Z 在 UTC+8 翻 2027-01-01）；DST 断言（NY/LA fall-back 重复墙钟 01:59d→01:00d 双偏移、spring-forward 01:59→03:00 无 02:xx）；四时区桶不丢不重=逐桶精确计数（UTC 2/8/1/2/4、UTC+8 1/9/3/4、NY 3/7/2/1/4、LA 7/3/3/2/2，总和各 17）；锚点参数化=相对类随锚点 24h 平移、DST 类钉规则日；全模块 -race 5 包绿；docs 双树 §4 补边界样本段 + vitepress 构建通过）。
   - 已知边界：样本集独立于种子数据集（buildSeed 行数漂移锁不动摇，执行器场景不受影响）；DST 行按锚点年份的美国规则日生成（非锚点相对），锚点平移后 DST 类钉在当年切换时刻；tzdata 经 `time/tzdata` 空嵌入二进制（容器无 /usr/share/zoneinfo 也可用）；跨 zone 桶计数为默认锚点的黄金值，换锚点后需按派生规则重算。
 
+## 移动端动态页面（MOB-PAGESPEC · 2026-12-05 用户令）
+
+- [x] **MOB-PAGESPEC-001 · P1 · 实现 · 手机版支持动态 UI 渲染**
+  - 依赖：DGR-007（五模板页面 spec fixture 即靶场）。交付与验收：移动端消费 PublishedPageSpec（与 web PageRenderer 同协议），四页型最小渲染器（resource/operation/task/report），表单层复用增强现有 schema_form.dart，动作走 bindings/execute 链；未支持块类型显式降级不静默；验收=demo-game playerManage spec 在移动端动态渲染全链 + web PageStudio 改字段移动端可见。
+  - 落位：`mobile/lib/features/pagespec/`（模型解析/runtime 上下文投影/console 服务/四页型渲染器/入口），不碰 web 渲染链。
+  - 状态／条件：完成（2026-12-05，LOCAL VERIFIED）。四页型渲染器 + settings「动态页面」入口 + schema_form `x-enum-options` 折叠落地；投影语义与 web runtime.ts 逐条对齐（literal/空 path 跳过、显式 null 保留、selection 非数组整体赋值、page_state 空 path 客户端跳过）；幂等键 intent 缓存（sync 释放 / task·approval 保留，TTL 10min，容量 50）。
+  - 完成证据：`flutter analyze --no-pub` 0 issues；`dart format` 零 diff；`flutter test --no-pub` 全量 313 用例绿（新增 pagespec 5 套件 54 用例，含 10 个 widget 用例：resource 列表/详情/新建/编辑/批量投影出网、改 spec 加列即渲染（PageStudio 改字段移动端可见）、composite/unknown 显式降级、task 提交→3s 轮询→取消→终态→结果绑定链、report percent 表、operation 确认链）；coverage 总 86.8% / pagespec 82.3%（均 ≥80% 门）；docs 双树（pagespec-protocol §移动端消费 + composite-editor-v3 §移动端消费已发布页面）+ `CI=true pnpm build` 32.12s 通过；commit 28402fa934 / 测试批（本批）。
+  - 已知边界：最小渲染器——visibleWhen/remoteOptions/MultiSelect/TextArea 形态降级但记账；date/daterange 筛选与报表图表类型（chartTypes）仅台账提示；composite 页画布 web 专属（模型侧合成降级记账）；底板详情/表单对话框为移动端形态（非 web 布局复刻）；**平台级缺口按 web parity 原样保留**：generator 产出的 task 状态/结果/取消绑定携带无 path 的 `page_state`，客户端投影两端一致跳过 → taskId 在该 wire 上不出设备，服务端须自任务账目解析（改动需生成器+投影平台协同，未单侧修）；真机/模拟器实机验收未跑（本席无 GAME lane 活栈归属，仅测试桩全链）；fixture 副本 `mobile/test/fixtures/demo-game/` 须与 `scripts/e2e/fixtures/demo-game/` 手动保持同步。
+
 ## Agent 与隔离
 
 ## 运维分栏（OPS 系列，2026-11-01 用户令立项：游戏运维平台扩展；供给引擎不自研，集成现成项目）

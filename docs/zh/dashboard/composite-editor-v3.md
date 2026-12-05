@@ -794,3 +794,7 @@ FormPresentationEditor（操作/任务/报表/资源页的表单页签与组合�
 
 
 - 嵌套表单字段路径（SUI-019）：`FormFieldSpec.key`（以及 `groups.fields` 的每一项）是字段标识，接受旧的顶层裸属性名，或 JSON Pointer（RFC 6901）——对象子字段写作 `/address/city`、数组项写作 `/tags/-/label`，`~0`/`~1` 转义保证键名含点或斜杠时无歧义定位。`derivePresentationSpec` 现在为携带 hints 的嵌套字段产出指针标识（无 hints 时嵌套结构仍整体渲染，行为不变），渲染器把 label/description/required/可见性作用在解析出的节点上，并按路径隐藏与顶层字段同规则一致。边界：指针字段不参与 `ui:order`（rjsf 只接受根属性名）；穿越数组的路径的值删除/写入是空操作，因为数组按整体提交与投影；定位不到的指针会报出原因而非静默丢弃（升级为保存/发布阻断见 SUI-021）；编辑器侧嵌套/分组字段编辑见 SUI-029。见 [PageSpec 协议](../architecture/pagespec-protocol.md#字段标识sui-019)。
+
+## 移动端消费已发布页面
+
+已发布 spec 有第二个消费方：移动端客户端经自有最小渲染器（`mobile/lib/features/pagespec/`）渲染，wire 与 web 渲染器一致（列表 / 详情 / bindings-execute + 客户端 selector 投影）。覆盖四页型（`resource`/`operation`/`task`/`report`）；移动端不支持的块、widget、筛选与图表类型经页面内可见台账显式降级而非静默消失——composite 页画布、`date`/`daterange` 筛选、报表图表类型为 web 专属，不支持的表单 widget 从表单移除并注明。PageStudio 改字段重新发布后，移动端下次拉取即生效（spec 驱动，无需改移动端）。细节与已知平台缺口（生成器 task 绑定携带空 path `page_state`，两端客户端投影一致跳过）见 [PageSpec 协议 §移动端消费](../architecture/pagespec-protocol.md#移动端消费mobile-companion-渲染器)。

@@ -732,6 +732,21 @@ interface NavigationSpec {
 
 PageProposals provide defaults from the resource/page key; PageDrafts hold the final values; PublishedPageSpecs are the sole source of the Console's dynamic menu. Static locale data and dictionaries must never become the source of truth for dynamic pages. `ConditionSpec` reads only the current form or page state (section-level reads page state `results[key]` via `key` — the form's current values / function outputs / table selection are all page state projections); accessing rows, details, external functions, or arbitrary JSONPath through visibility conditions is forbidden, keeping save, publish, and runtime semantics consistent.
 
+## Mobile consumption (mobile companion renderer)
+
+The mobile client (`mobile/lib/features/pagespec/`) consumes the same published `PublishedPageSpec` wire as the web `PageRenderer` — it is a second consumer of the protocol, not a fork of it:
+
+- Endpoints: `GET /api/v1/console/pages` (list), `GET /api/v1/console/pages/:pageKey`, `POST /api/v1/console/pages/:pageKey/bindings/:bindingId/execute` with body `{context}` and the `Idempotency-Key` header. The client sends no `functionId`/route/scope — the server resolves them from the published binding; `gameId`/`env` ride the interceptor's `X-Game-ID`/`X-Env` headers (`/api/v1/console` is in the mobile scoped-prefix list).
+- Execution context projection: the client clips `{form, row, selection, detail, pageState}` to exactly the fields referenced by the binding's input selectors, with the same semantics as the web runtime — assignments with `kind: literal` or an empty `path` are skipped client-side; a found-pointer explicit `null` is preserved (`0`/`false`/`''` likewise); a `selection` source maps each row through its pointer, and a non-array dirty selection falls through to the whole-value assignment.
+- Minimal renderers for the four page types (`resource` / `operation` / `task` / `report`), executing every action through the bindings/execute chain. Binding resolution mirrors web: `usage=query/detail/action/task/report`, create/update/delete by literal binding id; an edit row action whose `bindingId` matches the update binding routes to the resource `updateForm`.
+- Task pages poll `taskView.statusBindingId` (fallback `usage=task_status`) every 3s with context `{pageState: {taskIdStateKey: taskId}}`; terminal states are `success`/`failed`/`cancelled`; the result binding follows (`resultBindingId` ?? `usage=task_result`), and `cancelable` pages expose the cancel binding (`cancelBindingId` ?? `usage=task_cancel`).
+- The execution idempotency-key intent cache lives client-side: a same-intent retry (same page/binding/projected context) reuses the key until a synchronous result releases it; task/approval intents keep the key so resubmits replay or get result-unknown judged. TTL 10 minutes, insertion-order eviction at 50 entries.
+- Forms reuse the mobile `schema_form.dart` layer; schema-level `x-enum-options` folds into `x-enum-labels` (web SchemaForm hints parity).
+
+Known boundaries (stated explicitly, never silent): composite page blocks render an explicit "web only" ledger note instead of an empty shell; date/`daterange` filters and report chart types render a visible degradation note; unsupported form widgets (`ImageUpload` etc.) are removed from the form and recorded, degraded shapes (`TextArea`, `MultiSelect`, `visibleWhen`, `remoteOptions`) are kept but noted. One platform-level gap is preserved as-is for parity: generator-emitted task status bindings carry `page_state` with **no** `path`, and the client-side projection skips empty-path assignments on web and mobile alike, so the `taskId` never leaves the device on that wire — the server must resolve task identity from its own ledger. Changing this requires a coordinated generator + projection change on the platform side, not a unilateral mobile fix.
+
+The acceptance fixture (`mobile/test/fixtures/demo-game/player-manage.pagespec.json`) is copied verbatim from `scripts/e2e/fixtures/demo-game` — keep the copy in sync when the fixture changes.
+
 ## The component template API (related wire contract)
 
 The REST contract of component templates (the V4 reuse layer) does not carry the PageSpec body itself, but the template's `tree`

@@ -846,6 +846,21 @@ interface NavigationSpec {
 
 PageProposal 根据 resource/page key 提供默认值；PageDraft 保存最终值；PublishedPageSpec 是 Console 动态菜单的唯一来源。静态 locale 与字典都不得成为动态页面事实源。`ConditionSpec` 只读取当前表单或 page state（区块级经 `key` 读页面状态 `results[key]`——表单当前值/函数输出/表格选中，同属 page state 投影），禁止通过可见性条件访问 row、详情、外部函数或任意 JSONPath，以保证保存、发布和运行时具有一致语义。
 
+## 移动端消费（mobile companion 渲染器）
+
+移动客户端（`mobile/lib/features/pagespec/`）消费与 web `PageRenderer` 相同的已发布 `PublishedPageSpec` wire——它是协议的第二消费方，不是分叉：
+
+- 端点：`GET /api/v1/console/pages`（列表）、`GET /api/v1/console/pages/:pageKey`、`POST /api/v1/console/pages/:pageKey/bindings/:bindingId/execute`（体 `{context}` + `Idempotency-Key` 头）。客户端不送 `functionId`/route/scope——服务端从已发布绑定解析；`gameId`/`env` 经拦截器的 `X-Game-ID`/`X-Env` 头（`/api/v1/console` 在 mobile scoped 前缀清单内）。
+- 执行上下文投影：客户端把 `{form, row, selection, detail, pageState}` 裁剪到绑定 input selector 实际引用的字段，语义与 web runtime 一致——`kind: literal` 或空 `path` 的 assignment 客户端跳过；命中指针的显式 `null` 保留（`0`/`false`/`''` 同理）；`selection` 源逐行按指针映射，非数组脏值整体赋值。
+- 四页型最小渲染器（`resource` / `operation` / `task` / `report`），全部动作走 bindings/execute 链。绑定解析与 web 相同：`usage=query/detail/action/task/report`，create/update/delete 按字面绑定 id；`bindingId` 命中 update 绑定的编辑行动作路由到资源 `updateForm`。
+- task 页每 3s 轮询 `taskView.statusBindingId`（回落 `usage=task_status`），context `{pageState: {taskIdStateKey: taskId}}`；终态 `success`/`failed`/`cancelled`；终态后跟结果绑定（`resultBindingId` ?? `usage=task_result`），`cancelable` 页暴露取消绑定（`cancelBindingId` ?? `usage=task_cancel`）。
+- 幂等键 intent 缓存在客户端：同 intent 重试（同页面/绑定/投影后 context）复用同 key，直到同步结果释放；task/approval intent 保留 key 以便重提走 replay 或 result-unknown 判定。TTL 10 分钟，容量 50 按插入序逐出。
+- 表单层复用移动端 `schema_form.dart`；schema 级 `x-enum-options` 折叠为 `x-enum-labels`（与 web SchemaForm hints 对齐）。
+
+已知边界（显式声明，不静默）：composite 页面块渲染「web 专属」台账提示而非空壳；date/`daterange` 筛选与报表图表类型渲染可见降级提示；不支持的表单 widget（`ImageUpload` 等）从表单移除并记账，降级形态（`TextArea`、`MultiSelect`、`visibleWhen`、`remoteOptions`）保留但注明。一个平台级缺口按 parity 原样保留：生成器产出的 task 状态绑定携带**无** `path` 的 `page_state`，客户端投影在 web 与 mobile 一致地跳过空 path assignment，`taskId` 在该 wire 上不出设备——服务端须从自身任务账目解析任务身份。改动需要生成器 + 投影的平台级协同变更，而非移动端单侧修复。
+
+验收靶场 fixture（`mobile/test/fixtures/demo-game/player-manage.pagespec.json`）逐字节复制自 `scripts/e2e/fixtures/demo-game`——fixture 变更时保持同步。
+
 ## 组件模板 API（相关 wire 契约）
 
 组件模板（V4 复用层）的 REST 契约不承载 PageSpec 本体，但模板 `tree`
