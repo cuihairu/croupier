@@ -1,4 +1,4 @@
-// pages.profileMfa.* — Profile/MfaSettings（两步验证 TOTP 区块）
+// pages.profileMfa.* -- Profile/MfaSettings (the two-step verification TOTP block)
 export default {
   'pages.profileMfa.alreadyEnabled': '两步验证已处于开启状态',
   'pages.profileMfa.cancel.button': '取消',
@@ -15,7 +15,7 @@ export default {
   'pages.profileMfa.external.description': '当前账号来自外部身份源，二次验证由身份提供方管理。',
   'pages.profileMfa.external.tag': '由 IdP 管理',
   'pages.profileMfa.password.placeholder': '登录密码',
-  // 备用恢复码：绑定成功时一次性展示，关闭后不可再查看
+  // Backup recovery codes: shown once on successful binding, no longer viewable after closing
   'pages.profileMfa.recovery.download': '下载全部恢复码',
   'pages.profileMfa.recovery.hint':
     '每个恢复码只能使用一次。丢失验证器 App 时，可在登录页用恢复码代替动态验证码。关闭本提示后无法再次查看。',
