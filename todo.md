@@ -2789,32 +2789,32 @@ internal/api/ops 终态：97.0%（-race -covermode=atomic 全量 515s 绿）。�
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit `dbcf9c567`（i18n: translate internal/platform batch 1）
   - 完成：本仓 CJK-in-comments 基准 1700 个 .go 文件（pkg/pb/vendor/testdata 除外）；lexer 增加 Go span 支持（`scripts/ci/cjk_comment_lexer.py`，9 例变异自测过，`4bb6ab2c4`）+ `verify_comment_only.py` 支持 .go。批内 40 文件：comment-only 验证 OK（mask 后 code+strings token 流逐字节相同）、余量 CJK 注释 0、gofmt 0、`go build ./...` EXIT=0、`go vet ./internal/platform/...` EXIT=0、`go test ./internal/platform/... -count=1` EXIT=0（23 pkg ok）。
   - 完成证据：commit `dbcf9c567`（40 文件 +2316/-1825）、`4bb6ab2c4`（工具）；测试日志 23 pkg ok 全绿。
-- [ ] I18N-DRAIN 批次 2 [P1] 接力：internal/platform 剩余 ~200 文件，按 CJK 注释密度取 Top40，同批纪律（40 文件/批、每批一 commit+push、comment-only 验证 + 测试绿才推、字符串不翻）。
+- [x] I18N-DRAIN 批次 2 [P1] 接力：internal/platform 剩余 ~200 文件，按 CJK 注释密度取 Top40，同批纪律（40 文件/批、每批一 commit+push、comment-only 验证 + 测试绿才推、字符串不翻）。 （已作废并入批次 300a-304：战役 2026-12-05 二次收官、权威复扫一方 0 span，接力行清单已过时，见下方批次 295 勘误与收官行）
 - [x] I18N-DRAIN 批次 2 [P1] internal/platform 次密 Top40 文件翻译（883 条中文注释→英文；字符串/断言消息/标识符/指令逐字保留）。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit `9307eb106`（i18n: translate internal/platform batch 2）
   - 完成：40 文件 comment-only 验证 OK、CJK 注释余量 0、gofmt 0、`go build ./...` EXIT=0、`go test ./internal/platform/... -count=1` EXIT=0（23 pkg ok）。
   - 完成证据：commit `9307eb106`（40 文件 +1230/-889）。
-- [ ] I18N-DRAIN 批次 3 [P1] 接力：internal/platform 剩余 ~160 文件，按 CJK 注释密度取 Top40，同批纪律不变。
+- [x] I18N-DRAIN 批次 3 [P1] 接力：internal/platform 剩余 ~160 文件，按 CJK 注释密度取 Top40，同批纪律不变。 （已作废并入批次 300a-304：战役 2026-12-05 二次收官、权威复扫一方 0 span，接力行清单已过时，见下方批次 295 勘误与收官行）
 - [x] I18N-DRAIN 批次 3 [P1] internal/platform 第 3 批 Top40 文件翻译（570 条中文注释→英文；字符串/断言消息逐字保留）。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 见 git log（i18n: translate internal/platform batch 3）
   - 完成：40 文件 comment-only 验证 OK、CJK 注释余量 0、gofmt 0、go build EXIT=0、go test ./internal/platform/... -count=1 EXIT=0（23 pkg ok）。
-- [ ] I18N-DRAIN 批次 4 [P1] 接力：internal/platform 剩余 ~120 文件，按 CJK 注释密度取 Top40，同批纪律不变。
+- [x] I18N-DRAIN 批次 4 [P1] 接力：internal/platform 剩余 ~120 文件，按 CJK 注释密度取 Top40，同批纪律不变。 （已作废并入批次 300a-304：战役 2026-12-05 二次收官、权威复扫一方 0 span，接力行清单已过时，见下方批次 295 勘误与收官行）
 - [x] I18N-DRAIN 批次 4 [P1] internal/platform 第 4 批 Top40 文件翻译（356 条中文注释→英文；字符串/断言消息逐字保留，agent 违例已被 verify_comment_only 拦截后由 agent 自纠）。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 见 git log（i18n: translate internal/platform batch 4）
   - 完成：40 文件 comment-only 验证 OK、CJK 注释余量 0、gofmt 0、go build EXIT=0、go test ./internal/platform/... -count=1 EXIT=0（23 pkg ok）。
-- [ ] I18N-DRAIN 批次 5 [P1] 接力：internal/platform 剩余 ~80 文件，按 CJK 注释密度取 Top40，同批纪律不变。
+- [x] I18N-DRAIN 批次 5 [P1] 接力：internal/platform 剩余 ~80 文件，按 CJK 注释密度取 Top40，同批纪律不变。 （已作废并入批次 300a-304：战役 2026-12-05 二次收官、权威复扫一方 0 span，接力行清单已过时，见下方批次 295 勘误与收官行）
 - [x] I18N-DRAIN 批次 5 [P1] internal/platform 第 5 批 Top40 文件翻译（230 条中文注释→英文；字符串/断言消息/subtest 名逐字保留）。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 67bdaa1af（i18n: translate internal/platform batch 5）
   - 完成：40 文件 comment-only 验证 OK、CJK 注释余量 0、gofmt 0、go build EXIT=0、go test ./internal/platform/... -count=1 EXIT=0（23 pkg ok）。
-- [ ] I18N-DRAIN 批次 6 [P1] 接力：internal/platform 剩余 ~47 文件扫尾（清空该目录），按 CJK 注释密度取 Top40，同批纪律不变。
+- [x] I18N-DRAIN 批次 6 [P1] 接力：internal/platform 剩余 ~47 文件扫尾（清空该目录），按 CJK 注释密度取 Top40，同批纪律不变。 （已作废并入批次 300a-304：战役 2026-12-05 二次收官、权威复扫一方 0 span，接力行清单已过时，见下方批次 295 勘误与收官行）
 - [x] I18N-DRAIN 批次 6 [P1] internal/platform 扫尾批 40 文件翻译（115 条中文注释→英文；字符串/断言消息/subtest 名逐字保留）。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit b149ab460（i18n: translate internal/platform batch 6）
   - 完成：40 文件 comment-only 验证 OK、internal/platform 全目录（296 个 .go）CJK 注释清零、gofmt 0、go build EXIT=0、go test ./internal/platform/... -count=1 EXIT=0（23 pkg ok）。
-- [ ] I18N-DRAIN 批次 7 [P1] 接力：internal/platform 已清零；下一目录 internal/api（~203 文件），按 CJK 注释密度取 Top40，同批纪律不变。
+- [x] I18N-DRAIN 批次 7 [P1] 接力：internal/platform 已清零；下一目录 internal/api（~203 文件），按 CJK 注释密度取 Top40，同批纪律不变。 （已作废并入批次 300a-304：战役 2026-12-05 二次收官、权威复扫一方 0 span，接力行清单已过时，见下方批次 295 勘误与收官行）
 - [x] I18N-DRAIN 批次 7 [P1] internal/api 第 7 批 Top40 文件翻译（约 1860 条中文注释→英文；错误文案/断言消息/测试数据字符串逐字保留）。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 4cb9c858e（i18n: translate internal/api batch 7）
   - 完成：40 文件 comment-only 验证 OK、gofmt 0、go build EXIT=0、go test ./internal/api/... -count=1 EXIT=0（40 pkg ok）。internal/api 尚余 ~163 文件待后续批次。
-- [ ] I18N-DRAIN 批次 8 [P1] 接力：internal/api 剩余 ~163 文件，按 CJK 注释密度取 Top40，同批纪律不变。
+- [x] I18N-DRAIN 批次 8 [P1] 接力：internal/api 剩余 ~163 文件，按 CJK 注释密度取 Top40，同批纪律不变。 （已作废并入批次 300a-304：战役 2026-12-05 二次收官、权威复扫一方 0 span，接力行清单已过时，见下方批次 295 勘误与收官行）
 - [x] I18N-DRAIN 批次 8 [P1] internal/api 第 8 批 Top40 文件翻译（约 840 条中文注释→英文；错误文案/断言消息/fixture 字符串逐字保留）。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit e41710106（i18n: translate internal/api batch 8）
   - 完成：40 文件 comment-only 验证 OK、gofmt 0、go build EXIT=0、go test ./internal/api/... -count=1 EXIT=0（40 pkg ok）。internal/api 尚余 ~123 文件。
@@ -2881,77 +2881,77 @@ internal/api/ops 终态：97.0%（-race -covermode=atomic 全量 515s 绿）。�
 - [x] I18N-DRAIN 批次 29 [P1] sdks/go 第 29 批 Top40 文件翻译（451 条中文注释→英文；导出 godoc 保守翻译，字符串 fixture 逐字保留）。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 4df0c7b54（i18n: translate go sdk batch 29）
   - 完成：40 文件 comment-only 验证 OK、CJK 注释复扫 0、gofmt 0、sdks/go module 内 go build EXIT=0、go test EXIT=0（14 pkg ok；sdks/go 是独立 module 须 cd sdks/go 跑）。
-- [ ] I18N-DRAIN 批次 30 [P1] 接力：sdks/go 剩余 19 文件扫尾 + 下一目录，按密度取 Top40，同批纪律不变。
+- [x] I18N-DRAIN 批次 30 [P1] 接力：sdks/go 剩余 19 文件扫尾 + 下一目录，按密度取 Top40，同批纪律不变。 （已作废并入批次 300a-304：战役 2026-12-05 二次收官、权威复扫一方 0 span，接力行清单已过时，见下方批次 295 勘误与收官行）
 - [x] I18N-DRAIN 批次 30 [P1] internal/logic + internal/service 扫尾批 56 文件（125 条注释）翻译；**纠正批 27/28 的「已清零」误记**：sweep 后的 per-dir 复扫脚本再次误用 comment_spans 得假 0，正确 API 全仓复扫实证 logic 余 37、service 余 19、sdks/go 余 19，本批清掉前两者。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit fcfa9d7c0（i18n: translate logic and service batch 30）
   - 完成：56 文件 comment-only 验证 OK（code+strings identical）、CJK 注释复扫 0、gofmt 0、go build EXIT=0（/tmp tmpfs 配额满，GOTMPDIR 重定向 /home/cui/go-tmp）、go test ./internal/logic/... ./internal/service/... -count=1 EXIT=0（10 pkg ok）。**internal/logic、internal/service 真清零（0 CJK 注释）**。全仓余 577 文件 / 9376 条（按批前 633/9501 减本批推算）。
-- [ ] I18N-DRAIN 批次 31 [P1] 接力：sdks/go 剩余 19 文件扫尾（独立 module，须 cd sdks/go 跑 build/test 门禁）+ internal/dashboard（56 文件）按密度凑批。sweep 判零只认 cjkscan2.py 全仓复扫，临时 per-dir 检查脚本一律不信。
+- [x] I18N-DRAIN 批次 31 [P1] 接力：sdks/go 剩余 19 文件扫尾（独立 module，须 cd sdks/go 跑 build/test 门禁）+ internal/dashboard（56 文件）按密度凑批。sweep 判零只认 cjkscan2.py 全仓复扫，临时 per-dir 检查脚本一律不信。 （已作废并入批次 300a-304：战役 2026-12-05 二次收官、权威复扫一方 0 span，接力行清单已过时，见下方批次 295 勘误与收官行）
 - [x] I18N-DRAIN 批次 31 [P1] sdks/go 扫尾 19 文件（31 条）+ internal/dashboard Top21 文件（~700 条）翻译，共 40 文件 / 737 行。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit c78e617d1（i18n: translate dashboard and go sdk batch 31）
   - 完成：40 文件 comment-only 验证 OK（code+strings identical）、CJK 注释复扫 0、gofmt 0（两目录）、主 module go build EXIT=0 + sdks/go 独立 module go build EXIT=0、go test ./internal/dashboard/...（5 pkg ok）+ cd sdks/go && go test ./...（10 pkg ok）。**sdks/go 真清零（0 CJK 注释）**。internal/dashboard 余 35 文件。
-- [ ] I18N-DRAIN 批次 32 [P1] 接力：internal/dashboard 扫尾（余 35 文件，先复扫取准确清单）+ 下一目录 internal/security（48 文件）按密度凑批。
+- [x] I18N-DRAIN 批次 32 [P1] 接力：internal/dashboard 扫尾（余 35 文件，先复扫取准确清单）+ 下一目录 internal/security（48 文件）按密度凑批。 （已作废并入批次 300a-304：战役 2026-12-05 二次收官、权威复扫一方 0 span，接力行清单已过时，见下方批次 295 勘误与收官行）
 - [x] I18N-DRAIN 批次 32 [P1] internal/dashboard 扫尾 35 文件 + internal/security Top5 文件，共 40 文件 / 395 行。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 126864d03（i18n: translate dashboard and security batch 32）
   - 完成：40 文件 comment-only 验证 OK（code+strings identical）、CJK 注释复扫 0、gofmt 0（两目录）、go build EXIT=0、go test ./internal/dashboard/... ./internal/security/... -count=1 EXIT=0（13 pkg ok）。**internal/dashboard 真清零（0 CJK 注释）**。附带决断：schema_dialect.go 注释内 zh 文档锚点改为英文树真实锚点 #the-supported-json-schema-subset。internal/security 余 43 文件。
-- [ ] I18N-DRAIN 批次 33 [P1] 接力：internal/server（37 文件）+ core/healthprobe（28 文件）按密度取 Top40。
+- [x] I18N-DRAIN 批次 33 [P1] 接力：internal/server（37 文件）+ core/healthprobe（28 文件）按密度取 Top40。 （已作废并入批次 300a-304：战役 2026-12-05 二次收官、权威复扫一方 0 span，接力行清单已过时，见下方批次 295 勘误与收官行）
 - [x] I18N-DRAIN 批次 33 [P1] internal/server Top37 + core/healthprobe Top3（按密度 Top40），共 40 文件 / 1228 条注释。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 44169aaec（i18n: translate server and healthprobe batch 33）
   - 完成：40 文件 comment-only 验证 OK（code+strings identical；本批 8 文件行数不对称 +1382/-1235，系高密度中文块英译后行数微增，token 流不变）、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./internal/server/... ./core/healthprobe/... -count=1 EXIT=0（3 pkg ok）。
-- [ ] I18N-DRAIN 批次 34 [P1] 接力：internal/security 扫尾（43 文件）按密度取 Top40。
+- [x] I18N-DRAIN 批次 34 [P1] 接力：internal/security 扫尾（43 文件）按密度取 Top40。 （已作废并入批次 300a-304：战役 2026-12-05 二次收官、权威复扫一方 0 span，接力行清单已过时，见下方批次 295 勘误与收官行）
 - [x] I18N-DRAIN 批次 34 [P1] internal/security 全扫尾 43 文件（555 条注释）翻译。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 4d4ad44e5（i18n: translate security batch 34）
   - 完成：43 文件 comment-only 验证 OK（code+strings identical）、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./internal/security/... -count=1 EXIT=0（8 pkg ok）。**internal/security 真清零（0 CJK 注释）**。
-- [ ] I18N-DRAIN 批次 35 [P1] 接力：internal/server + core/healthprobe 扫尾（批 33 后各余少量）+ internal/ops（27 文件）按密度凑批 Top40。
+- [x] I18N-DRAIN 批次 35 [P1] 接力：internal/server + core/healthprobe 扫尾（批 33 后各余少量）+ internal/ops（27 文件）按密度凑批 Top40。 （已作废并入批次 300a-304：战役 2026-12-05 二次收官、权威复扫一方 0 span，接力行清单已过时，见下方批次 295 勘误与收官行）
 - [x] I18N-DRAIN 批次 35 [P1] internal/server + core/healthprobe 扫尾 25 文件 + internal/ops Top15，共 40 文件 / 822 条注释。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 73265d24e（i18n: translate server healthprobe ops batch 35）
   - 完成：40 文件 comment-only 验证 OK（code+strings identical）、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./internal/server/... ./core/healthprobe/... ./internal/ops/... -count=1 EXIT=0（全绿）。**internal/server、core/healthprobe 真清零**。internal/ops 余 12 文件。
-- [ ] I18N-DRAIN 批次 36 [P1] 接力：internal/ops 扫尾 12 + internal/drivers（24 文件）按密度凑批 Top40。
+- [x] I18N-DRAIN 批次 36 [P1] 接力：internal/ops 扫尾 12 + internal/drivers（24 文件）按密度凑批 Top40。 （已作废并入批次 300a-304：战役 2026-12-05 二次收官、权威复扫一方 0 span，接力行清单已过时，见下方批次 295 勘误与收官行）
 - [x] I18N-DRAIN 批次 36 [P1] ops 扫尾 12 + drivers 24 + function Top4，共 40 文件 / 453 条注释。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 4f642ba12（i18n: translate ops drivers function batch 36）
   - 完成：40 文件 comment-only 验证 OK（code+strings identical）、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./internal/ops/... ./internal/drivers/... ./internal/function/... -count=1 EXIT=0（全绿）。**internal/drivers 真清零**；internal/ops 余 0、function 余 20。
-- [ ] I18N-DRAIN 批次 37 [P1] 接力：function（余 20）扫尾 + telemetry（24 文件）按密度凑批 Top40。
+- [x] I18N-DRAIN 批次 37 [P1] 接力：function（余 20）扫尾 + telemetry（24 文件）按密度凑批 Top40。 （已作废并入批次 300a-304：战役 2026-12-05 二次收官、权威复扫一方 0 span，接力行清单已过时，见下方批次 295 勘误与收官行）
 - [x] I18N-DRAIN 批次 37 [P1] function + telemetry + config 按密度 Top40，共 40 文件 / 849 条注释。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 5e82ccd04（i18n: translate function telemetry config batch 37）
   - 完成：40 文件 comment-only 验证 OK（code+strings identical）、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./internal/function/... ./internal/telemetry/... ./internal/config/... -count=1 EXIT=0（全绿）。**internal/config 真清零**；function、telemetry 各余少量（下一批复扫为准）。
-- [ ] I18N-DRAIN 批次 38 [P1] 接力：function + telemetry 扫尾 + internal/handler（22 文件）+ pkg/cdc（16 文件）按密度凑批 Top40。
+- [x] I18N-DRAIN 批次 38 [P1] 接力：function + telemetry 扫尾 + internal/handler（22 文件）+ pkg/cdc（16 文件）按密度凑批 Top40。 （已作废并入批次 300a-304：战役 2026-12-05 二次收官、权威复扫一方 0 span，接力行清单已过时，见下方批次 295 勘误与收官行）
 - [x] I18N-DRAIN 批次 38 [P1] function 扫尾 13 + internal/handler 22 + pkg/cdc Top5，共 40 文件 / 704 条注释。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit c64b23c73（i18n: translate function handler cdc batch 38）
   - 完成：40 文件 comment-only 验证 OK（code+strings identical，+710/-710 对称）、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./internal/function/... ./internal/handler/... ./pkg/cdc/... -count=1 EXIT=0（18 pkg 全绿）。**internal/function 真清零**；internal/handler、pkg/cdc 有余量（下一批复扫为准）。
-- [ ] I18N-DRAIN 批次 39 [P1] 接力：internal/tasks（15 文件）+ core/transport（13）+ internal/audit（13）+ internal/core（13）按密度凑批 Top40。
+- [x] I18N-DRAIN 批次 39 [P1] 接力：internal/tasks（15 文件）+ core/transport（13）+ internal/audit（13）+ internal/core（13）按密度凑批 Top40。 （已作废并入批次 300a-304：战役 2026-12-05 二次收官、权威复扫一方 0 span，接力行清单已过时，见下方批次 295 勘误与收官行）
 - [x] I18N-DRAIN 批次 39 [P1] internal/tasks 15 + core/transport 13 + internal/audit 13 + internal/core Top4（按密度 Top40），共 40 文件 / 689 条注释。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit e878db4d8（i18n: translate tasks core transport audit batch 39）
   - 完成：40 文件 comment-only 验证 OK（code+strings identical，+710/-710 对称）、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./internal/tasks/... ./internal/core/... ./core/transport/... ./internal/audit/... -count=1 EXIT=0（12 pkg 全绿）。**internal/tasks、core/transport、internal/audit、internal/core 真清零**（下一批复扫为准）。
-- [ ] I18N-DRAIN 批次 40 [P1] 接力：pkg/cdc（余 11）+ internal/cicd（10）+ internal/hotreload（10）+ examples/cmd（9）按密度凑批 Top40。
+- [x] I18N-DRAIN 批次 40 [P1] 接力：pkg/cdc（余 11）+ internal/cicd（10）+ internal/hotreload（10）+ examples/cmd（9）按密度凑批 Top40。 （已作废并入批次 300a-304：战役 2026-12-05 二次收官、权威复扫一方 0 span，接力行清单已过时，见下方批次 295 勘误与收官行）
 - [x] I18N-DRAIN 批次 40 [P1] pkg/cdc 11 + internal/cicd 10 + internal/hotreload 10 + examples/cmd Top9（按密度 Top40），共 40 文件 / 803 条注释。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit cba769b92（i18n: translate cdc cicd hotreload examples batch 40）
   - 完成：40 文件 comment-only 验证 OK（code+strings identical，+820/-814 行数不对称系中文块英译换行微增，token 流不变）、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./pkg/cdc/... ./internal/cicd/... ./internal/hotreload/... ./examples/cmd/... -count=1 EXIT=0（14 pkg 全绿）。**examples/cmd 真清零**；pkg/cdc、cicd、hotreload 有余量（下一批复扫为准）。
-- [ ] I18N-DRAIN 批次 41 [P1] 接力：internal/analytics（9）+ internal/config（9）+ core/register（8）+ internal/transport（8）按密度凑批 Top40。
+- [x] I18N-DRAIN 批次 41 [P1] 接力：internal/analytics（9）+ internal/config（9）+ core/register（8）+ internal/transport（8）按密度凑批 Top40。 （已作废并入批次 300a-304：战役 2026-12-05 二次收官、权威复扫一方 0 span，接力行清单已过时，见下方批次 295 勘误与收官行）
 - [x] I18N-DRAIN 批次 41 [P1] analytics 9 + config 9 + register 8 + transport 8 + cache/devcert/powerops/cli/report/openapi-provider 补 6，共 40 文件 / 999 条注释。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 5d9c4da53（i18n: translate analytics config register transport batch 41）
   - 完成：40 文件 comment-only 验证 OK（code+strings identical，+1006/-1006 对称）、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./internal/analytics/... ./internal/config/... ./core/register/... ./internal/transport/... ./internal/cache/... ./internal/devcert/... ./internal/powerops/... ./examples/openapi-provider/... ./core/report/... ./internal/cli/common/... -count=1 EXIT=0（12 pkg 全绿）。清理了 4 个并行 agent 在批 40 已提交文件上的迟到改动（checkout 还原），最终仅 40 个批 41 文件入 commit。**analytics/config/register/transport 真清零**（下一批复扫为准）。
-- [ ] I18N-DRAIN 批次 42 [P1] 接力：全仓权威复扫后按密度取 Top40。
+- [x] I18N-DRAIN 批次 42 [P1] 接力：全仓权威复扫后按密度取 Top40。 （已作废并入批次 300a-304：战役 2026-12-05 二次收官、权威复扫一方 0 span，接力行清单已过时，见下方批次 295 勘误与收官行）
 - [x] I18N-DRAIN 批次 42 [P1] core/backoff+supervisable+execlog+crash+configsync+logx+report 7 + cluster/runtime/tools/examples 等 8，共 40 文件 / 715 条注释。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 0aa3b3607（i18n: translate crash backoff execlog cluster batch 42）
   - 完成：40 文件 comment-only 验证 OK（code+strings identical，+751/-722 不对称系中文块英译换行微增，token 流不变）、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./core/... ./internal/cluster/... ./internal/runtime/... ./examples/approvals-storage/... ./tools/protoc-gen-croupier/... ./scripts/... -count=1 EXIT=0（24 pkg 全绿）。
-- [ ] I18N-DRAIN 批次 43 [P1] 接力：全仓权威复扫后按密度取 Top40。
+- [x] I18N-DRAIN 批次 43 [P1] 接力：全仓权威复扫后按密度取 Top40。 （已作废并入批次 300a-304：战役 2026-12-05 二次收官、权威复扫一方 0 span，接力行清单已过时，见下方批次 295 勘误与收官行）
 - [x] I18N-DRAIN 批次 43 [P1] 全仓余量按密度 Top40（audit/cache/core/extensions/middleware/policy/repo/telemetry/protocol/adapters/cli/cluster/runtime + core 各包 + scripts/tools/examples 尾量），40 文件 / 307 条注释。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit fc5b74c91（i18n: translate audit cache policy protocol batch 43）
   - 完成：40 文件 comment-only 验证 OK（code+strings identical，+318/-318 对称）、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test 21 个目录 -count=1 EXIT=0（48 pkg 全绿）。另收口批 42 两个迟到 agent 的最终压缩稿：commit 9e7b67f78（i18n: reflow batch 42 comments to original line counts，12 文件 +67/-96 纯注释重排）。
-- [ ] I18N-DRAIN 批次 44 [P1] 接力：全仓权威复扫后按密度取 Top40。
+- [x] I18N-DRAIN 批次 44 [P1] 接力：全仓权威复扫后按密度取 Top40。 （已作废并入批次 300a-304：战役 2026-12-05 二次收官、权威复扫一方 0 span，接力行清单已过时，见下方批次 295 勘误与收官行）
 - [x] I18N-DRAIN 批次 44 [P1] 全仓剩余收尾（54 文件 / 128 条注释：audit/core/telemetry/transport/cache/extensions/middleware/policy/repo/adapters/logx/validation/agentscope/configsync/metrics/otelrec/job-result-tracking/cli/dbenum/devcert/ipgeo/runtime/helper/mocks/protocol 尾量）。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 7d6cb4786（i18n: translate remaining batch 44）
   - 完成：54 文件 comment-only 验证 OK（code+strings identical，+130/-129 对称）、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test 25 棵目录树 -count=1 EXIT=0（35 pkg 全绿）。全仓权威复扫：3276 文件扫描，CJK 注释文件 0、span 0 —— Go 注释 i18n drain 全量归零。
-- [ ] I18N-DRAIN 收尾 [P1] 接力：扩展 check_no_cjk_comments.py 到 .go + mutation 自测 + 席位 KB 沉淀 + fleetd queue done。
+- [x] I18N-DRAIN 收尾 [P1] 接力：扩展 check_no_cjk_comments.py 到 .go + mutation 自测 + 席位 KB 沉淀 + fleetd queue done。 —— DONE（2026-12-05 看门狗批）：守卫已扩到全部清零面 ts/tsx/js/jsx/mjs/cjs/mts/cts/cs/java/dart（原行所写 .go 在批次 44 后已在内）；单源 EXTENSIONS + lexer 覆盖断言 + scan_text 可测化，常驻变异自测 scripts/ci/test_no_cjk_gate_mutation.py（14 行面 + 5 块面 + 4 门规则，实树 mutation：web/src/global.tsx 注入红 / pkg/pb 注入绿）；扩展即抓 docs/.vitepress + web/scripts 漏区 14 条 CJK 注释并同批清零（capture-interface-preview.mjs 7 / e2e-static-server.mjs 3 / theme/index.ts 3 / config.mjs 1）；门禁：gate 0、lexer 30 测试 OK、node --check ×4、docs build EXIT=0、guard PASSED。KB 沉淀见 KB 109；fleetd queue done 不适用（stream 席位回合无 job id）。
 - [x] I18N-DRAIN 收尾 [P1] 守卫扩展到 .go（docstring/EXTS/ls-files 三处 + 生成物豁免 pkg/pb/ 与 sdks/go/pkg/pb/，与 CLAUDE.md review checklist 排除先例一致）。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit b4853c5d8（ci: extend cjk comment gate to go files）
   - 完成：守卫全仓 OK（exit 0，含 Go）；mutation 自测通过——向 core/logx/logging_test.go 注入中文注释守卫 exit 1 且点名该文件，还原后 exit 0；负对照 internal/telemetry/telemetry_v2_test.go（14 条中文字符串字面量）不被标记，证明字符串/注释区分在 .go 路径同样成立。生成树初扫捕获 32 条（pkg/pb + sdks/go/pkg/pb，源自 .proto 注释、非手写面）后按先例豁免。CI ci.yml:62 直接调用本脚本，无需 workflow 改动。
   - 全任务终态：全仓 CJK 注释归零（3276 文件权威复扫 0 文件/0 span），批次 38–44 共约 294 文件英译，守卫 .go 扩展落地 CI。任务可 queue done。
-- [ ] I18N-DRAIN 批次 46 [P1] 接力：新语言面（web/src / sdks java/cs/js / mobile dart）非测试主代码按密度取 Top40（次高：PageRenderer/templates/mailCompensation.tsx、sdks/js/src/index.ts、web/src/app.tsx、web/src/services/dashboard.ts、web/src/pages/Console/index.tsx…）；测试文件（562 文件 6033 条）后置批次。同批纪律不变：comment-only 验证 + 编译门绿才推、字符串/i18n 文案/JSX 文本不翻。
-- [ ] I18N-DRAIN 批次 47 [P1] 接力：测试文件面按密度取 Top12（CompositeEditor/index.test.tsx、ResourcePageRenderer.test.tsx、Profile/index.test.tsx、Dev/Bugs/index.test.tsx、SiteSettings/AuthTab、Ops/Alerts、Ops/Jobs、Functions/Invoke、Extensions/Store、Ops/RateLimits、CompositeEditor/decompile、Analytics/Payments/paymentsPage = 793 条）。同批纪律不变：comment-only 验证 + 编译门绿才推、字符串/i18n 文案/JSX 文本/测试名/demo 数据逐字保留。
+- [x] I18N-DRAIN 批次 46 [P1] 接力：新语言面（web/src / sdks java/cs/js / mobile dart）非测试主代码按密度取 Top40（次高：PageRenderer/templates/mailCompensation.tsx、sdks/js/src/index.ts、web/src/app.tsx、web/src/services/dashboard.ts、web/src/pages/Console/index.tsx…）；测试文件（562 文件 6033 条）后置批次。同批纪律不变：comment-only 验证 + 编译门绿才推、字符串/i18n 文案/JSX 文本不翻。 （已作废并入批次 300a-304：战役 2026-12-05 二次收官、权威复扫一方 0 span，接力行清单已过时，见下方批次 295 勘误与收官行）
+- [x] I18N-DRAIN 批次 47 [P1] 接力：测试文件面按密度取 Top12（CompositeEditor/index.test.tsx、ResourcePageRenderer.test.tsx、Profile/index.test.tsx、Dev/Bugs/index.test.tsx、SiteSettings/AuthTab、Ops/Alerts、Ops/Jobs、Functions/Invoke、Extensions/Store、Ops/RateLimits、CompositeEditor/decompile、Analytics/Payments/paymentsPage = 793 条）。同批纪律不变：comment-only 验证 + 编译门绿才推、字符串/i18n 文案/JSX 文本/测试名/demo 数据逐字保留。 （已作废并入批次 300a-304：战役 2026-12-05 二次收官、权威复扫一方 0 span，接力行清单已过时，见下方批次 295 勘误与收官行）
 - [x] I18N-DRAIN 批次 47 [P1] 测试文件面 Top12 按密度翻译（793 条中文注释→英文，12 文件；错误文案/i18n 字符串/JSX 文本/测试名/demo 数据逐字保留；顺手修 ResourcePageRenderer.test.tsx 一处英文注释错拼 mountss→mounts）。
   - 状态/条件：已完成。2026-12-04 LOCAL VERIFIED。commit `483fd8efb`（part 1：4 files / 345 spans）+ `a1eafe2f3`（part 2：4 files / 245 spans）+ `62978da78`（part 3：4 files / 203 spans），已推 origin/main（`ab7def32e..62978da78`）。门禁：12/12 文件 CJK 注释复扫 0 span；`verify_comment_only.py` 三 part 工作树 diff 均 OK（code+strings identical）；`pnpm --dir web run tsc` 0 错误；`bash scripts/dashboard_vnext_guard.sh` PASSED；part 3 定向 jest 4 套件 111 passed（part 1 169 / part 2 145）。
   - 完成证据：12/12 交付；权威复扫测试文件面剩余 546 文件 / 5056 span（本批 558 文件 / 5849 span 减 12 文件 / 793 span），批次 48 起续。已知边界：守卫 `check_no_cjk_comments.py` 仍不含 ts/dart/java/cs 扩展名——本批靠中心复扫 + verify_comment_only 把关，未扩守卫（扩了会立即红 CI）。
-- [ ] I18N-DRAIN 批次 52 [P1] 接力：测试文件面按密度取 Top9（Extensions/Installations、Functions/useFunctionDetailPage、ResourceCatalog、SchemaFormRenderer/index、Admin/LoginLogs、Analytics/Overview、Functions/ExecutionLogs、CompositeEditor/rowActionsEditor、Analytics/Invocations = 236 条）。同批纪律不变。
+- [x] I18N-DRAIN 批次 52 [P1] 接力：测试文件面按密度取 Top9（Extensions/Installations、Functions/useFunctionDetailPage、ResourceCatalog、SchemaFormRenderer/index、Admin/LoginLogs、Analytics/Overview、Functions/ExecutionLogs、CompositeEditor/rowActionsEditor、Analytics/Invocations = 236 条）。同批纪律不变。 （已作废并入批次 300a-304：战役 2026-12-05 二次收官、权威复扫一方 0 span，接力行清单已过时，见下方批次 295 勘误与收官行）
 - [x] I18N-DRAIN 批次 52 [P1] 测试文件面真实 Top9 按密度翻译（228 条中文注释→英文，9 文件：web/e2e/helpers/index.ts 41 + SiteSettings/NotificationTab 25 + OpenAPISources/index 24 + MenuManagement/MenuTree 24 + CompositeEditor/componentPanel 23 + CompositeEditor/compiler 23 + Analytics/Behavior/FunnelPresetBar 23 + PageRenderer/OperationPageRenderer 23 + Permissions/UsersV2/adminActions 22；字符串/选择器文案/test 名/i18n 文案/demo 数据逐字保留）。**纠正本批接力行的点名清单已过时**：全仓权威复扫实证 9 个点名文件中 6 个已被批 47–51 清零（余 3 个仅零头 1/3/19 span），本批按复扫密度取真 Top9 并纳入 e2e 测试基建 helpers/index.ts。
   - 状态/条件：已完成。2026-12-05 LOCAL VERIFIED。commit `4f1a7eb89`（i18n: translate test files batch 52，9 files +364/-353），已推 origin/main（`94f4c7234..4f1a7eb89`）。门禁：9/9 文件 CJK 注释复扫 0 span（工作树与已提交 blob 双重复扫）；`verify_comment_only.py` OK（工作树 diff 与 `HEAD~1..HEAD` blob 复算均 code+strings identical，lint-staged prettier 重排后仍 comment-only）；`pnpm --dir web run tsc` 0 错误；`bash scripts/dashboard_vnext_guard.sh` PASSED（componentPanel/compiler/OperationPageRenderer 三文件落 guard no-any 扫描路径，译文已核无 type 位置 `any` 形态）；定向 jest 8 套件 229/229 全绿（e2e/helpers/index.ts 是 Playwright 面，以 tsc 为编译门）。
   - 完成证据：9/9 交付；权威复扫测试文件面（含 web/e2e 树）剩余 438 文件 / 3029 span（本批前同口径 443 文件 / 3257 span 减 9 文件 / 228 span），批次 53 起续；主代码面余 648 文件 / 3228 span。已知边界：注释内引用 CJK UI 文案（antd 两字按钮空格标签、「保存」「打开」「未配置」等）一律改写为不含 CJK 的英文描述，否则复扫非零；守卫 `check_no_cjk_comments.py` 仍不含 ts 扩展名，靠中心复扫 + verify_comment_only 把关。
