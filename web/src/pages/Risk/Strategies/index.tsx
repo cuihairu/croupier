@@ -38,7 +38,7 @@ export default function RiskStrategiesPage() {
   const [versions, setVersions] = useState<CaptureGatesVersionItem[]>([]);
   const [nodes, setNodes] = useState<OpsNode[]>([]);
   const [loading, setLoading] = useState(false);
-  // 行级回滚 loading：记录正在回滚的版本号（undefined=无进行中的回滚）。
+  // Per-row rollback loading: records the version currently rolling back (undefined = no rollback in progress).
   const [rollingVersion, setRollingVersion] = useState<number | undefined>(undefined);
 
   const load = useCallback(async () => {
@@ -46,7 +46,7 @@ export default function RiskStrategiesPage() {
     try {
       const [s, vs, ns] = await Promise.all([
         getCaptureGates(),
-        // 版本历史/节点对账失败不打断主面（空历史/空对账 ≠ 策略不可用）
+        // Version history/node reconciliation failures do not interrupt the main face (an empty history/reconciliation does not mean the strategy is unavailable)
         listCaptureGatesVersions().catch(() => []),
         listOpsNodes()
           .then((resp) => resp.nodes)
@@ -74,7 +74,7 @@ export default function RiskStrategiesPage() {
     load();
   }, [load]);
 
-  // 回滚 = 以历史版本内容再发一版（版本日志不可变，agent 照常轮询热生效）。
+  // Rollback = publishing a new version with the historical version's content (the version log is immutable; agents pick it up hot via their usual polling).
   const rollback = useCallback(
     async (version: number) => {
       setRollingVersion(version);

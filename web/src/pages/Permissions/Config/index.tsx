@@ -31,7 +31,7 @@ export default function ConfigPage() {
   const [searchText, setSearchText] = useState('');
   const [activeTab, setActiveTab] = useState('domains');
 
-  // 描述文案经 intl 解析（descriptionId/descriptionDefault），过滤与展示均基于本地化文本
+  // Description copy is resolved via intl (descriptionId/descriptionDefault); both filtering and display work on localized text
   const domains = permissionDomains.map((domain) => ({
     ...domain,
     description: intl.formatMessage({
@@ -121,8 +121,8 @@ export default function ConfigPage() {
     },
   ];
 
-  // 本页为权限域目录只读展示（权限域为系统定义，无用户可编辑状态，
-  // 后端亦无"保存权限配置"API），故不提供保存动作。
+  // This page is a read-only display of the permission-domain catalog (permission domains are system-defined with no user-editable state,
+  // and the backend has no "save permission config" API either), so no save action is offered.
 
   return (
     <PageContainer>
