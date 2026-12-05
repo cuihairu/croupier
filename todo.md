@@ -6,7 +6,7 @@
 
 ## Schema 驱动 UI（2026-11-21）
 
-依据 [Schema 驱动 UI 架构审查](docs/review/schema-driven-ui-2026-11-21.md)。以下条目均待交付。报告中的复现和测试记录作为基线。真实游戏联调继续跟踪 UI-001，既有模板呈现验收见 UI-003、GUX-017。
+依据 [Schema 驱动 UI 架构审查](docs/review/schema-driven-ui-2026-11-21.md)。以下条目均待交付。报告中的复现和测试记录作为基线。游戏联调按 demo-game 口径继续跟踪 UI-001，既有模板呈现验收见 UI-003、GUX-017。
 
 ### OpenAPI 导入与发送
 
@@ -518,10 +518,10 @@
 
 ## 页面链验收
 
-- [ ] **UI-001 · P1 · 故障验证 · 真实游戏页面发布全链（旧 C2）**
-  - 依赖：GAME-002, GAME-010, ARCH-024。交付与验收：独立真实游戏环境走契约→模板→编辑保存→接受提案→发布→binding 执行；验证列表/详情/弹窗/刷新、筛选/契约变化/人工草稿隔离，记录落库快照与游戏调用凭据
+- [ ] **UI-001 · P1 · 故障验证 · demo-game 页面发布全链（旧 C2；2026-12-05 用户令原「真实游戏」口径改 demo-game）**
+  - 依赖：GAME-002, GAME-010, ARCH-024。交付与验收：demo-game 环境走契约→模板→编辑保存→接受提案→发布→binding 执行（2026-12-05 用户令）；验证列表/详情/弹窗/刷新、筛选/契约变化/人工草稿隔离，记录落库快照与游戏调用凭据
   - 状态／条件：BLOCKED（2026-11-04 两条路径≤30 分钟评估后已代决：路径 A 本机 game-* 栈替代真实接入方不可行，`spawn` 是游戏社区/目录平台，`game-infinite-clash` 有账号/角色/奖励 Lua 服务但需 shield/openresty/MySQL/Redis 运行面且无 OpenAPI/SDK 契约、GAME-001/007/009 仍缺接入方契约与用户拍板；路径 B Nacos/SQL 搭建面可行性更高并推进，`cs-nacos`（nacos-server 1.4.2）重启后 health `OK`，schema/configsource 已存在，实测暴露 Nacos 拒绝 dataId 含 `/` 导致目录路径 `invalid dataId`，已修复为 `croupier:runtime:switch.yaml` 编码并验证 write/read/list/delete 均 200，commit `312017c2`。UI-001 页面发布全链仍 BLOCKED：GAME-002/GAME-010 未完成，缺真实游戏权威函数、持久凭据、受控写环境与 GAME-007/009 方案批准；demo/Nacos 配置面不能替代全链验收）。复核（2026-11-04）：仍 BLOCKED——GAME-002/GAME-010 未完成（权威玩家函数/持久凭据/受控写环境/游戏方持久去重缺失），GAME-001/007/009 仍缺接入方契约与用户拍板；`game-infinite-clash` 仅 proto 内部协议、无 OpenAPI/SDK 契约且需 shield/openresty/MySQL/Redis 运行面，不满足「真实接入方」验收。
-    复核（2026-11-06）：仍 BLOCKED——依赖 GAME-002/GAME-010/ARCH-024 中 GAME-002、GAME-010 仍未完成（平台侧无持久执行凭据存储与收据查询模型，`internal/` 无 Credential/Receipt/operationId 持久去重实现，仅 `sdks/go/examples/gameops-demo` 内存/state-file 演示）。本次补充评估此前未覆盖的真实游戏候选 `game-civilization`（`/home/cui/workspaces/game-civilization`，真实 GM 玩家/封禁/邮件/充值 API，`gm/src/main/java/net/game/gm/module/server/controller/PlayerController.java` 等）：其有 Java 21 + Maven （`mvnw`/`/home/cui/tools/apache-maven-3.9.9`）且本地曾有 MariaDB+Redis+Nacos 可跑通 68 例基线，但默认依赖为内网 `192.168.5.157:8848`（Nacos）/`192.168.5.143:3306`（MySQL）/`.143:6379`（Redis），当前均 `No route to host` 不可达；本机 `doggo-mysql`（13306）与 `cs-nacos`（8848）为无关实例（Nacos `v1/ns/service/list` 返回 `{"doms":[],"count":0}`，无 civilization 服务注册），项目无 `target/*.jar` 编译产物。即便修正配置可启动，其 GM 执行链（RSocket 经 Nacos 到 ServerService）无平台所需操作凭据/收据查询语义，且 GAME-002/GAME-010 平台能力缺失，不能满足「契约→模板→编辑保存→接受提案→发布→binding 执行」独立真实环境全链验收；门禁基线绿仅记录机制侧（`go test ./internal/platform/functioninvoke/... ./internal/drivers/openapi/... ./internal/api/game/... -count=1` PASS、`pnpm --dir web run tsc` 0 错误），不构成全链验收。缺 GAME-002/GAME-010 完成 + 真实接入方权威函数/持久凭据/受控写环境。
+    复核（2026-11-06）：仍 BLOCKED——依赖 GAME-002/GAME-010/ARCH-024 中 GAME-002、GAME-010 仍未完成（平台侧无持久执行凭据存储与收据查询模型，`internal/` 无 Credential/Receipt/operationId 持久去重实现，仅 `sdks/go/examples/gameops-demo` 内存/state-file 演示）。历史评估记录：曾评估候选 `game-civilization`（demo-game 口径下不再需要）（`/home/cui/workspaces/game-civilization`，真实 GM 玩家/封禁/邮件/充值 API，`gm/src/main/java/net/game/gm/module/server/controller/PlayerController.java` 等）：其有 Java 21 + Maven （`mvnw`/`/home/cui/tools/apache-maven-3.9.9`）且本地曾有 MariaDB+Redis+Nacos 可跑通 68 例基线，但默认依赖为内网 `192.168.5.157:8848`（Nacos）/`192.168.5.143:3306`（MySQL）/`.143:6379`（Redis），当前均 `No route to host` 不可达；本机 `doggo-mysql`（13306）与 `cs-nacos`（8848）为无关实例（Nacos `v1/ns/service/list` 返回 `{"doms":[],"count":0}`，无 civilization 服务注册），项目无 `target/*.jar` 编译产物。即便修正配置可启动，其 GM 执行链（RSocket 经 Nacos 到 ServerService）无平台所需操作凭据/收据查询语义，且 GAME-002/GAME-010 平台能力缺失，不能满足「契约→模板→编辑保存→接受提案→发布→binding 执行」独立真实环境全链验收；门禁基线绿仅记录机制侧（`go test ./internal/platform/functioninvoke/... ./internal/drivers/openapi/... ./internal/api/game/... -count=1` PASS、`pnpm --dir web run tsc` 0 错误），不构成全链验收。缺 GAME-002/GAME-010 完成 + 真实接入方权威函数/持久凭据/受控写环境。
 
     复核（2026-11-09）：仍 BLOCKED——依赖未变：GAME-002/GAME-010 未完成（internal/ 无 Credential/Receipt/operationId 持久去重实现面），GAME-001/007/009 仍缺接入方契约与用户拍板；本会话未获得新增真实游戏环境/受控写环境，无可用推进面。
 
@@ -538,37 +538,37 @@
   - 状态／条件：LOCAL VERIFIED（2026-11-01）：代码侧 2026-10-31 收口（合并确认框、MAX_SAFE_INTEGER/乘积溢出 fail-closed、players 补偿空目标 fail-closed，`resourceBatchSelection.test.tsx` 覆盖跨页选人/筛选变更/清除/翻页不误报/目标预填/确认内容与提交一致）；本次补齐发布态 demo 栈实页验收，确认列表身份列/时区/金币单位、批量充值二次确认（每人 100 金 × 2 = 200 金，目标 `20001、20002`）与实际执行一致；修复批量 binding 的 canonical lowercase function ID、补 create/update/delete selector、补 selection `pick` transform 防止 `playerIds` 丢失。
   - 完成证据：2026-11-01；`sdks/go/examples/gameops-demo/contracts.go`（`player.batchban/batchunban/batchrecharge`）、`web/src/components/PageRenderer/templates/playerManage.tsx`（lowercase IDs、create/update/delete selectors、integer schemas、selection `pick` transform）、`gameOpsTemplateCapabilities.test.ts`（binding ID lowercase 断言）；发布版本 7 实测 snapshot 含 3 个 selection binding `transform={"type":"pick"}`；Playwright `/tmp/ui003.playwright.config.ts` 1 passed，执行返回 HTTP 200 `{"success":true,"count":2,"total":200}`；`go test ./examples/gameops-demo/... -count=1` PASS、`pnpm test -- gameOpsTemplateCapabilities playerManage gameOpsPublishFixture resourceBatchSelection compositeBatchTotal` 6 suites/69 tests PASS、`pnpm run tsc` PASS、`git diff --check` PASS。
 
-## 真实游戏接入
+## 游戏接入（demo-game 模拟接入方口径 · 2026-12-05 用户令）
 
 - [x] **GAME-001 · P1 · 资料调查 · 真实游戏权威数据与执行契约**
   - 依赖：—。交付与验收：向接入方整理玩家/角色/封禁/订单/邮件/活动权威读写入口、身份映射、凭据与测试目标；核对现有 ownership/high-risk 设计，交付缺口矩阵。
   - 状态／条件：BLOCKED（2026-11-02 复核）：需接入方真实游戏契约/样本/测试账号；本沙箱无真实游戏接入方。缺接入方契约/样本/测试账号。
-  - 复核（2026-11-06）：仍 BLOCKED——需接入方真实游戏契约/样本/测试账号；本沙箱无真实游戏接入方。本次补充评估此前未覆盖的真实游戏候选 `game-civilization`（`/home/cui/workspaces/game-civilization`，真实 GM 玩家/封禁/邮件/充值 API，`gm/src/main/java/net/game/gm/module/server/controller/PlayerController.java` 等）：其默认依赖为内网 `192.168.5.157:8848`（Nacos）/`192.168.5.143:3306`（MySQL）/`.143:6379`（Redis），当前均 `No route to host` 不可达；本机 `doggo-mysql`（13306）与 `cs-nacos`（8848）为无关实例（Nacos `v1/ns/service/list` 返回 `{"doms":[],"count":0}`，无 civilization 服务注册），项目无 `target/*.jar` 编译产物；即便修正配置可启动，其 GM 执行链（RSocket 经 Nacos 到 ServerService）无平台所需操作凭据/收据查询语义。缺接入方契约/样本/测试账号。
+  - 复核（2026-11-06）：仍 BLOCKED——需接入方真实游戏契约/样本/测试账号；本沙箱无真实游戏接入方。历史评估记录：曾评估候选 `game-civilization`（demo-game 口径下不再需要）（`/home/cui/workspaces/game-civilization`，真实 GM 玩家/封禁/邮件/充值 API，`gm/src/main/java/net/game/gm/module/server/controller/PlayerController.java` 等）：其默认依赖为内网 `192.168.5.157:8848`（Nacos）/`192.168.5.143:3306`（MySQL）/`.143:6379`（Redis），当前均 `No route to host` 不可达；本机 `doggo-mysql`（13306）与 `cs-nacos`（8848）为无关实例（Nacos `v1/ns/service/list` 返回 `{"doms":[],"count":0}`，无 civilization 服务注册），项目无 `target/*.jar` 编译产物；即便修正配置可启动，其 GM 执行链（RSocket 经 Nacos 到 ServerService）无平台所需操作凭据/收据查询语义。缺接入方契约/样本/测试账号。
   - 状态／条件（续）：**DONE · LOCAL VERIFIED（2026-12-04，DEMO 验证口径 2026-12-04 用户令）**：调查文档 docs/research/game001-demo-source-survey-2026-12-04.md（zh 镜像同步）——①demo 真源盘点：demo-game 活体权威面（35 契约六域：player 11/ban 6/mail_task 7/order 3/activity 7/report 1，drift 锁内）+ 第二提供方 examples/demo 的 inventory 2 函数 + kode KBEngine demo 资料源（README 明示 adapter 不启动服务端，仅实体建模参照）；②活体证据：线上栈函数清单 37 ID（经鉴权 REST 读出）+ 六域权威读回全通（player.list total=26 且 serverId s2/s3 字段在、player.get 20001 往返、ban.list total=12、mail_task.list total=4、order.list total=30、activity.list total=8，全部经 POST /functions/:id/invoke sync 严格 schema 校验链）；③平台设计对照：GAME-009/010 已批准交付（operationId/business_operation_credentials/未知结果收敛）、ADR 0002 TargetRef Proposed 待签核、既有 demo 验收证据（exactly-once 充值/ban 权威回读/already_credited/活动版本行）；④缺口矩阵：权威读写入口（DEMO 满足）vs 身份映射（ADR 签核→GAME-008）/执行凭据游戏侧持久去重（GAME-002 门）/测试目标（接入方 user-gated）/页面接线（GAME-002..006）/批次族（GAME-011/012）。完成证据：`docs/evidence/game001-demo/README.md`（同目录含 live-function-inventory.json + live-read-backs.txt）。剩余边界（诚实）：接入方私有协议/生产凭据/身份映射样本仍 user-gated（原始阻塞未变）；bootstrap 凭据运行时经 env 传入未入二进制/证据文件。
 
-- [ ] **GAME-002 · P1 · 实现 · 接入真实玩家工作台**
+- [ ] **GAME-002 · P1 · 实现 · 接入玩家工作台（demo-game 验收口径）**
   - 依赖：GAME-001, GAME-008。交付与验收：复用现有玩家模板和发布链，列表/详情/操作以权威游戏回读及执行凭据验收，失败不显示成功。
-  - 状态／条件：BLOCKED（2026-11-01 复核）：需目标游戏环境（权威玩家函数）；缺真实游戏环境。
-  - 复核（2026-11-06）：仍 BLOCKED——需目标游戏环境（权威玩家函数）与受控写权限；本沙箱无真实游戏环境。本次补充评估此前未覆盖的真实游戏候选 `game-civilization`（`/home/cui/workspaces/game-civilization`，真实 GM 玩家/封禁/邮件/充值 API）：默认依赖内网 `192.168.5.157:8848`（Nacos）/`192.168.5.143:3306`（MySQL）/`.143:6379`（Redis），当前均 `No route to host` 不可达，本机无关实例（`doggo-mysql` 13306 / `cs-nacos` 8848，Nacos 服务列表 `{"doms":[],"count":0}` 无 civilization 注册），项目无 `target/*.jar` 编译产物；即便修正配置可启动，其 GM 执行链（RSocket 经 Nacos 到 ServerService）无平台所需操作凭据/收据查询语义，且平台侧 GAME-002/GAME-010 能力缺失（`internal/` 无 Credential/Receipt/operationId 持久去重实现，仅 `sdks/go/examples/gameops-demo` 内存/state-file 演示）。缺真实游戏环境/受控写权限。
+  - 状态／条件：BLOCKED（2026-11-01 复核）：~~BLOCKED~~ → 已解阻（2026-12-05 用户令）：验收环境=demo-game 模拟接入方（权威玩家函数）。
+  - 复核（2026-11-06）：历史复核存档（口径已被 2026-12-05 用户令取代：验收环境=demo-game）。历史评估记录：曾评估候选 `game-civilization`（demo-game 口径下不再需要）（`/home/cui/workspaces/game-civilization`，真实 GM 玩家/封禁/邮件/充值 API）：默认依赖内网 `192.168.5.157:8848`（Nacos）/`192.168.5.143:3306`（MySQL）/`.143:6379`（Redis），当前均 `No route to host` 不可达，本机无关实例（`doggo-mysql` 13306 / `cs-nacos` 8848，Nacos 服务列表 `{"doms":[],"count":0}` 无 civilization 注册），项目无 `target/*.jar` 编译产物；即便修正配置可启动，其 GM 执行链（RSocket 经 Nacos 到 ServerService）无平台所需操作凭据/收据查询语义，且平台侧 GAME-002/GAME-010 能力缺失（`internal/` 无 Credential/Receipt/operationId 持久去重实现，仅 `sdks/go/examples/gameops-demo` 内存/state-file 演示）。缺真实游戏环境/受控写权限。
   - 注记（2026-11-17）：游戏半边现可对持久化模拟接入方 `sdks/go/cmd/demo-game` 验收（玩家查询/创建/充值 exactly-once 已有 E2E 证据，docs/design/demo-game.md）；本项**关闭**仍等 GAME-001 真实接入方 + GAME-008/010 平台半边，demo-game 验收不抵扣。
 
-- [ ] **GAME-003 · P1 · 实现 · 接入真实邮件与补偿**
+- [ ] **GAME-003 · P1 · 实现 · 接入邮件与补偿（demo-game 验收口径）**
   - 依赖：GAME-001, GAME-008, GAME-010, GAME-012, ARCH-024。交付与验收：复用模板/审批/任务，按对象凭据核对发放、部分失败重试和重复操作不重发。
-  - 状态／条件：BLOCKED（2026-11-01 复核）：需目标游戏环境及受控写权限；缺真实游戏环境/受控写权限。
+  - 状态／条件：BLOCKED（2026-11-01 复核）：~~BLOCKED~~ → 已解阻（2026-12-05 用户令）：验收环境=demo-game（受控写权限经 GAME-010 凭据链）。
 
-- [ ] **GAME-004 · P1 · 实现 · 接入真实封禁管理**
+- [ ] **GAME-004 · P1 · 实现 · 接入封禁管理（demo-game 验收口径）**
   - 依赖：GAME-001, GAME-008, GAME-010, ARCH-024。交付与验收：复用封禁模板，身份/期限/原因批准快照一致，封禁解封后权威回读可核对。
-  - 状态／条件：BLOCKED（2026-11-01 复核）：需目标游戏环境及受控写权限；缺真实游戏环境/受控写权限。
+  - 状态／条件：BLOCKED（2026-11-01 复核）：~~BLOCKED~~ → 已解阻（2026-12-05 用户令）：验收环境=demo-game（受控写权限经 GAME-010 凭据链）。
   - 注记（2026-11-17）：游戏半边可对 `sdks/go/cmd/demo-game` 验收（ban.create/unban/extend/batch 契约已注册，权威回读经 player.get）；**关闭**仍等 GAME-001 + GAME-008/010 + ARCH-024 平台半边，demo-game 验收不抵扣。
 
-- [ ] **GAME-005 · P1 · 实现 · 接入真实订单核查**
+- [ ] **GAME-005 · P1 · 实现 · 接入订单核查（demo-game 验收口径）**
   - 依赖：GAME-001, GAME-008, GAME-010, ARCH-024。交付与验收：复用订单模板，订单/发货权威状态一致，补发有凭据且重试不重复发货。
-  - 状态／条件：BLOCKED（2026-11-01 复核）：需测试订单与受控补发权限；缺真实测试订单/受控补发权限。
+  - 状态／条件：BLOCKED（2026-11-01 复核）：~~BLOCKED~~ → 已解阻（2026-12-05 用户令）：测试订单/补发=demo-game order.* 契约（凭据链 GAME-010）。
   - 注记（2026-11-17）：游戏半边可对 `sdks/go/cmd/demo-game` 验收（order.recredit 的 `already_credited` 幂等标记与 operationId 指纹冲突拒绝已有 E2E/单测证据）；**关闭**仍等 GAME-001 + GAME-008/010 + ARCH-024，demo-game 验收不抵扣。
 
-- [ ] **GAME-006 · P1 · 实现 · 接入真实活动配置**
+- [ ] **GAME-006 · P1 · 实现 · 接入活动配置（demo-game 验收口径）**
   - 依赖：GAME-001, GAME-008, GAME-010, ARCH-024。交付与验收：复用活动模板，发布/回读版本一致，失败保留旧版本并有审计。
-  - 状态／条件：BLOCKED（2026-11-01 复核）：需测试配置和发布权限；缺真实活动配置/发布权限。
+  - 状态／条件：BLOCKED（2026-11-01 复核）：~~BLOCKED~~ → 已解阻（2026-12-05 用户令）：活动配置/发布=demo-game activity.* 契约。
   - 注记（2026-11-17）：游戏半边可对 `sdks/go/cmd/demo-game` 验收（activity 五操作 + `demo_activity_versions` UNIQUE(activity_id,version) 版本行保留=回滚审计）；**关闭**仍等 GAME-001 + GAME-008/010 + ARCH-024，demo-game 验收不抵扣。
 
 - [ ] **GAME-007 · P1 · 方案决策 · 评审游戏权威归属与统一目标引用**
@@ -814,7 +814,7 @@
 
 - [ ] **DATA-008 · P1 · 故障验证 · 核心指标可核对样本与端到端验收**
   - 依赖：ARCH-011, DATA-007。交付与验收：以固定多 game/env/跨日/多币种/重复乱序/退款样本，从接入→Redis→worker→查询→页面逐指标对账；优先复用 DATA-031 的固定样本链，补充真实脱敏输入，验证重启/迟到/跨 scope 拒绝与不可用状态，记录原始样本、期望、实际、版本和数据新鲜度
-  - 状态／条件：BLOCKED（2026-11-01 复核）：依赖 DATA-007 端到端视图；真实游戏仍需脱敏事件和支付对账样本；缺上游实现/验收样本。
+  - 状态／条件：BLOCKED（2026-11-01 复核）：依赖 DATA-007 端到端视图；demo-game 口径下可用脱敏事件样本（生产对账样本另行 user-gated）；缺上游实现/验收样本。
 
 - [ ] **DATA-009 · P2 · 性能验证 · 核心分析吞吐与查询容量**
   - 依赖：DATA-006。交付与验收：给定事件速率、保留量、查询并发与新鲜度预算，测写入/聚合/查询 P95、积压和回算对控制面的影响；复用现有独立分析管道，不自动引入新的流处理服务
