@@ -21,17 +21,17 @@ export interface SortableListProps<T> {
   items: T[];
   getKey: (item: T) => string;
   onReorder: (items: T[]) => void;
-  /** 渲染每个条目；dragHandleProps 需挂到拖拽手柄元素上（通常配合 HolderOutlined） */
+  /** Renders each item; dragHandleProps must be attached to the drag-handle element (usually together with HolderOutlined) */
   children: (
     item: T,
     index: number,
     dragHandleProps: React.HTMLAttributes<HTMLElement>,
   ) => React.ReactNode;
   /**
-   * true 时不渲染内部 DndContext，sortable 项注册到最近的祖先 DndContext——
-   * 用于父级需要单一拖拽域同时处理「外部拖入」与「列表内重排」的场景
-   * （如组合页编辑器：面板组件拖到指定落点插入）。此时父级
-   * 的 onDragEnd 需自行处理条目重排（active.id 是条目 key 的场景）。
+   * When true the internal DndContext is not rendered and sortable items register with the nearest ancestor DndContext --
+   * for the case where a parent needs a single drag domain handling both "external drop-in" and "in-list reordering"
+   * (e.g. the composite page editor: a panel component is dragged onto a designated drop point to insert). The parent
+   * must then handle item reordering in its own onDragEnd (the case where active.id is the item key).
    */
   externalDnd?: boolean;
 }
