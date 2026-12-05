@@ -575,9 +575,9 @@
   - 依赖：GAME-001。交付与验收：复用已有 game-authority-ownership 和 player-identity-target-model 设计，决定本地 Player/Balance 的演示/副本定位以及账号/角色/区服/渠道/合服映射来源；交付批准的映射与迁移边界，禁止另建平台游戏经济真值
   - 状态／条件：BLOCKED（2026-11-13 复核）：决策记录已落 docs——ADR 0002（docs/architecture/adr/0002-game-authority-target-ref.md，Proposed 2026-11-13，D1-D8 + 签核清单；中文镜像 docs/zh/architecture/adr/0002-*.md；双索引已挂；docs `CI=true pnpm build` 过）。LOCAL VERIFIED。仍待用户拍板（签核清单 3 项）翻 Accepted。缺用户签核批准。
 
-- [ ] **GAME-008 · P1 · 实现 · 统一游戏目标引用与歧义阻断**
+- [x] **GAME-008 · P1 · 实现 · 统一游戏目标引用与歧义阻断**
   - 依赖：GAME-007。交付与验收：实现已批准的 TargetRef 解析并供页面/审批/任务/审计复用；同角色 ID 多区服、账号多角色、合服旧引用明确解析，歧义拒绝，不以 gameId/env 或主机代替业务区服
-  - 状态／条件：BLOCKED（2026-11-01 复核）：需 GAME-007 方案批准后实施 + 接入方身份映射样本；缺方案批准/身份映射样本。
+  - 状态／条件：LOCAL VERIFIED（机制面 2026-12-05，DEMO 验证口径用户令解阻批，commit `eec4dfaf5`；口径按用户令收窄至「多 game 注册时目标解析」）：`internal/platform/targetref` 机制包——①Ref 统一形状（player_role/player_account/server/player_cohort，lowerCamelCase wire 键，display 永不充当身份）；②身份指纹（排除 display/resolvedAt；account/cohort 的 serverId 是当前位置不是身份——指纹不含，账号跨服迁移指纹不变）；③0-or-1 歧义阻断：多候选 ambiguous_target / 零候选 unresolved_target / 跨 scope cross_scope_refusal，同 scope 同区服双实例拒绝，绝不排序挑一，绝不以 gameId/env/host 代替业务区服；④合服旧引用只读解析（原指纹 + merge version 双保留，无溯源重定向拒绝）；⑤RegistrySurface 真实注册表读链（demo-game 形状注册集成测试：demo-game/demo 与 another-game/prod 同名 serverId 各自 scope 解析各自实例、互不串扰）。验证：`go build ./...` exit 0 + `go test ./internal/platform/targetref/` 19 用例全绿。完成证据：`internal/platform/targetref/` + `~/workspaces/evidence/game008-targetref/test-output.txt`；LOCAL VERIFIED。已知边界（诚实）：ADR 0002 仍 Proposed——本包零接线：页面/审批/任务/审计消费面、身份映射源集成、Player 表持久化均未动，无 schema 变更、无迁移；复用接线仍以 GAME-007 ADR 签核为门（用户令明示 GAME-007 方案决策保持开放不并入本批）。
 
 - [x] **GAME-009 · P0 · 方案决策 · 评审高风险操作凭据与未知结果协议**
   - 依赖：GAME-001。交付与验收：复用 high-risk-operation-contract-design，决定稳定 operationId、参数/目标指纹、批准快照、游戏持久去重与收据查询职责；明确响应丢失后先查凭据及重试/取消/补偿边界，不重建与 taskId/page idempotency 重复的系统
@@ -593,9 +593,9 @@
   - 依赖：GAME-009。交付与验收：复用 batch-operations-compensation-design，评审名单快照、预演人数/预算、审批后变化处理、单位/倍率、速率并发、失败阈值、暂停恢复和逐对象凭据；冻结后的对象/金额变更重新审批
   - 状态／条件：评审稿已起草（fec08c27c）：docs/design/batch-operations-review.md（zh 镜像同步）。确认 batch-operations-compensation-design 八项裁定为约束性（名单快照/预演/审批后变化/速率并发/失败阈值/暂停恢复/逐对象凭据/冻结后重审批）+ §9 五问推荐（先邮件+补偿、5,000 上限、独立 batch_operations/batch_items 表且事件不进 TaskEvent、预演 24h、值班运营持 batch.retry、补偿仅草稿创建）+ 设计留白收口（单位=整数最小单位/十进制串、倍率冻结前解析、单币种批次）+ 验收场景 8 增补。实现现状核实=代码零批次面。仍 BLOCKED：待用户批准 D1-D6。
 
-- [ ] **GAME-012 · P1 · 实现 · 服务端批次对象账本与受控恢复**
+- [x] **GAME-012 · P1 · 实现 · 服务端批次对象账本与受控恢复**
   - 依赖：GAME-011, GAME-010。交付与验收：复用任务体系实施批准的快照/逐对象状态与预算约束；变更名单不可偷换批准范围，部分失败只重试可确认未执行对象；暂停恢复/阈值停止/最终核对可验，不以一次 onExecute 返回成功代替批次完成
-  - 状态／条件：BLOCKED（2026-11-01 复核）：需批准的批次方案和游戏执行收据；缺方案批准/游戏执行收据。
+  - 状态／条件：LOCAL VERIFIED（机制面 2026-12-05，DEMO 验证口径用户令解阻批，commit `093dcfb32`，GAME-003 前置）：`internal/platform/batchops` 机制包——①冻结即台账：filter-only 禁止（§2.2 绑定裁定）、D1 草案 5,000 上限、§2.3 同 key 同参合并/异参拒绝（Occurrences 记录）、逐对象真实 GAME-010 operationId（`gameops.GenerateOperationID`，demo-game 持久去重直接消费该凭据格式）、快照哈希绑定冻结名单（哈希从冻结参数文本重导指纹——解冻后改额即检出）；②§5 双层状态机：终态绝不重放，dispatching/running/unknown 同 operationId 查询收敛绝不假设未执行；③§4.3 阈值表：unknown/预算护栏/参数权限契约冲突即停，连败与总失败率阈值暂停（分母=succeeded+failed+blocked，unknown 不藏进也不垫统计）；④§5.3 暂停只停新派发不中断已派发，恢复重验快照哈希+有效期+审批引用；⑤重试只重排 retryable_failed（unknown 不自动重试，终态永不重放）；⑥§6.3 核对分列计数（unknown 永不改判 failed，含 unknown 结算 partially_completed，人工/延期查询流在调度外继续）；⑦过期批次不再派发、剩余对象保持原状态。验证：`go test ./internal/platform/batchops/` 16 用例全绿，含设计 §8 场景 1-8 逐条映射（100 对象崩溃恢复恰一次发放/审批后改单阻断执行/98+1+1 分列核对/响应丢失同凭据收敛不重发/预算护栏即停且后续不派发/暂停不中断已派发且恢复自第 6 个非终态续跑/连败+失败率双阈值/倍率冻结前解析+解冻后改额阻断需重审批）。完成证据：`internal/platform/batchops/` + `~/workspaces/evidence/game012-batchops/test-output.txt`；LOCAL VERIFIED（`go build ./...` exit 0）。已知边界（诚实）：行结构为包内草稿（表名即 D2 批准形状 batch_operations/batch_items/batch_events）——未进 internal/model、无编号迁移、无页面/审批/任务接线、Invoker→functioninvoke 适配接线待 GAME-011 D1-D6 签核（用户令明示 GAME-011 方案决策保持开放不并入本批）后落地；阈值数字为评审 D1 草案值非发布配置。
 
 - [x] **GAME-013 · P2 · 实现 · games 目录 API 支持显式 gameId 与存量库 seed 复核**
   - 依赖：—。交付与验收：games REST Create/Update 允许显式 gameId（校验沿用 sanitizeGameID 语义，连字符可用），dashboard 手建 scope 能产出与 SDK 侧一致的标识；games.json bootstrap 现状为首装仅跑（games 表非空即跳过），补存量库对账（烘焙清单新增条目幂等补种或提供再同步入口）；验收=存量库不直连 DB 即可建出带连字符的 gameId scope，并经控制台切换与 X-Game-ID/X-Env 路由复证
