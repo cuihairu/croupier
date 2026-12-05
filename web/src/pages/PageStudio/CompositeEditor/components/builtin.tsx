@@ -12,9 +12,9 @@ import { container } from './Container';
 import { tabs } from './Tabs';
 import { text } from './Text';
 
-/** 内置组件注册入口（显式引导，无 import 副作用——registry 引导时序见 index.tsx）。
- * 各组件定义拆分在 ./FnTable ./FnForm ./FnFields ./StaticForm ./Button ./Modal
- * ./Container ./Tabs ./Text 九文件；共享 schema 片段在 ./shared。 */
+/** The built-in component registration entry (explicit onboarding, no import side effects -- for the registry onboarding order see index.tsx).
+ * The component definitions are split across nine files: ./FnTable ./FnForm ./FnFields ./StaticForm ./Button ./Modal
+ * ./Container ./Tabs ./Text; the shared schema fragments live in ./shared. */
 export function registerBuiltinComponents(): void {
   registerComponent(fnTable);
   registerComponent(fnForm);
@@ -27,14 +27,14 @@ export function registerBuiltinComponents(): void {
   registerComponent(text);
 }
 
-/** 视图形态 → 组件类型（组件面板函数条目标注用）。 */
+/** View shape -> component type (for annotating function entries in the component panel). */
 export function viewTypeToComponent(view: CompositeView): 'fnTable' | 'fnFields' | 'fnForm' {
   if (view === 'table') return 'fnTable';
   if (view === 'fields') return 'fnFields';
   return 'fnForm';
 }
 
-/** 文本输入占位（text Preview 内联使用，避免 antd Input 受控告警）。 */
+/** The text-input placeholder (used inline by the text Preview, avoiding the antd Input controlled warning). */
 export function TextPreviewInput({ value }: { value: string }) {
   return <Input size="small" value={value} readOnly />;
 }

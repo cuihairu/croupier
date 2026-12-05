@@ -1,9 +1,9 @@
-/** T9：unbound functionId 前端溯源——复刻服务端确定性映射
- * （internal/function/openapi.DeriveFunctionID + internal/api/openapi.unboundFunctionID），
- * 两处必须逐字符对齐（锁定用例见 __tests__/bindingDrawer.test.tsx）：
- * operationId 优先；否则 path 段以 "." 拼接；再归一到 ^[a-z0-9][a-z0-9._-]*$。
- * 上传管线以此生成 unbound 契约 functionId，编辑器抽屉以此把画布组件的
- * unbound 函数回溯到 (sourceId, operationId)，供 CreateBinding 就地绑定。 */
+/** T9: frontend tracing of unbound functionIds -- replicates the server's deterministic mapping
+ * (internal/function/openapi.DeriveFunctionID + internal/api/openapi.unboundFunctionID);
+ * the two must align character for character (locking cases in __tests__/bindingDrawer.test.tsx):
+ * operationId first; otherwise path segments joined with "."; then normalized to ^[a-z0-9][a-z0-9._-]*$.
+ * The upload pipeline uses it to mint the unbound contract functionId, and the editor drawer uses it to
+ * trace a canvas component's unbound function back to (sourceId, operationId) for in-place CreateBinding. */
 
 export function unboundFunctionIdForOperation(
   operationId: string | undefined,
@@ -14,7 +14,7 @@ export function unboundFunctionIdForOperation(
   if (opId !== '') {
     derived = opId;
   } else if (path !== undefined && path !== '') {
-    // Go: strings.Split(strings.Trim(path, "/"), "/") —— 仅去首尾 "/"，空段保留
+    // Go: strings.Split(strings.Trim(path, "/"), "/") -- trims only the leading/trailing "/", keeping empty segments
     derived = path
       .replace(/^\/+|\/+$/g, '')
       .split('/')
@@ -25,8 +25,8 @@ export function unboundFunctionIdForOperation(
   return normalizeUnboundFunctionId(derived);
 }
 
-/** 归一：小写折叠 → 非 [a-z0-9._-] 字符替换 "-" → 去首尾 .-_ →
- * 首字符非小写字母/数字加 "fn-" 前缀；空串原样返回（服务端跳过建契约）。 */
+/** Normalize: lowercase-fold -> replace non-[a-z0-9._-] chars with "-" -> trim leading/trailing .-_ ->
+ * prefix "fn-" when the first char is not a lowercase letter/digit; an empty string returns as-is (the server skips contract creation). */
 function normalizeUnboundFunctionId(derived: string): string {
   const lowered = derived.trim().toLowerCase();
   let out = '';
