@@ -121,8 +121,8 @@ export default function AssignmentsPage() {
           hintType={pageCtx.hasScope ? 'info' : 'warning'}
         />
 
-        {/* 执行闸门语义说明（OPEN-ISSUES #36）：分配页此前从未讲清「分配即白名单」，
-            用户误以为分配不生效；后端 EnsureFunctionAssigned 按此语义执行 */}
+        {/* Execution-gate semantics note (OPEN-ISSUES #36): the assignments page never explained that "being assigned means being whitelisted",
+            so users mistakenly thought assignments had no effect; the backend EnsureFunctionAssigned executes with exactly this semantics */}
         <Alert
           type="info"
           showIcon
@@ -137,8 +137,8 @@ export default function AssignmentsPage() {
           })}
         />
 
-        {/* 互释文案：目录总开关（全局启停）vs 本页白名单（环境维度）两套独立语义，
-            消除「函数目录状态与开放范围状态为什么不同步」的误解 */}
+        {/* Mutually explanatory copy: the catalog master switch (global on/off) vs this page's whitelist (env dimension) are two independent semantics,
+            clearing up the misunderstanding of "why the function catalog state and the open-scope state are not in sync" */}
         <Alert
           type="info"
           showIcon

@@ -2,8 +2,8 @@ import { getIntl } from '@umijs/max';
 import type { FormPresentationSpec } from '@/types/dashboard';
 import { TARGET_ENV_OPTIONS } from './constants';
 
-// jsonSchema 的 title 为 UI 文案，经 getIntl 在模块加载时解析（SelectLang 切换语言会整页刷新重新求值）；
-// placeholder / enumOptions label 是 spec.LocalizedText spec 数据，不迁
+// The jsonSchema title is UI copy resolved via getIntl at module load (SelectLang language switches reload the whole page and re-evaluate);
+// placeholder / enumOptions label are spec.LocalizedText spec data and are not migrated
 const intl = getIntl();
 
 export const CLONE_FORM_SPEC: FormPresentationSpec = {
