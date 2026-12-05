@@ -3,8 +3,8 @@ import { useIntl } from '@umijs/max';
 import type { ComponentTemplateDTO } from './ComponentLibrary';
 import { localizedText } from '@/utils/localizedText';
 
-/** 带参数模板拖入的快速配置弹窗（U6）：参数确认后再按拖拽落点插入
- * （不丢失 drop 位置）。插入决策（planTemplateDrop）在编辑器主页。 */
+/** The quick-configure modal for dragging in parameterized templates (U6): after the parameters are confirmed, insert at the drag drop point
+ * (without losing the drop position). The insert decision (planTemplateDrop) lives in the editor main page. */
 export default function InsertTemplateModal({
   tplState,
   onClose,
@@ -38,7 +38,7 @@ export default function InsertTemplateModal({
       onOk={() => {
         if (!tplState) return;
         const values = form.getFieldsValue() as Record<string, unknown>;
-        // 参数确认后按拖拽落点插入（容器/弹窗/链式，planTemplateDrop 决策）
+        // Insert at the drag drop point once the parameters are confirmed (container/modal/chain; decided by planTemplateDrop)
         onConfirm(tplState.tpl, values, tplState.overId);
         close();
       }}

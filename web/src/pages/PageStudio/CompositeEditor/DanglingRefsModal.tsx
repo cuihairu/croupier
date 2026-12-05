@@ -5,9 +5,9 @@ import type { DanglingTemplateRef, TemplateRefFix } from './ComponentLibrary';
 
 const { Text } = Typography;
 
-/** U7：模板实例化跨模板联动悬空引用提示 + 快捷重连。
- * 悬空项可逐条选择画布区块重连（按旧引用值替换为目标节点 id），
- * 不选择即保持断开（保存时编译警告兜底）。 */
+/** U7: cross-template linkage dangling-reference hints for template instantiation + quick reconnect.
+ * Each dangling item can pick a canvas block to reconnect (replacing the old reference value with the target node id),
+ * and leaving it unselected keeps it disconnected (a compile warning at save time is the backstop). */
 export default function DanglingRefsModal({
   open,
   refs,
@@ -17,7 +17,7 @@ export default function DanglingRefsModal({
 }: {
   open: boolean;
   refs: DanglingTemplateRef[];
-  /** 画布节点（含新插入实例）作为重连候选。 */
+  /** Canvas nodes (including newly inserted instances) serve as the reconnect candidates. */
   candidateNodes: Array<{ id: string; title: string; type: string }>;
   onClose: () => void;
   onApply: (fixes: TemplateRefFix[]) => void;
