@@ -635,9 +635,11 @@
   - 依赖：—。交付与验收：种子数据含身份映射场景——同一 roleId 多服并存（s2/s3 同号不同人）、同一 account 多角色跨服、合服重定向表（S2→S1：老角色 ID→新 ID，含 original 指纹/merge 版本语义行）；验收=按 account 查角色列出跨服全集、按合并前 roleId 解析出合并后位置，平台 TargetRef 解析链（GAME-008）可用该数据集演练 current/merged/ambiguous 三态。
   - 落位：`store/seed.go` 扩展种子（映射表+合服标记）、player 域查询支持 account 维度与 merged 解析回读。
 
-- [ ] **DGR-005 · P1 · 实现 · 邮件逐对象发放凭据（GAME-003/012 验收面）**
+- [x] **DGR-005 · P1 · 实现 · 邮件逐对象发放凭据（GAME-003/012 验收面）**
   - 依赖：DGR-001。交付与验收：mail_task 发放从聚合 delivered/failed 细化到逐对象凭据行（playerId/状态 delivered|failed|pending/凭据 operationId/失败原因/时间戳）；部分失败重试只重发 failed/pending，已 delivered 对象绝不重发（凭据去重拦截）；验收=10 收件人注入 3 失败→重试后恰好 3 人补发且 7 人零重复（凭据行计数证明），聚合数与逐对象行一致。
   - 落位：`store/` mail 收件人凭据表 + `mail_task.send` 执行链逐对象记账 + `mail_task.recipients` 回读契约。
+  - 状态／条件：LOCAL VERIFIED（2026-12-05，commit e0c9a792e）：新表 `demo_mail_recipients`（业务键 `mr-<taskId>-<playerId>` 即主键——首版照抄 audit 自增 seq 形态被重启用例抓出 upsert 冲突目标失配，改为与 players 同形的业务键主键）；`mail_task.send` 扩展契约：展开 receiverRange（all/server/players；order 解析为空=边界）、候选=无 delivered 凭据的玩家（重发自然收敛），逐人落 delivered/failed 行（DGR-001 partial 注入即失败行，failReason=注入错误码），`recomputeMailCountsLocked` 由行反推聚合数（sentCount/failedCount/status 恒等于行计数）；`mail_task.retry_failed` 重写：候选=failed+pending 行，delivered 行绝不触碰（去重拦截），重试行换 retry 的 operationId——7 人保留原凭据零重复；`mail_task.recipients` 分页回读（taskId/status 过滤）。Backend.LoadAll 9 参位置返回重构为 `LoadedState` 单值结构（第三张表不再拉长签名）。证据=~/workspaces/evidence/dgr005-mail/test-output.txt（5 个新用例全绿：10 人全额投递+聚合=行、注入 3 失败→清规则重试恰 3 人补发且原 7 人凭据 operationId 不变、重试本身可被注入（every-2 → 2+1）再清规则补发最后 1 人、跨重启凭据行 round-trip 且重启后重试可用、过滤/分页 envelope+种子任务零凭据行；全模块 -race 全绿；docs 构建通过）
+  - 已知边界：种子任务只带旧式聚合数（无凭据行），首次 per-recipient send 会重新尝试完整目标解析（旧计数不带逐玩家身份，delivered 去重仅对凭据链写入的行生效）；`order` 收件范围解析为空（demo 订单行无玩家 ID）；`pending_approval` 补偿任务允许 send（demo 不建模审批流转，双人闸门留在平台侧）；残留 pending 行在取消任务上停留 pending（取消后 send/retry 拒绝）。
 
 - [ ] **DGR-006 · P1 · 实现 · 权威回读一致性视图（写后读与 oplog 按 operationId 可查）**
   - 依赖：DGR-003（流水表）。交付与验收：每写函数满足写后读（invoke 成功返回后紧接读函数可见新值，含 DGR-001 disconnect 注入恢复后）；操作日志按 operationId 可查（类型/入参摘要/对象/结果/凭据/时间线）；验收=全部写函数逐一「invoke→读回」断言 + 任意 operationId 回查完整轨迹，作 GAME-010 审计链核对样本。
