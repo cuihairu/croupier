@@ -1,4 +1,4 @@
-// pages.opsCertificates.* — Ops/Certificates 证书
+// pages.opsCertificates.* -- Ops/Certificates certificates
 export default {
   'pages.opsCertificates.action.checkAll': '检查全部',
   'pages.opsCertificates.action.errorTag': '错误',

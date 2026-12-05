@@ -1,4 +1,4 @@
-// Functions/SdkDistribution SDK 分发页
+// Functions/SdkDistribution SDK distribution page
 export default {
   'pages.functionsSdk.button.refresh': '刷新',
   'pages.functionsSdk.column.firstSeen': '注册时间',

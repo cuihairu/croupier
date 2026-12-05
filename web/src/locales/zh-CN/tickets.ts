@@ -1,4 +1,4 @@
-// pages.tickets.* / pages.ticketsDetail.* — Support/Tickets 列表与详情
+// pages.tickets.* / pages.ticketsDetail.* -- Support/Tickets list and detail
 export default {
   'pages.tickets.action.create': '新建工单',
   'pages.tickets.action.delete': '删除',

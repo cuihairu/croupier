@@ -1,4 +1,4 @@
-// 公共 MergeConflictModal 合并冲突弹窗
+// Shared MergeConflictModal merge-conflict modal
 export default {
   'component.mergeConflictModal.customJsonInvalid': '字段 {field} 的自定义 JSON 非法',
   'component.mergeConflictModal.customJsonPlaceholder': '请输入合法 JSON',

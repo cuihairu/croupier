@@ -1,4 +1,4 @@
-// pages.opsTerms.* — Ops/Terms 术语字典
+// pages.opsTerms.* -- Ops/Terms glossary
 export default {
   'pages.opsTerms.action.delete': '删除',
   'pages.opsTerms.action.edit': '编辑',

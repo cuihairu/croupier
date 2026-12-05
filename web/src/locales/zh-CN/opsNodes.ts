@@ -1,4 +1,4 @@
-// pages.opsNodes.* — Ops/Nodes 列表/详情抽屉/列定义
+// pages.opsNodes.* -- Ops/Nodes list/detail drawer/column definitions
 export default {
   'pages.opsNodes.column.actions': '操作',
   'pages.opsNodes.column.agentId': '节点 ID',

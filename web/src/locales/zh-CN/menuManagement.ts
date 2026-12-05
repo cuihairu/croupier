@@ -1,4 +1,4 @@
-// pages.menuManagement.* — MenuManagement 菜单管理页
+// pages.menuManagement.* -- MenuManagement menu management page
 export default {
   'pages.menuManagement.title': '菜单管理',
   'pages.menuManagement.description': '维护看板导航菜单：层级、名称、图标与访问权限',

@@ -1,4 +1,4 @@
-// pages.permissionsConfig.* — Permissions/Config 与 domains
+// pages.permissionsConfig.* -- Permissions/Config and domains
 export default {
   'pages.permissionsConfig.action.viewDetail': '查看详情',
   'pages.permissionsConfig.column.actions': '操作',

@@ -1,4 +1,4 @@
-// pages.opsRateLimits.* — Ops/RateLimits 限速管理页
+// pages.opsRateLimits.* -- Ops/RateLimits rate-limit management page
 export default {
   'pages.opsRateLimits.error.operationFailed': '操作失败',
   'pages.opsRateLimits.error.previewFailed': '预览失败',

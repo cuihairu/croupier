@@ -1,4 +1,4 @@
-// pages.opsNotifications.* — Ops/Notifications 通知渠道与规则
+// pages.opsNotifications.* -- Ops/Notifications notification channels and rules
 export default {
   'pages.opsNotifications.action.addChannel': '新增渠道',
   'pages.opsNotifications.action.addRule': '新增规则',

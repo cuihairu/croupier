@@ -1,4 +1,4 @@
-// pages.functionsHistory.* — Functions/History 调用历史
+// pages.functionsHistory.* -- Functions/History invocation history
 export default {
   'pages.functionsHistory.action.refresh': '刷新',
   'pages.functionsHistory.action.viewDetail': '查看详情',

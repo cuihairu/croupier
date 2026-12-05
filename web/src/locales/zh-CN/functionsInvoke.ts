@@ -1,4 +1,4 @@
-// pages.functionsInvoke.* — Functions/Invoke 函数调用页
+// pages.functionsInvoke.* -- Functions/Invoke function invoke page
 export default {
   'pages.functionsInvoke.alert.selectFirst': '请选择一个已注册函数后再发送请求',
   'pages.functionsInvoke.approval.statusApproved': '审批已通过：未自动续跑，可重新发起调用',

@@ -1,4 +1,4 @@
-// 公共 SchemaFormRenderer
+// Shared SchemaFormRenderer
 export default {
   'component.schemaFormRenderer.branch.degraded':
     '多态分支无法明确解析：{reason}；结构化表单不猜测语义，请编辑完整请求 JSON——提交仍经本页面绑定的同一执行与 schema 校验链。',

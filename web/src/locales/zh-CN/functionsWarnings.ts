@@ -1,4 +1,4 @@
-// pages.functionsWarnings.* — Functions/Warnings 告警
+// pages.functionsWarnings.* -- Functions/Warnings alerts
 export default {
   'pages.functionsWarnings.button.clear': '清空',
   'pages.functionsWarnings.button.delete': '删除',

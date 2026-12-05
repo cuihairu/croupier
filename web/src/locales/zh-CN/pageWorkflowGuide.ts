@@ -1,4 +1,4 @@
-// 公共 PageWorkflowGuide
+// Shared PageWorkflowGuide
 export default {
   'component.pageWorkflowGuide.cardTitle': '创建完整页面：只走这一条默认路径',
   'component.pageWorkflowGuide.notice':

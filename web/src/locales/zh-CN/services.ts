@@ -1,4 +1,4 @@
-// services.* — services API 展示标签（Map key/枚举值不动，只迁展示 label）
+// services.* -- services API display labels (Map keys/enum values untouched, only display labels moved)
 export default {
   'services.bugs.linkKindLabel.monitor': '监控面板',
   'services.bugs.linkKindLabel.other': '其他',

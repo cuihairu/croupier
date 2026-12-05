@@ -1,4 +1,4 @@
-// pages.opsLBMonitor.* — Ops/LBMonitor 负载均衡监控页
+// pages.opsLBMonitor.* -- Ops/LBMonitor load-balancing monitor page
 export default {
   'pages.opsLBMonitor.alert.unhealthyBackends':
     '不健康后端：{backends}——TCP 会话可能仍在（半开），注意与 /ops/nodes 的归属状态对账。',

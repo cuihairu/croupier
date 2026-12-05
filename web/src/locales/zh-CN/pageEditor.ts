@@ -1,4 +1,4 @@
-// component.pageEditor.* — PageEditor 各编辑器
+// component.pageEditor.* -- PageEditor editors
 export default {
   'component.pageEditor.formPresentation.field.disabled': '禁用',
   'component.pageEditor.formPresentation.field.label': '标签',

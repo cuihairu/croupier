@@ -1,4 +1,4 @@
-// pages.opsCluster.* — Ops/Cluster 集群成员拓扑页
+// pages.opsCluster.* -- Ops/Cluster cluster member topology page
 export default {
   'pages.opsCluster.badge.offline': '离线',
   'pages.opsCluster.badge.online': '在线',

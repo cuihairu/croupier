@@ -1,4 +1,4 @@
-// component.selectorSync.* — Selector 一键同步报告弹窗
+// component.selectorSync.* -- Selector one-click sync report modal
 export default {
   'component.selectorSync.action.added': '补齐',
   'component.selectorSync.action.kept': '保留',

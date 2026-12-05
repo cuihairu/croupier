@@ -1,4 +1,4 @@
-// pages.opsStatus.* — Ops/Status 状态总览
+// pages.opsStatus.* -- Ops/Status status overview
 export default {
   'pages.opsStatus.action.execute': '执行',
   'pages.opsStatus.action.refresh': '刷新',
