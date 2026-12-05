@@ -671,9 +671,12 @@
   - 完成证据：~/workspaces/evidence/dgr009-concurrency/test-output.txt（5 个新用例 + 既有 serializes 用例全绿：同 operationId 24 路并发=单条凭据行+余额精确 +100+全部回执逐字节一致；24 路独立 operationId=余额精确等于 Σ(1..24) 且每笔恰一条凭据行、行 change 与金额逐一对应、SUM(change)=余额；ban 行 16 路并发 unban/extend=恰好一个 unban 胜出、extend 成功数与 durationHours 增量精确调和、lifted 终态第二波 8 路 unban 全拒；写风暴期间 4 读协程观测值全部落在 [before,final] 区间无撕裂；sqlite 同文件第二 store 句柄余额+凭据行与活视图完全一致；全模块 -race 5 包绿）。可选并发演示子命令未做：用例已覆盖验收面，见下条边界。
   - 已知边界：并发演示子命令（落位注「可选」）未交付——storm 由单测承载，E2E 脚本不重复演练； BalanceHistory 默认分页（pageSize 上限 10）曾让凭据全量断言只看第一页，用例改显式 pageSize=500 取全页——上层消费凭据视图时同样必须显式翻页。
 
-- [ ] **DGR-010 · P2 · 实现 · 数据集多样化（多时区/跨月/DST 边界样本）**
+- [x] **DGR-010 · P2 · 实现 · 数据集多样化（多时区/跨月/DST 边界样本）**
   - 依赖：—。交付与验收：现种子锚定固定日期（DefaultSeedAnchor）；补多时区时间戳样本（UTC+8/UTC-5 业务时间）、跨月/跨年区间数据、DST 边界日（令时切换日）事件行；验收=DATA-005 留存口径可用多样本验证月界/时界/DST 切分不丢不重。
   - 落位：`store/seed.go` 锚点参数化（相对偏移+时区标签），样本行覆盖三类边界。
+  - 状态/条件：LOCAL VERIFIED（2026-12-05，commit 89ddbe7c6）。
+  - 完成证据：~/workspaces/evidence/dgr010-boundary-samples/test-output.txt（`store.BoundaryVisitSamples(anchorMS)` 17 行确定样本 + 4 用例 -race 绿：确定性逐行比对+黄金行数 17+ID 唯一；月界/跨年切分断言（anchor-8h 在 UTC+8 已翻 11-01 而 UTC-5 仍 10-31；Dec31 16:00Z 在 UTC+8 翻 2027-01-01）；DST 断言（NY/LA fall-back 重复墙钟 01:59d→01:00d 双偏移、spring-forward 01:59→03:00 无 02:xx）；四时区桶不丢不重=逐桶精确计数（UTC 2/8/1/2/4、UTC+8 1/9/3/4、NY 3/7/2/1/4、LA 7/3/3/2/2，总和各 17）；锚点参数化=相对类随锚点 24h 平移、DST 类钉规则日；全模块 -race 5 包绿；docs 双树 §4 补边界样本段 + vitepress 构建通过）。
+  - 已知边界：样本集独立于种子数据集（buildSeed 行数漂移锁不动摇，执行器场景不受影响）；DST 行按锚点年份的美国规则日生成（非锚点相对），锚点平移后 DST 类钉在当年切换时刻；tzdata 经 `time/tzdata` 空嵌入二进制（容器无 /usr/share/zoneinfo 也可用）；跨 zone 桶计数为默认锚点的黄金值，换锚点后需按派生规则重算。
 
 ## Agent 与隔离
 
