@@ -22,17 +22,17 @@ export interface CallPlatformResponse {
   source?: 'extension' | string;
 }
 
-// 获取所有平台列表
+// List all platforms
 export async function listPlatforms() {
   return request<{ platforms: PlatformInfo[] }>(BASE);
 }
 
-// 获取指定平台支持的方法列表
+// List the methods a given platform supports
 export async function listPlatformMethods(platformName: string) {
   return request<{ methods: string[]; source?: string }>(`${BASE}/${platformName}/methods`);
 }
 
-// 调用第三方平台 API
+// Call a third-party platform API
 export async function callPlatform(data: CallPlatformRequest) {
   return request<CallPlatformResponse>(`${BASE}/call`, {
     method: 'POST',
