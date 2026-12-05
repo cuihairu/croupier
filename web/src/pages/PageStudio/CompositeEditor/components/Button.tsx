@@ -4,8 +4,8 @@ import type { ComponentDef } from '../registry';
 import { EVENTS } from '../actions';
 import { spanSchema } from './shared';
 
-// 展示 name/propSchema 标题经 getIntl 解析（模块级求值，先例 services/api/bugs.ts）；
-// type/scaffold 值为落库 payload（PageSpec 契约），保持中文默认值不动。
+// Display name/propSchema titles are resolved via getIntl (module-level evaluation, precedent services/api/bugs.ts);
+// the type/scaffold values are the stored payload (PageSpec contract); the Chinese defaults stay untouched.
 const intl = getIntl();
 
 export const button: ComponentDef = {
