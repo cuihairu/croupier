@@ -1,4 +1,4 @@
-/// 顶栏 scope 切换器（设计稿 §3.3）：底部弹层两段选择 game → env。
+/// Top-bar scope switcher (design spec §3.3): bottom-sheet two-step selection of game -> env.
 library;
 
 import 'package:flutter/material.dart';
@@ -17,7 +17,7 @@ class _ScopeSwitcherState extends ConsumerState<ScopeSwitcher> {
   @override
   void initState() {
     super.initState();
-    // 进入已登录壳即预取（幂等；切换器打开时可复用结果）。
+    // Prefetch as soon as the signed-in shell is entered (idempotent; the switcher can reuse the result when opened).
     Future.microtask(() => ref.read(scopeControllerProvider.notifier).load());
   }
 
