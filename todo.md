@@ -613,9 +613,11 @@
 
 把平台待验证能力点在 demo-game（`sdks/go/cmd/demo-game`）中对应实现，作为 GAME 族/UI/DATA/PERF 各批的统一验收靶场。红线：只 import 公共 Go SDK（`sdks/go`）与标准库，**不碰 `internal/`**（dogfood 红线）；每点独立 commit（`feat(demo-game): DGR-00x ...`，英文），先提交不等 CI；新增契约走 contracts.go 并同步 contracts_drift_test.go 锁面。优先级（任务书令）：DGR-001/002/003/005 直接服务 GAME 族验收=P1；DGR-004/006/007=P1；DGR-008/009/010=P2。
 
-- [ ] **DGR-001 · P1 · 实现 · demo-game 故障注入面（平台异常路径靶场）**
+- [x] **DGR-001 · P1 · 实现 · demo-game 故障注入面（平台异常路径靶场）**
   - 依赖：—。交付与验收：按函数/按调用注入故障——error（业务错误码）/timeout（超时不响应）/disconnect（连接中断）/slow（延迟 N ms）/partial-success（如批次 10 个对象 7 成功 3 失败），经 `-fault-rules rules.json`（启动规则文件）或控制端点（运行时开关，可清零）开启；规则可按函数 ID、调用序号/比例、目标对象子集圈定；验收=同一函数开启注入后平台侧调用按规则稳定复现对应故障形态，关闭后恢复，默认（无规则）零注入不改变既有行为。
   - 落位：`store/handlers.go` 执行链入口包一层 fault evaluator（规则匹配+按函数计数），控制面走 demo 侧管理面；GAME-010 未知结果收敛、GAME-012 批次暂停/重试的靶场。
+  - 状态／条件：LOCAL VERIFIED（2026-12-05，commit 060b57a80）：`sdks/go/cmd/demo-game/fault` 新包（规则模型 + Controller：SetRules/Clear/Statuses/Wrap/FaultItems）；选择确定性（every-N 步进或整数 Bresenham 千分位比例累加 + 1 基序号窗口 + targetMatch payload 过滤，绝无挂钟随机）；四模式语义 error（handler 不执行、状态零变更）/slow/timeout（handler 执行后延迟，timeout 即「已落库但调用方超时」的 unknown 形态）/partial_success（批量 handler 内部按 itemEveryN/itemRatio/itemPrefix 逐对象跳过，随 exactly-once 变更一并提交，回执追加 succeeded/failedCount/failedIds，operationId 重放仍原样返回已提交回执）；`-fault-rules rules.json` 启动装载 + 管理监听 `GET/PUT/DELETE /fault/rules`（非法规则 400 平台错误形状且原集合保留）；注册链 wrapFaults 无 controller 即零变化。证据=~/workspaces/evidence/dgr001-fault/test-output.txt（demo-game 五包 60 PASS/0 FAIL，-race 全绿，sdks/go build/vet 过，docs 构建 0 错）
+  - 已知边界：真正 TCP 级断连（撕裂 provider 会话）需公共 SDK client 未暴露的连接重置钩子，本点以 timeout 覆盖同一类调用方可见结果（deadline 到而游戏侧已落库）；error 必不落库/timeout 必已落库，「可能落可能没落」的歧义是调用方侧模型不是 demo 状态侧的；partial_success 位置类选择器（itemEveryN/itemRatio）在重试缩列表上不稳定，需跨重试稳定的演练用 itemPrefix。文档 docs/design/demo-game.md §8 + zh 镜像同步。
 
 - [ ] **DGR-002 · P1 · 实现 · 订单域全状态机（refund/reconcile 与重发货凭据）**
   - 依赖：DGR-001（partial-success 注入驱动状态分叉）。交付与验收：order 域补全 paid/shipped/refunding/refunded/partial_refund 状态机与 `order.refund`（按订单号退款，partial 金额可配）、`order.reconcile`（对账回读：订单状态+发货凭据+退款凭据）；退款/重发货各自落 exactly-once 凭据（operationId 键），凭据可经 order.reconcile 回读；验收=同一订单 refund 重复调用同凭据不重退、partial_refund 后再 refund 只退剩余额度、reconcile 回读与库行一致。
