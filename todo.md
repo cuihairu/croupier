@@ -609,6 +609,50 @@
   - 状态／条件：LOCAL VERIFIED（2026-11-11，本机隔离栈 28080/29090/29091 + sqlite，避让 quickstart python demo 的 default/dev 契约槽）。编译/`go vet` 通过；单测 28 用例全绿（world 13 + store 3 + contracts 4 + executors 8）；平台注册 17 契约落库（health + functions API + sqlite function_contracts 复核）；补偿链：mail.send（附件 potion×5+gem×1）→ mail-9004 落库 → mail.claim → 背包 potion+5/gem+2；审批链：report.generate（risk=high）invoke 返回 approvalRequired → 第二账号 TOTP 批准 → `state:approved, continuation:true` → 执行 `report-rpg-1, runSeq:1, success:true`；异常链：重复 order.ship 续跑返回 `already_shipped` 且钻石只入账一次（+6）；封禁玩家 10007 mail.claim 返回 `player_banned` 且背包不变；快照重启恢复复验（shipped 状态持久）。已知边界：内存态模拟，不能替代 GAME-002~010 的真实接入方验收；审批需第二账号（self_approval_forbidden 两人规则），demo 侧管理员已在隔离栈注册 TOTP（仅本地测试凭据）
   - 完成证据：commit c7018a8c（实体 store）/ b5c98c5f（tick 循环与经济规则）/ 78111562（17 函数契约与执行器+README）/ 82d0ec98（28 用例测试）/ 03cb67de（player.get 入参键统一 playerId）；`go test ./examples/gameops-rpg/...` → `ok ... 28 PASS`（demo 源 `sdks/go/examples/gameops-rpg/main.go`）；e2e 过程记录见本会话（隔离栈配置 /tmp/gameops-rpg-e2e/，验证后进程已清理）
 
+## demo-game 靶场增补（DEMO-GAME-RICH · DGR 系列，2026-12-05 用户令）
+
+把平台待验证能力点在 demo-game（`sdks/go/cmd/demo-game`）中对应实现，作为 GAME 族/UI/DATA/PERF 各批的统一验收靶场。红线：只 import 公共 Go SDK（`sdks/go`）与标准库，**不碰 `internal/`**（dogfood 红线）；每点独立 commit（`feat(demo-game): DGR-00x ...`，英文），先提交不等 CI；新增契约走 contracts.go 并同步 contracts_drift_test.go 锁面。优先级（任务书令）：DGR-001/002/003/005 直接服务 GAME 族验收=P1；DGR-004/006/007=P1；DGR-008/009/010=P2。
+
+- [ ] **DGR-001 · P1 · 实现 · demo-game 故障注入面（平台异常路径靶场）**
+  - 依赖：—。交付与验收：按函数/按调用注入故障——error（业务错误码）/timeout（超时不响应）/disconnect（连接中断）/slow（延迟 N ms）/partial-success（如批次 10 个对象 7 成功 3 失败），经 `-fault-rules rules.json`（启动规则文件）或控制端点（运行时开关，可清零）开启；规则可按函数 ID、调用序号/比例、目标对象子集圈定；验收=同一函数开启注入后平台侧调用按规则稳定复现对应故障形态，关闭后恢复，默认（无规则）零注入不改变既有行为。
+  - 落位：`store/handlers.go` 执行链入口包一层 fault evaluator（规则匹配+按函数计数），控制面走 demo 侧管理面；GAME-010 未知结果收敛、GAME-012 批次暂停/重试的靶场。
+
+- [ ] **DGR-002 · P1 · 实现 · 订单域全状态机（refund/reconcile 与重发货凭据）**
+  - 依赖：DGR-001（partial-success 注入驱动状态分叉）。交付与验收：order 域补全 paid/shipped/refunding/refunded/partial_refund 状态机与 `order.refund`（按订单号退款，partial 金额可配）、`order.reconcile`（对账回读：订单状态+发货凭据+退款凭据）；退款/重发货各自落 exactly-once 凭据（operationId 键），凭据可经 order.reconcile 回读；验收=同一订单 refund 重复调用同凭据不重退、partial_refund 后再 refund 只退剩余额度、reconcile 回读与库行一致。
+  - 落位：`store/models.go` 订单行扩状态/退款凭据（或伴生凭据表）、`contracts.go` 两契约（drift 锁同步）、`store/handlers.go` 执行器。
+
+- [ ] **DGR-003 · P1 · 实现 · 玩家余额流水表（权威侧可核对样本）**
+  - 依赖：—。交付与验收：`player_balance_ledger` 流水表——每次充值/邮件补偿入账/扣减落一行（playerId/serverId/币种/变动量/变动前后余额/reason=functionId/operationId 引用/时间戳）；余额写路径全部改经流水一次性记账；验收=任意玩家金币余额可由流水逐行重放得出（SUM(change)=当前余额），DATA-004 权威对账以流水为准逐行核对。
+  - 落位：`store/` 新表 + 余额写路径收口 + `player.balance_history` 回读契约。
+
+- [ ] **DGR-004 · P1 · 实现 · 身份映射与合服数据集（GAME-008 靶场）**
+  - 依赖：—。交付与验收：种子数据含身份映射场景——同一 roleId 多服并存（s2/s3 同号不同人）、同一 account 多角色跨服、合服重定向表（S2→S1：老角色 ID→新 ID，含 original 指纹/merge 版本语义行）；验收=按 account 查角色列出跨服全集、按合并前 roleId 解析出合并后位置，平台 TargetRef 解析链（GAME-008）可用该数据集演练 current/merged/ambiguous 三态。
+  - 落位：`store/seed.go` 扩展种子（映射表+合服标记）、player 域查询支持 account 维度与 merged 解析回读。
+
+- [ ] **DGR-005 · P1 · 实现 · 邮件逐对象发放凭据（GAME-003/012 验收面）**
+  - 依赖：DGR-001。交付与验收：mail_task 发放从聚合 delivered/failed 细化到逐对象凭据行（playerId/状态 delivered|failed|pending/凭据 operationId/失败原因/时间戳）；部分失败重试只重发 failed/pending，已 delivered 对象绝不重发（凭据去重拦截）；验收=10 收件人注入 3 失败→重试后恰好 3 人补发且 7 人零重复（凭据行计数证明），聚合数与逐对象行一致。
+  - 落位：`store/` mail 收件人凭据表 + `mail_task.send` 执行链逐对象记账 + `mail_task.recipients` 回读契约。
+
+- [ ] **DGR-006 · P1 · 实现 · 权威回读一致性视图（写后读与 oplog 按 operationId 可查）**
+  - 依赖：DGR-003（流水表）。交付与验收：每写函数满足写后读（invoke 成功返回后紧接读函数可见新值，含 DGR-001 disconnect 注入恢复后）；操作日志按 operationId 可查（类型/入参摘要/对象/结果/凭据/时间线）；验收=全部写函数逐一「invoke→读回」断言 + 任意 operationId 回查完整轨迹，作 GAME-010 审计链核对样本。
+  - 落位：`store/oplog.go` 新增（写路径统一落 oplog）+ `ops.query`/`oplog.list` 契约。
+
+- [ ] **DGR-007 · P1 · 实现 · 五模板 E2E fixture（mail/ban/order/activity 页面 spec）**
+  - 依赖：DGR-002/005（refund、逐对象凭据字段入 spec 才有意义）。交付与验收：现只有 player-manage 一个页面 spec fixture；补 mail/ban/order/activity 四模板页面 spec fixture（列表+详情+操作+表单 schema 对应各域函数）并跑通发布链（PageSpec→publish→web 渲染）；验收=五模板 spec 全部发布落库、web PageRenderer 渲染正常，作 UI-001/MOB-PAGESPEC-001 靶场。
+  - 落位：页面 spec fixture 落平台侧既有 fixture 目录（demo-game 侧只供契约清单，不碰 internal/）。
+
+- [ ] **DGR-008 · P2 · 实现 · 分析事件真实发射（DATA-002 靶场）**
+  - 依赖：—。交付与验收：`events/emitter.go` 现为编译壳——接通真实发射：login/pay/activity 业务节点经 HMAC（`ANALYTICS_INGEST_ENDPOINT`/`ANALYTICS_INGEST_SECRET`）向摄取端点发事件，失败有界重试且不阻塞业务主链；验收=本地起 ingest receiver，login/pay/activity 各触发一条事件且签名校验通过，端点不可达时业务操作不受影响。
+  - 落位：`events/emitter.go` 补 Emit 调用点（store 写路径埋点）+ 有界重试。
+
+- [ ] **DGR-009 · P2 · 实现 · 并发竞态靶场（PERF/GAME-010 靶场）**
+  - 依赖：DGR-003（凭据表）。交付与验收：并发场景用例——同玩家并发充值 N 路（exactly-once 不多账）、同目标并发封禁/解封（状态机不撕裂）、跨连接读一致性（写后并发读返回一致的凭据视图）；验收=go test -race 下并发用例全绿 + 最终余额/凭据行数与期望精确相等。
+  - 落位：`store/` 并发用例 + 可选并发演示子命令。
+
+- [ ] **DGR-010 · P2 · 实现 · 数据集多样化（多时区/跨月/DST 边界样本）**
+  - 依赖：—。交付与验收：现种子锚定固定日期（DefaultSeedAnchor）；补多时区时间戳样本（UTC+8/UTC-5 业务时间）、跨月/跨年区间数据、DST 边界日（令时切换日）事件行；验收=DATA-005 留存口径可用多样本验证月界/时界/DST 切分不丢不重。
+  - 落位：`store/seed.go` 锚点参数化（相对偏移+时区标签），样本行覆盖三类边界。
+
 ## Agent 与隔离
 
 ## 运维分栏（OPS 系列，2026-11-01 用户令立项：游戏运维平台扩展；供给引擎不自研，集成现成项目）
