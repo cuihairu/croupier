@@ -25,13 +25,14 @@ func newMemoryBackend() *memoryBackend {
 func (b *memoryBackend) LoadAll() (LoadedState, error) {
 	// Nothing durable to restore; an empty store starts from scratch.
 	return LoadedState{
-		Players:    []Player{},
-		Tasks:      []Task{},
-		Bans:       []Ban{},
-		Orders:     []Order{},
-		Activities: []Activity{},
-		Audit:      []OpRecord{},
-		Ledger:     []BalanceEntry{},
+		Players:           []Player{},
+		Tasks:             []Task{},
+		Bans:              []Ban{},
+		Orders:            []Order{},
+		Activities:        []Activity{},
+		Audit:             []OpRecord{},
+		Ledger:            []BalanceEntry{},
+		IdentityRedirects: []IdentityRedirect{},
 	}, nil
 }
 

@@ -12,6 +12,8 @@ type demoPlayerRow struct {
 	Nickname    string `gorm:"column:nickname;size:128"`
 	Character   string `gorm:"column:character;size:128"`
 	ServerID    string `gorm:"column:server_id;size:64"`
+	RoleID      string `gorm:"column:role_id;size:64"`
+	AccountID   string `gorm:"column:account_id;size:64"`
 	Level       int    `gorm:"column:level"`
 	VIP         int    `gorm:"column:vip"`
 	Status      string `gorm:"column:status;size:32"`
@@ -25,6 +27,7 @@ func (demoPlayerRow) TableName() string { return "demo_players" }
 func playerToRow(p Player) demoPlayerRow {
 	return demoPlayerRow{
 		ID: p.ID, Nickname: p.Nickname, Character: p.Character, ServerID: p.ServerID,
+		RoleID: p.RoleID, AccountID: p.AccountID,
 		Level: p.Level, VIP: p.VIP, Status: p.Status, BalanceGold: p.BalanceGold,
 		LastLoginAt: p.LastLoginAt, CreatedAt: p.CreatedAt,
 	}
@@ -33,6 +36,7 @@ func playerToRow(p Player) demoPlayerRow {
 func (r demoPlayerRow) record() Player {
 	return Player{
 		ID: r.ID, Nickname: r.Nickname, Character: r.Character, ServerID: r.ServerID,
+		RoleID: r.RoleID, AccountID: r.AccountID,
 		Level: r.Level, VIP: r.VIP, Status: r.Status, BalanceGold: r.BalanceGold,
 		LastLoginAt: r.LastLoginAt, CreatedAt: r.CreatedAt,
 	}
@@ -363,6 +367,39 @@ func (r demoMailRecipientRow) record() MailRecipient {
 	}
 }
 
+// demoIdentityRedirectRow is one server-merge redirect (DGR-004). The row id
+// is the business key "<oldServerId>:<oldRoleId>" and the primary key: rows
+// are seed-authored and never mutated, but the upsert conflict target must
+// still survive reloads (no autoincrement surrogate the in-memory record
+// does not carry — the demoMailRecipientRow lesson).
+type demoIdentityRedirectRow struct {
+	ID           string `gorm:"primaryKey;column:id;size:160"`
+	OldServerID  string `gorm:"column:old_server_id;size:64;index"`
+	OldRoleID    string `gorm:"column:old_role_id;size:64;index"`
+	NewPlayerID  string `gorm:"column:new_player_id;size:64"`
+	MergeVersion int    `gorm:"column:merge_version"`
+	Fingerprint  string `gorm:"column:fingerprint;size:128"`
+	MergedAt     string `gorm:"column:merged_at;size:40"`
+}
+
+func (demoIdentityRedirectRow) TableName() string { return "demo_identity_redirects" }
+
+func identityRedirectToRow(r IdentityRedirect) demoIdentityRedirectRow {
+	return demoIdentityRedirectRow{
+		ID: r.ID, OldServerID: r.OldServerID, OldRoleID: r.OldRoleID,
+		NewPlayerID: r.NewPlayerID, MergeVersion: r.MergeVersion,
+		Fingerprint: r.Fingerprint, MergedAt: r.MergedAt,
+	}
+}
+
+func (r demoIdentityRedirectRow) record() IdentityRedirect {
+	return IdentityRedirect{
+		ID: r.ID, OldServerID: r.OldServerID, OldRoleID: r.OldRoleID,
+		NewPlayerID: r.NewPlayerID, MergeVersion: r.MergeVersion,
+		Fingerprint: r.Fingerprint, MergedAt: r.MergedAt,
+	}
+}
+
 type demoIdemRow struct {
 	Seq         uint64 `gorm:"primaryKey;column:seq"`
 	GameID      string `gorm:"column:game_id;size:64;uniqueIndex:idx_demo_idem_scope"`
@@ -390,6 +427,7 @@ func allModels() []any {
 	return []any{
 		demoPlayerRow{}, demoTaskRow{}, demoBanRow{}, demoOrderRow{},
 		demoActivityRow{}, demoActivityVersionRow{}, demoAuditRow{},
-		demoBalanceEntryRow{}, demoMailRecipientRow{}, demoIdemRow{}, demoMetaRow{},
+		demoBalanceEntryRow{}, demoMailRecipientRow{}, demoIdentityRedirectRow{},
+		demoIdemRow{}, demoMetaRow{},
 	}
 }

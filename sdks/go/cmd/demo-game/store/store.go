@@ -30,18 +30,19 @@ type Store struct {
 	// injection. Attached once at startup via SetFaults.
 	faults *fault.Controller
 
-	servers        []Server
-	players        []Player
-	tasks          []Task
-	bans           []Ban
-	orders         []Order
-	activities     []Activity
-	opRecords      []OpRecord
-	mailRecipients []MailRecipient
-	ledger         []BalanceEntry
-	opSeq          int
-	reportRunSeq   int
-	meta           MetaState
+	servers           []Server
+	players           []Player
+	tasks             []Task
+	bans              []Ban
+	orders            []Order
+	activities        []Activity
+	opRecords         []OpRecord
+	mailRecipients    []MailRecipient
+	ledger            []BalanceEntry
+	identityRedirects []IdentityRedirect
+	opSeq             int
+	reportRunSeq      int
+	meta              MetaState
 }
 
 // seedServers is static (no mutation contract); re-set on load and seed.
@@ -85,11 +86,7 @@ func (s *Store) load() error {
 	// Ledger reload keeps chronological (insertion) order: SUM over the slice
 	// replays each player's balance top-down.
 	s.ledger = loaded.Ledger
-	// Reload order mirrors the in-memory prepend order (newest first).
-	for i, j := 0, len(audit)-1; i < j; i, j = i+1, j-1 {
-		audit[i], audit[j] = audit[j], audit[i]
-	}
-	s.opRecords = audit
+	s.identityRedirects = loaded.IdentityRedirects
 	// opSeq invariant: every pushed record op-demo-N is committed (append-only
 	// audit), so len == the highest N; the scan below is cheap insurance for
 	// hand-edited databases.
@@ -101,7 +98,10 @@ func (s *Store) load() error {
 	}
 	s.reportRunSeq = loaded.Meta.ReportRunSeq
 	s.meta = loaded.Meta
-	return s.backfillLedger()
+	if err := s.backfillLedger(); err != nil {
+		return err
+	}
+	return s.backfillIdentity()
 }
 
 // backfillLedger repairs pre-DGR-003 databases: seeded players carry balances
@@ -142,6 +142,68 @@ func (s *Store) backfillLedger() error {
 	}
 	s.ledger = entries
 	return nil
+}
+
+// backfillIdentity repairs pre-DGR-004 databases: seeded players carry no
+// role_id/account_id and demo_identity_redirects is empty. The seed-authored
+// identity dataset — per-player account grouping, the 30001 same-number
+// pair (s2/s3), the S2→S1 merge redirect rows — is applied once, so legacy
+// databases drill the same current/merged/ambiguous resolution states as
+// fresh seeds. Runs once per database; fresh seeds write their own rows and
+// skip this path.
+func (s *Store) backfillIdentity() error {
+	if !s.meta.Seeded || len(s.identityRedirects) > 0 || len(s.players) == 0 {
+		return nil
+	}
+	for i := range s.players {
+		p := &s.players[i]
+		if p.RoleID == "" {
+			p.RoleID = p.ID
+		}
+		if p.AccountID == "" {
+			if seq, ok := basePlayerSeq(p.ID); ok {
+				p.AccountID = identityAccountID(seq)
+			}
+		}
+	}
+	for id, role := range seedRoleOverrides {
+		if p := s.playerByIDLocked(id); p != nil {
+			p.RoleID = role
+		}
+	}
+	redirects := buildIdentityRedirects(s.players)
+	key := IdemKey{GameID: s.gameID, Env: s.env, Op: "identity.backfill", OperationID: "identity-backfill"}
+	res, err := s.backend.BeginOp(key, "identity-backfill")
+	if err != nil {
+		return err
+	}
+	if res.Decision == BeginReplay {
+		s.identityRedirects = redirects
+		return nil
+	}
+	set := WriteSet{
+		Players: s.players, Tasks: s.tasks, Bans: s.bans, Orders: s.orders,
+		Activities: s.activities, Audit: s.opRecords,
+		MailRecipients: s.mailRecipients, Ledger: s.ledger,
+		IdentityRedirects: redirects, Meta: s.metaLocked(),
+	}
+	if err := s.backend.CommitOp(key, []byte(`{"backfilled":true}`), set); err != nil {
+		_ = s.backend.ReleaseOp(key)
+		return fmt.Errorf("identity backfill commit: %w", err)
+	}
+	s.identityRedirects = redirects
+	return nil
+}
+
+// basePlayerSeq recovers a seeded player's sequence number from its fixture
+// id (20001..20026); false for anything else — created players keep no
+// account mapping.
+func basePlayerSeq(id string) (int, bool) {
+	n := atoi(id)
+	if n < 20001 || n > 20026 {
+		return 0, false
+	}
+	return n - 20000, true
 }
 
 func parseOpDemoSeq(id string) (int, bool) {
@@ -352,6 +414,23 @@ func (s *Store) recomputeMailCountsLocked(t *Task) {
 	}
 }
 
+// identityRedirectLocked finds one merge redirect by the pre-merge role
+// number; serverID narrows to one old server when non-empty. nil = no
+// redirect covers the identity.
+func (s *Store) identityRedirectLocked(oldRoleID, serverID string) *IdentityRedirect {
+	for i := range s.identityRedirects {
+		r := &s.identityRedirects[i]
+		if r.OldRoleID != oldRoleID {
+			continue
+		}
+		if serverID != "" && r.OldServerID != serverID {
+			continue
+		}
+		return r
+	}
+	return nil
+}
+
 // appendLedgerLocked records one balance movement in the append-only ledger
 // (DGR-003). Caller holds the write lock and has already applied the change
 // to the player. Entry ids embed the owning operationId and player id, which
@@ -376,15 +455,16 @@ func (s *Store) appendLedgerLocked(p *Player, change int64, reason, operationID 
 
 func (s *Store) snapshotLocked() snapshot {
 	return snapshot{
-		players:        cloneSlice(s.players),
-		tasks:          cloneSlice(s.tasks),
-		bans:           cloneSlice(s.bans),
-		orders:         cloneSlice(s.orders),
-		activities:     cloneSlice(s.activities),
-		opRecords:      cloneSlice(s.opRecords),
-		mailRecipients: cloneSlice(s.mailRecipients),
-		ledger:         cloneSlice(s.ledger),
-		opSeq:          s.opSeq,
+		players:           cloneSlice(s.players),
+		tasks:             cloneSlice(s.tasks),
+		bans:              cloneSlice(s.bans),
+		orders:            cloneSlice(s.orders),
+		activities:        cloneSlice(s.activities),
+		opRecords:         cloneSlice(s.opRecords),
+		mailRecipients:    cloneSlice(s.mailRecipients),
+		ledger:            cloneSlice(s.ledger),
+		identityRedirects: cloneSlice(s.identityRedirects),
+		opSeq:             s.opSeq,
 	}
 }
 
@@ -397,6 +477,7 @@ func (s *Store) restoreLocked(snap snapshot) {
 	s.opRecords = snap.opRecords
 	s.mailRecipients = snap.mailRecipients
 	s.ledger = snap.ledger
+	s.identityRedirects = snap.identityRedirects
 	s.opSeq = snap.opSeq
 }
 

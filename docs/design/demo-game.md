@@ -69,6 +69,14 @@ Beyond the locked base, demo-game serves a small extension surface in `contracts
   credential dedup intercept makes double delivery impossible). `recipients` pages the
   credential rows (taskId/status filters) so the GAME-003/012 acceptance compares per-player
   rows against the task's aggregate counters.
+- `player.roles_by_account` / `player.resolve_role` (DGR-004): the identity-mapping read
+  surface over the seed's GAME-008 dataset. `roles_by_account` lists one account's characters
+  across every server; `resolve_role` resolves one role number (optional `serverId` scope) to
+  exactly one of `current` / `merged` / `ambiguous` / `not_found` — merged hits return the
+  redirect view (original fingerprint, merge version) plus the post-merge player. Live matches
+  win over redirects, so a number two servers still host reads ambiguous first. Player rows
+  carry the additive `roleId` / `accountId` keys (the base `playerSchema` stays verbatim with
+  gameops-demo; the extension schemas document the new keys).
 
 ## 3. Exactly-Once Store
 
@@ -86,6 +94,7 @@ Tables (all prefixed `demo_`, gorm AutoMigrate — this is a demo-owned database
 | `demo_audit_log`   | Append-only operation audit                                              |
 | `demo_balance_ledger` | Append-only balance ledger (DGR-003): one row per gold movement       |
 | `demo_mail_recipients` | Per-recipient delivery credentials (DGR-005), keyed (task, player)  |
+| `demo_identity_redirects` | Server-merge redirects (DGR-004): old (server, role) → new player |
 | `demo_meta`        | Seed marker and report run sequence                                      |
 
 Protocol (every mutation handler, one transaction):
@@ -117,6 +126,17 @@ without a reseed.
 The store refuses DSNs whose database name is `croupier` — demo tables must never land in a
 platform database.
 
+Identity dataset (DGR-004): every seeded player carries `roleId` (the game-side role number,
+only unique per server) and `accountId` (one person's cross-server characters; `seq` and
+`seq+7` share an account and land on different servers). Two deliberate overrides make the
+same role number `30001` live on s2 and s3 as two different people — the ambiguous state.
+`demo_identity_redirects` holds the S2→S1 merge waves: `s2:30002 → 20003` (version 1) and
+`s2:30005 → 20006` (version 2), each with the original fingerprint (`orig:s2:<role>`) and
+`mergedAt` pinned to the destination player's creation time, so fresh seeds and legacy
+backfills emit identical rows. Databases seeded before this table existed are repaired once
+at load (idempotency key `identity.backfill`): role ids default to the player id, base
+fixture players rejoin their account groups, and the merge rows are re-materialized.
+
 ## 4. Deterministic Seed
 
 - `-seed N` drives `mulberry32(N)`; all timestamps derive from the fixed anchor
@@ -125,7 +145,8 @@ platform database.
 - Fixture IDs that executors depend on (e.g. `task-mail-1002`, order `2026102308`, `act-4002`)
   are identical for every N; only counts and derived attributes vary.
 - Same N re-run is a no-op; a different N is rejected unless `-reseed` wipes and re-seeds.
-- Seed 7: 26 players, 30 orders, 12 bans, mail/activity sets — the E2E and screenshots rely on it.
+- Seed 7: 26 players (with the DGR-004 identity dataset), 30 orders, 12 bans, mail/activity
+  sets — the E2E and screenshots rely on it.
 
 ## 5. Running It
 
@@ -270,7 +291,10 @@ needs a connection-reset hook the public SDK client does not expose;
    (demo order rows have no player id), and `send` on a `pending_approval` compensation task is
    allowed: the demo does not model the approval transition, the two-person gate stays
    platform-side.
-9. games.json bootstrap still skips a non-empty games table by default; setting
+9. Identity mapping is seed-authored: created players default `roleId` to their player id and
+   carry no account, and the redirect table only knows the two seeded S2→S1 waves. There is no
+   mutation contract for role/account/merge data — a real game would own that surface itself.
+10. games.json bootstrap still skips a non-empty games table by default; setting
    `auth.gamesSeedReconcile: true` backfills missing baked entries idempotently (existing games
    are never modified; a deliberately deleted baked entry is re-created on restart, so keep the
    flag off when that matters). Dashboard manual creation now accepts an explicit hyphenated

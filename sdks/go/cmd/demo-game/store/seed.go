@@ -67,21 +67,23 @@ func (s *Store) EnsureSeed(n int, anchorMS int64, reseed bool) (bool, error) {
 	s.activities = snap.activities
 	s.opRecords = snap.opRecords
 	s.ledger = snap.ledger
+	s.identityRedirects = snap.identityRedirects
 	s.opSeq = snap.opSeq
 	s.reportRunSeq = 0
 	s.meta = MetaState{SeedN: n, Seeded: true, ReportRunSeq: 0}
 	s.servers = append([]Server(nil), seedServers...)
 
 	set := WriteSet{
-		Players:        s.players,
-		Tasks:          s.tasks,
-		Bans:           s.bans,
-		Orders:         s.orders,
-		Activities:     s.activities,
-		Audit:          s.opRecords,
-		MailRecipients: s.mailRecipients,
-		Ledger:         s.ledger,
-		Meta:           s.metaLocked(),
+		Players:           s.players,
+		Tasks:             s.tasks,
+		Bans:              s.bans,
+		Orders:            s.orders,
+		Activities:        s.activities,
+		Audit:             s.opRecords,
+		MailRecipients:    s.mailRecipients,
+		Ledger:            s.ledger,
+		IdentityRedirects: s.identityRedirects,
+		Meta:              s.metaLocked(),
 	}
 	if err := s.backend.CommitOp(key, []byte(`{"seeded":true}`), set); err != nil {
 		return false, fmt.Errorf("commit seed: %w", err)
@@ -136,6 +138,21 @@ func buildSeed(n int, anchorMS int64) snapshot {
 			CreatedAt:   iso(int64(seq) * 86_400_000 * 3),
 		})
 	}
+	// Identity dataset (DGR-004): every player defaults to roleId == playerId
+	// and joins its account group, then the deliberate same-number overrides
+	// land. See identityAccountID / seedRoleOverrides below.
+	for i := range players {
+		players[i].RoleID = players[i].ID
+		players[i].AccountID = identityAccountID(i + 1)
+	}
+	for id, role := range seedRoleOverrides {
+		for i := range players {
+			if players[i].ID == id {
+				players[i].RoleID = role
+			}
+		}
+	}
+	redirects := buildIdentityRedirects(players)
 
 	tasks := []Task{
 		{
@@ -299,15 +316,55 @@ func buildSeed(n int, anchorMS int64) snapshot {
 	}
 
 	return snapshot{
-		players:    players,
-		tasks:      tasks,
-		bans:       bans,
-		orders:     orders,
-		activities: activities,
-		opRecords:  opRecords,
-		ledger:     ledger,
-		opSeq:      len(opRecords),
+		players:           players,
+		tasks:             tasks,
+		bans:              bans,
+		orders:            orders,
+		activities:        activities,
+		opRecords:         opRecords,
+		ledger:            ledger,
+		identityRedirects: redirects,
+		opSeq:             len(opRecords),
 	}
+}
+
+// identityAccountID maps a seeded player's sequence number to its owning
+// account. seq and seq+7 share an account and land on different servers
+// (their mod-3 differs), so every account group is a cross-server character
+// set — the GAME-008 "one account, many roles" drill data.
+func identityAccountID(seq int) string { return "acc-" + intStr(100+seq%7) }
+
+// seedRoleOverrides is the deliberate same-number-different-person pair: the
+// role number 30001 exists live on s2 and s3 as two different people with
+// different accounts — the ambiguous state the GAME-008 TargetRef chain
+// drills (DGR-004).
+var seedRoleOverrides = map[string]string{"20001": "30001", "20002": "30001"}
+
+// seedMergeRedirectRows describes the S2→S1 merge waves: a pre-merge
+// (server, role number) identity resolves to its post-merge player. The two
+// waves give the redirect table versioned semantics rows (original
+// fingerprint + merge version). mergedAt is stamped in
+// buildIdentityRedirects so fresh seeds and legacy backfills emit identical
+// rows.
+var seedMergeRedirectRows = []IdentityRedirect{
+	{ID: "s2:30002", OldServerID: "s2", OldRoleID: "30002", NewPlayerID: "20003", MergeVersion: 1, Fingerprint: "orig:s2:30002"},
+	{ID: "s2:30005", OldServerID: "s2", OldRoleID: "30005", NewPlayerID: "20006", MergeVersion: 2, Fingerprint: "orig:s2:30005"},
+}
+
+// buildIdentityRedirects materializes the merge rows against a player list,
+// stamping mergedAt from the destination player's creation time (deterministic
+// for every seed and identical to the legacy-database backfill).
+func buildIdentityRedirects(players []Player) []IdentityRedirect {
+	created := make(map[string]string, len(players))
+	for _, p := range players {
+		created[p.ID] = p.CreatedAt
+	}
+	rows := make([]IdentityRedirect, 0, len(seedMergeRedirectRows))
+	for _, r := range seedMergeRedirectRows {
+		r.MergedAt = created[r.NewPlayerID]
+		rows = append(rows, r)
+	}
+	return rows
 }
 
 // longNickname is the E1 fixture: the over-length nickname that exercises

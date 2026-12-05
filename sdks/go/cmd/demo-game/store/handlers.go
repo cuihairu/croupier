@@ -121,6 +121,7 @@ func (s *Store) PlayerCreate(_ context.Context, payload []byte) ([]byte, error) 
 			Nickname:    strOr(valueString(m, "nickname"), "玩家"+id),
 			Character:   strOr(valueString(m, "character"), "角色"+id),
 			ServerID:    strOr(valueString(m, "serverId"), "s1"),
+			RoleID:      id, // created roles default to roleId == playerId, no account
 			Level:       valueInt(m, "level"),
 			VIP:         valueInt(m, "vip"),
 			Status:      "active",
@@ -291,6 +292,80 @@ func (s *Store) BalanceHistory(_ context.Context, payload []byte) ([]byte, error
 	}
 	pp := newPageParams(m)
 	return encodeJSON(collection(slicePage(filtered, pp), len(filtered), pp))
+}
+
+// RolesByAccount is the DGR-004 account-dimension read (player.roles_by_account):
+// one account's characters across every server — the cross-server full set the
+// GAME-008 TargetRef drill starts from.
+func (s *Store) RolesByAccount(_ context.Context, payload []byte) ([]byte, error) {
+	m, err := decodePayload(payload)
+	if err != nil {
+		return nil, err
+	}
+	accountID := valueString(m, "accountId")
+	if accountID == "" {
+		return nil, fmt.Errorf("account_required")
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	filtered := make([]Player, 0, 4)
+	for _, p := range s.players {
+		if p.AccountID == accountID {
+			filtered = append(filtered, p)
+		}
+	}
+	sortSliceBy(m, filtered)
+	pp := newPageParams(m)
+	return encodeJSON(collection(slicePage(filtered, pp), len(filtered), pp))
+}
+
+// ResolveRole is the DGR-004 identity resolution read (player.resolve_role):
+// one role number resolves to exactly one of current / merged / ambiguous /
+// not_found. Live matches win over redirects, so a merged-away number that
+// two servers still host reads ambiguous first. The optional serverId narrows
+// both the live scan and the redirect lookup — the GAME-008 TargetRef chain
+// exercises all three states against this dataset.
+func (s *Store) ResolveRole(_ context.Context, payload []byte) ([]byte, error) {
+	m, err := decodePayload(payload)
+	if err != nil {
+		return nil, err
+	}
+	roleID := valueString(m, "roleId")
+	if roleID == "" {
+		return nil, fmt.Errorf("role_required")
+	}
+	serverID := valueString(m, "serverId")
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	matches := make([]Player, 0, 2)
+	for _, p := range s.players {
+		if p.RoleID != roleID {
+			continue
+		}
+		if serverID != "" && p.ServerID != serverID {
+			continue
+		}
+		matches = append(matches, p)
+	}
+	sort.Slice(matches, func(i, j int) bool { return matches[i].ID < matches[j].ID })
+
+	res := map[string]any{"resolution": "not_found", "players": matches, "redirect": nil}
+	switch {
+	case len(matches) == 1:
+		res["resolution"] = "current"
+	case len(matches) > 1:
+		res["resolution"] = "ambiguous"
+	default:
+		if r := s.identityRedirectLocked(roleID, serverID); r != nil {
+			res["resolution"] = "merged"
+			res["redirect"] = *r
+			if p := s.playerByIDLocked(r.NewPlayerID); p != nil {
+				res["players"] = []Player{*p}
+			}
+		}
+	}
+	return encodeJSON(res)
 }
 
 // --- mail_task.* ------------------------------------------------------------

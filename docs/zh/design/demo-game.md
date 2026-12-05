@@ -59,6 +59,12 @@ gameops-demo 集合 == demo-game 集合 == 模板集合（33 个 binding ID）+ 
   收件范围，向所有尚无 delivered 凭据的玩家投递——在该 ID 上做故障注入会让选中候选落 `failed` 行，
   `mail_task.retry_failed` 只重发这些行（delivered 行绝不改写：凭据去重拦截使重复投递不可能）。
   `recipients` 分页回读凭据行（taskId/status 过滤），GAME-003/012 验收以逐玩家行核对任务聚合数。
+- `player.roles_by_account` / `player.resolve_role`（DGR-004）：种子内 GAME-008 数据集之上的
+  身份映射读面。`roles_by_account` 列出同一 account 跨服的角色全集；`resolve_role` 把一个角色号
+  （可选 `serverId` 限定）解析为 `current` / `merged` / `ambiguous` / `not_found` 四态之一——
+  命中合服时返回重定向视图（original 指纹、merge 版本）与合并后玩家。存活匹配优先于重定向，
+  两个服仍共存的号先读出 ambiguous。玩家行携带增量键 `roleId` / `accountId`（基础
+  `playerSchema` 与 gameops-demo 保持逐字一致，新键由扩展 schema 记载）。
 
 ## 3. Exactly-Once 存储
 
@@ -76,6 +82,7 @@ gameops-demo 集合 == demo-game 集合 == 模板集合（33 个 binding ID）+ 
 | `demo_audit_log`   | 只追加的操作审计                                                     |
 | `demo_balance_ledger` | 只追加的余额流水（DGR-003）：每笔金币变动一行                     |
 | `demo_mail_recipients` | 逐收件人发放凭据（DGR-005），键 (task, player)                  |
+| `demo_identity_redirects` | 合服重定向（DGR-004）：老 (服, 角色号) → 新玩家              |
 | `demo_meta`        | 种子标记与 report 运行序列                                           |
 
 协议（每个变更 handler，单事务）：
@@ -100,6 +107,14 @@ Fail 释放之外的「结果未知」收敛同样归 GAME-010。
 
 存储拒绝库名为 `croupier` 的 DSN——demo 表绝不落平台库。
 
+身份数据集（DGR-004）：每个种子玩家携带 `roleId`（游戏侧角色号，仅在单服内唯一）与
+`accountId`（同一人的跨服角色集；`seq` 与 `seq+7` 同账号且落在不同服）。两处刻意覆盖使同一
+角色号 `30001` 在 s2 与 s3 上作为两个不同人并存——即 ambiguous 态。`demo_identity_redirects`
+持有 S2→S1 两波合服：`s2:30002 → 20003`（版本 1）与 `s2:30005 → 20006`（版本 2），各带
+original 指纹（`orig:s2:<role>`），`mergedAt` 钉在目标玩家的创建时刻——新种子与存量库回填
+产出完全相同的行。先于本表播种的库在加载时一次性修复（幂等键 `identity.backfill`）：角色号
+默认取玩家 id，基础 fixture 玩家重新归入账号组，合服行重新物化。
+
 ## 4. 确定性种子
 
 - `-seed N` 驱动 `mulberry32(N)`；全部时间戳派生自固定锚点 `-anchor`
@@ -107,7 +122,7 @@ Fail 释放之外的「结果未知」收敛同样归 GAME-010。
 - 执行器依赖的 fixture ID（如 `task-mail-1002`、订单 `2026102308`、`act-4002`）对所有 N 相同；
   只有数量与派生属性随 N 变化。
 - 同 N 重跑 no-op；不同 N 被拒绝，除非 `-reseed` 清库重播。
-- 种子 7：26 玩家、30 订单、12 封禁、邮件/活动集合——E2E 与截图依赖它。
+- 种子 7：26 玩家（含 DGR-004 身份数据集）、30 订单、12 封禁、邮件/活动集合——E2E 与截图依赖它。
 
 ## 5. 运行
 
@@ -233,7 +248,9 @@ demo-game 内置确定性故障注入面，供平台侧重试 / 幂等 / 未知�
    （会重新尝试完整目标解析——旧聚合数不带逐玩家身份）。`order` 收件范围解析为空
    （demo 订单行没有玩家 ID）；`pending_approval` 补偿任务允许 `send`：demo 不建模审批流转，
    双人闸门留在平台侧。
-9. games.json bootstrap 默认仍跳过非空 games 表；设置 `auth.gamesSeedReconcile: true` 后按启动
+9. 身份映射是种子写死的：新建玩家默认 `roleId` 取玩家 id 且无账号，重定向表只认识两波种子
+   S2→S1 合服。角色/账号/合服数据没有变更契约——真实游戏自己拥有这一面。
+10. games.json bootstrap 默认仍跳过非空 games 表；设置 `auth.gamesSeedReconcile: true` 后按启动
    幂等补种缺失的烘焙条目（已存在的游戏绝不修改；被刻意删除的烘焙条目重启会被重建，在意此语义时
    保持开关关闭）。dashboard 手建 scope 已支持显式连字符 gameId（GAME-013）；名称派生的回落路径
    仍把 `-` 归一成 `_`。

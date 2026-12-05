@@ -19,18 +19,41 @@ type Server struct {
 }
 
 // Player mirrors gameOpsPlayer (JSON field names must stay aligned with the
-// E1 web seed and the playerSchema contract).
+// E1 web seed and the playerSchema contract). RoleID and AccountID carry the
+// identity mapping dataset (DGR-004): RoleID is the game-side role number —
+// only unique within one server, so two servers can host the same number as
+// two different people — and AccountID groups one person's characters across
+// servers. The base playerSchema (contracts.go) stays verbatim with
+// gameops-demo; these additive keys are documented by the extension schemas
+// (contracts_dgr.go).
 type Player struct {
 	ID          string `json:"id"`
 	Nickname    string `json:"nickname"`
 	Character   string `json:"character"`
 	ServerID    string `json:"serverId"`
+	RoleID      string `json:"roleId"`
+	AccountID   string `json:"accountId"`
 	Level       int    `json:"level"`
 	VIP         int    `json:"vip"`
 	Status      string `json:"status"`
 	BalanceGold int64  `json:"balanceGold"`
 	LastLoginAt string `json:"lastLoginAt"`
 	CreatedAt   string `json:"createdAt"`
+}
+
+// IdentityRedirect is one server-merge redirect row (demo_identity_redirects,
+// DGR-004): the pre-merge identity (OldServerID, OldRoleID) resolves to the
+// post-merge player. MergeVersion numbers the merge wave; Fingerprint pins
+// the original identity so the platform TargetRef chain (GAME-008) can tell a
+// merged ref apart from a live one. Rows are seed-authored and never mutated.
+type IdentityRedirect struct {
+	ID           string `json:"id"` // <oldServerId>:<oldRoleId>
+	OldServerID  string `json:"oldServerId"`
+	OldRoleID    string `json:"oldRoleId"`
+	NewPlayerID  string `json:"newPlayerId"`
+	MergeVersion int    `json:"mergeVersion"`
+	Fingerprint  string `json:"fingerprint"`
+	MergedAt     string `json:"mergedAt"`
 }
 
 // Task mirrors gameOpsTask (mail_task.* contract).
@@ -179,15 +202,16 @@ type MetaState struct {
 // snapshot is a deep copy of all mutable state, taken at Begin (rollback
 // source) and diffed against current state at Commit (delete detection).
 type snapshot struct {
-	players        []Player
-	tasks          []Task
-	bans           []Ban
-	orders         []Order
-	activities     []Activity
-	opRecords      []OpRecord
-	mailRecipients []MailRecipient
-	ledger         []BalanceEntry
-	opSeq          int
+	players           []Player
+	tasks             []Task
+	bans              []Ban
+	orders            []Order
+	activities        []Activity
+	opRecords         []OpRecord
+	mailRecipients    []MailRecipient
+	ledger            []BalanceEntry
+	identityRedirects []IdentityRedirect
+	opSeq             int
 }
 
 // WriteSet is the unit a backend applies atomically: every table is written
@@ -195,28 +219,30 @@ type snapshot struct {
 // (the snapshot diff supplies delete detection); audit and ledger rows are
 // insert-missing (append-only); meta is upserted.
 type WriteSet struct {
-	Players        []Player
-	Tasks          []Task
-	Bans           []Ban
-	Orders         []Order
-	Activities     []Activity
-	Audit          []OpRecord
-	MailRecipients []MailRecipient
-	Ledger         []BalanceEntry
-	Meta           MetaState
+	Players           []Player
+	Tasks             []Task
+	Bans              []Ban
+	Orders            []Order
+	Activities        []Activity
+	Audit             []OpRecord
+	MailRecipients    []MailRecipient
+	Ledger            []BalanceEntry
+	IdentityRedirects []IdentityRedirect
+	Meta              MetaState
 }
 
 // LoadedState is the full committed state a backend restores at
 // construction. LoadAll returns it as one value so adding tables does not
 // grow an ever-longer positional return list.
 type LoadedState struct {
-	Players        []Player
-	Tasks          []Task
-	Bans           []Ban
-	Orders         []Order
-	Activities     []Activity
-	Audit          []OpRecord
-	MailRecipients []MailRecipient
-	Ledger         []BalanceEntry
-	Meta           MetaState
+	Players           []Player
+	Tasks             []Task
+	Bans              []Ban
+	Orders            []Order
+	Activities        []Activity
+	Audit             []OpRecord
+	MailRecipients    []MailRecipient
+	Ledger            []BalanceEntry
+	IdentityRedirects []IdentityRedirect
+	Meta              MetaState
 }

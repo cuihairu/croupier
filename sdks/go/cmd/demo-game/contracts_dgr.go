@@ -19,11 +19,13 @@ import (
 // registration completeness against this list, the drift test locks the file
 // surface to it.
 var dgrExtensionIDs = []string{
-	"order.refund",           // DGR-002
-	"order.reconcile",        // DGR-002
-	"player.balance_history", // DGR-003
-	"mail_task.send",         // DGR-005
-	"mail_task.recipients",   // DGR-005
+	"order.refund",            // DGR-002
+	"order.reconcile",         // DGR-002
+	"player.balance_history",  // DGR-003
+	"mail_task.send",          // DGR-005
+	"mail_task.recipients",    // DGR-005
+	"player.roles_by_account", // DGR-004
+	"player.resolve_role",     // DGR-004
 }
 
 // refundCredentialSchema is one exactly-once refund receipt.
@@ -47,6 +49,22 @@ const mailRecipientSchema = `{"type":"object","properties":{"id":{"type":"string
 
 // mailSendReceiptSchema is the mail_task.send / retry output.
 const mailSendReceiptSchema = `{"type":"object","properties":{"success":{"type":"boolean"},"taskId":{"type":"string"},"attempted":{"type":"integer"},"delivered":{"type":"integer"},"failed":{"type":"integer"},"failedIds":{"type":"array","items":{"type":"string"}}},"required":["success","taskId","delivered","failed"]}`
+
+// identityPlayerSchema is one player row with the identity mapping fields
+// (DGR-004): roleId is the game-side role number — only unique within one
+// server — and accountId groups one person's characters across servers. The
+// base playerSchema stays verbatim with gameops-demo; these additive keys
+// are documented here.
+const identityPlayerSchema = `{"type":"object","properties":{"id":{"type":"string"},"nickname":{"type":"string"},"character":{"type":"string"},"serverId":{"type":"string"},"roleId":{"type":"string"},"accountId":{"type":"string"},"level":{"type":"integer"},"vip":{"type":"integer"},"status":{"type":"string"},"balanceGold":{"type":"integer"},"lastLoginAt":{"type":"string","format":"date-time"},"createdAt":{"type":"string","format":"date-time"}},"required":["id","serverId","roleId"]}`
+
+// identityRedirectSchema is one server-merge redirect row: the pre-merge
+// (server, role number) identity mapped to the post-merge player, with the
+// original fingerprint and the merge wave that produced it.
+const identityRedirectSchema = `{"type":"object","properties":{"id":{"type":"string"},"oldServerId":{"type":"string"},"oldRoleId":{"type":"string"},"newPlayerId":{"type":"string"},"mergeVersion":{"type":"integer"},"fingerprint":{"type":"string"},"mergedAt":{"type":"string","format":"date-time"}},"required":["oldServerId","oldRoleId","newPlayerId","mergeVersion"]}`
+
+// identityResolveSchema is the player.resolve_role output: exactly one
+// resolution state per (roleId, optional serverId) query.
+const identityResolveSchema = `{"type":"object","properties":{"resolution":{"type":"string","enum":["current","merged","ambiguous","not_found"]},"players":{"type":"array","items":` + identityPlayerSchema + `},"redirect":{"type":["object","null"]}},"required":["resolution","players"]}`
 
 // dgrFunctionDefinitions returns the extension surface.
 func dgrFunctionDefinitions(st *store.Store) []gameDefinition {
@@ -73,5 +91,14 @@ func dgrFunctionDefinitions(st *store.Store) []gameDefinition {
 		// the GAME-003/012 acceptance proof compares these rows against the
 		// task's aggregate counters.
 		{croupier.FunctionDescriptor{ID: "mail_task.recipients", Version: "1.0.0", Resource: "mail_task", Operation: "recipients", Capability: "collection_query", Execution: "sync", Risk: "safe", Enabled: true, InputSchema: listInputSchema(`"taskId":{"type":"string"},"status":{"type":"string"}`), OutputSchema: collectionSchema(mailRecipientSchema)}, st.MailTaskRecipients},
+		// player.roles_by_account lists one account's characters across every
+		// server (DGR-004) — the cross-server full set the GAME-008 TargetRef
+		// drill starts from.
+		{croupier.FunctionDescriptor{ID: "player.roles_by_account", Version: "1.0.0", Resource: "player", Operation: "roles_by_account", Capability: "collection_query", Execution: "sync", Risk: "safe", Enabled: true, InputSchema: listInputSchema(`"accountId":{"type":"string"}`), OutputSchema: collectionSchema(identityPlayerSchema)}, st.RolesByAccount},
+		// player.resolve_role resolves one role number to exactly one of
+		// current / merged / ambiguous / not_found (DGR-004); the redirect
+		// view carries the original fingerprint and merge version so the
+		// GAME-008 TargetRef chain can drill all three states.
+		{croupier.FunctionDescriptor{ID: "player.resolve_role", Version: "1.0.0", Resource: "player", Operation: "resolve_role", Capability: "item_query", Execution: "sync", Risk: "safe", Enabled: true, InputSchema: `{"type":"object","properties":{"roleId":{"type":"string"},"serverId":{"type":"string"}},"required":["roleId"]}`, OutputSchema: identityResolveSchema}, st.ResolveRole},
 	}
 }

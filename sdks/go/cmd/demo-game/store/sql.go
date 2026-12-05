@@ -107,6 +107,17 @@ func (b *sqlBackend) LoadAll() (LoadedState, error) {
 		loaded.Ledger = append(loaded.Ledger, r.record())
 	}
 
+	// Redirect rows reload in stable (old server, old role) order; the
+	// in-memory list mirrors it (rows are seed-authored, never mutated).
+	var redirectRows []demoIdentityRedirectRow
+	if err := b.db.Order("old_server_id, old_role_id").Find(&redirectRows).Error; err != nil {
+		return LoadedState{}, err
+	}
+	loaded.IdentityRedirects = make([]IdentityRedirect, 0, len(redirectRows))
+	for _, r := range redirectRows {
+		loaded.IdentityRedirects = append(loaded.IdentityRedirects, r.record())
+	}
+
 	var metas []demoMetaRow
 	// Find (not First) so an empty meta table on first boot is not logged as
 	// a red "record not found" error.
@@ -251,6 +262,17 @@ func (b *sqlBackend) CommitOp(key IdemKey, receipt []byte, set WriteSet) error {
 			return err
 		}
 
+		// Redirect rows follow the snapshot-diff upsert-and-prune shape (they
+		// are seed-authored and never mutate, but every WriteSet carries the
+		// full set so the table stays synced).
+		redirectRows := make([]demoIdentityRedirectRow, 0, len(set.IdentityRedirects))
+		for _, r := range set.IdentityRedirects {
+			redirectRows = append(redirectRows, identityRedirectToRow(r))
+		}
+		if err := upsertAndPrune(tx, redirectRows, "id", func(r demoIdentityRedirectRow) string { return r.ID }); err != nil {
+			return err
+		}
+
 		if err := tx.Clauses(clause.OnConflict{UpdateAll: true}).Create(&demoMetaRow{
 			ID: 1, SeedN: set.Meta.SeedN, Seeded: set.Meta.Seeded, ReportRunSeq: set.Meta.ReportRunSeq,
 		}).Error; err != nil {
@@ -290,7 +312,8 @@ func (b *sqlBackend) WipeAll() error {
 		for _, model := range []any{
 			&demoPlayerRow{}, &demoTaskRow{}, &demoBanRow{}, &demoOrderRow{},
 			&demoActivityRow{}, &demoActivityVersionRow{}, &demoAuditRow{},
-			&demoBalanceEntryRow{}, &demoMailRecipientRow{}, &demoIdemRow{}, &demoMetaRow{},
+			&demoBalanceEntryRow{}, &demoMailRecipientRow{}, &demoIdentityRedirectRow{},
+			&demoIdemRow{}, &demoMetaRow{},
 		} {
 			if err := tx.Session(&gorm.Session{AllowGlobalUpdate: true}).Delete(model).Error; err != nil {
 				return err
