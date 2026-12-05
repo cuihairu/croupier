@@ -12,8 +12,8 @@ import { normalizeOpsNode, type NodeRow } from '../Nodes/shared';
 
 export type AgentPageProps = {
   agentType: AgentType;
-  // 类型职责区块（如 synthetics 的最近探测结果）：渲染在实例列表之后、
-  // 同一页面骨架与 scope 头之下（§3 共用布局）。
+  // Role-specific sections (e.g. synthetics' latest probe results): rendered after the instance list,
+  // under the same page skeleton and scope header (§3 shared layout).
   children?: React.ReactNode;
 };
 

@@ -5,8 +5,8 @@ import { FormattedMessage, getIntl } from '@umijs/max';
 import type { ConfigItem, ConfigVersion } from '@/services/api/configs';
 import { formatDateTime } from '@/utils/format';
 
-// 展示 label/placeholder/title 经 getIntl 解析（SelectLang 切换语言会整页刷新重新求值）；
-// filters/actions 的 key、CONFIG_FORMAT_OPTIONS 的 value 为行为契约，保持不动
+// Display label/placeholder/title are resolved via getIntl (SelectLang language switches reload the whole page and re-evaluate);
+// the filters/actions keys and the CONFIG_FORMAT_OPTIONS values are the behavior contract and stay untouched
 const intl = getIntl();
 
 export const CONFIG_FORMAT_OPTIONS = [
