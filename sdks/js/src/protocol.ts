@@ -63,7 +63,7 @@ export const MSG_PROVIDER_HEARTBEAT_REQUEST = 0x050103;
 export const MSG_PROVIDER_HEARTBEAT_RESPONSE = 0x050104;
 export const MSG_PROVIDER_DRAIN_REQUEST = 0x050105;
 export const MSG_PROVIDER_DRAIN_RESPONSE = 0x050106;
-// F：文件下发原语（hotpatch P1 传输层）
+// F: the file-distribution primitives (the hotpatch P1 transport layer)
 export const MSG_PROVIDER_FILE_PUSH_REQUEST = 0x050109;
 export const MSG_PROVIDER_FILE_PUSH_RESPONSE = 0x05010a;
 
@@ -148,10 +148,11 @@ export function getResponseMsgId(reqMsgId: number): number {
 }
 
 /**
- * 会话/传输控制消息集合（对齐 Go pkg/protocol.IsControlRequest）：
- * 心跳、注册、drain 走独立派发车道，业务洪峰打满业务队列时控制面
- * 依然可达——否则心跳被 fail-fast 拒绝 → 对端判定会话死亡 → 过载
- * 升级为连接雪崩（见 docs/architecture/sdk-wire-protocol.md 双车道）。
+ * The session/transport control message set (aligned with Go pkg/protocol.IsControlRequest):
+ * heartbeat, registration and drain go on a separate dispatch lane so the control plane stays
+ * reachable when a business flood fills the business queue -- otherwise a fail-fast-rejected
+ * heartbeat makes the peer declare the session dead and the overload escalates into a
+ * connection avalanche (see the docs/architecture/sdk-wire-protocol.md dual-lane design).
  */
 const CONTROL_REQUESTS: ReadonlySet<number> = new Set<number>([
   MSG_REGISTER_REQUEST,
@@ -164,7 +165,7 @@ const CONTROL_REQUESTS: ReadonlySet<number> = new Set<number>([
   MSG_PROVIDER_DRAIN_REQUEST,
 ]);
 
-/** 控制消息（心跳/注册/drain）走独立车道，永不 fail-fast。 */
+/** Control messages (heartbeat/registration/drain) go on the dedicated lane and are never fail-fast. */
 export function isControlRequest(msgId: number): boolean {
   return CONTROL_REQUESTS.has(msgId);
 }

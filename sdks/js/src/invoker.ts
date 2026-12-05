@@ -1,7 +1,7 @@
 /**
- * L3 Invoker — independent caller-side module for the JS/TS SDK.
+ * L3 Invoker -- independent caller-side module for the JS/TS SDK.
  *
- * Per the SDK feature matrix (sdks/SDK_FEATURE_MATRIX.md §四), an Invoker is
+ * Per the SDK feature matrix (sdks/SDK_FEATURE_MATRIX.md section 4), an Invoker is
  * an INDEPENDENT capability: it must not share the Provider Client's config
  * entry, and it calls the Server over HTTP rather than a Provider session.
  *
@@ -258,11 +258,11 @@ export interface TaskStatus {
 /** Result of a synchronous invoke. */
 export interface InvokeResult {
   payload: unknown;
-  /** 平台侧 trace id——贴进 Jaeger/Grafana 可查整条调用链。 */
+  /** The platform-side trace id -- paste it into Jaeger/Grafana to see the whole call chain. */
   traceId?: string;
   /**
-   * AUD-069: 服务端因政策要求审批而接受请求（未派发任务、未产生业务副作用）。
-   * 此时 `payload` 为 undefined，调用方须保留 `approvalId` 跟进审批流。
+   * AUD-069: the server accepted the request because policy requires approval (no task dispatched, no business side effects).
+   * At this point `payload` is undefined; the caller must keep `approvalId` and follow the approval flow.
    */
   approvalId?: string;
   approvalWorkflow?: string;
