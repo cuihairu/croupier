@@ -87,7 +87,7 @@ Fail 释放之外的「结果未知」收敛同样归 GAME-010。
 Flags：`-agent`、`-game-id`（默认 `demo-game`）、`-env`（默认 `demo`）、`-dsn`
 （`postgres://…` 或 sqlite 路径；空 = 内存态）、`-seed`、`-reseed`、`-http-addr`
 （默认 `127.0.0.1:8090`，提供 `/healthz` + `/readyz`）、`-register-only`、`-anchor`、
-`-insecure`。
+`-insecure`、`-fault-rules`（故障演练规则文件，见 §8）。
 
 本地单机三进程栈（`scripts/e2e/demo-game.sh` 自动化的就是它）：
 
@@ -138,7 +138,57 @@ CI：`.github/workflows/ci-demo-game.yml` 对 `sdks/go/**`、`internal/**`、ser
 `web/src/components/PageRenderer/templates/__tests__/playerManagePagespecFixture.test.ts`
 与 TSX 常量漂移锁定。
 
-## 8. 已知边界
+## 8. 故障注入演练面（DGR-001）
+
+demo-game 内置确定性故障注入面，供平台侧重试 / 幂等 / 未知结果收敛（GAME-010、GAME-012）
+对受控故障形态演练，不改动游戏行为本身。只 import 公共 Go SDK（dogfood 红线不动），
+实现在 `sdks/go/cmd/demo-game/fault`。
+
+规则是一份 JSON 列表；选择完全确定（按规则序号走 every-N 步进或整数 Bresenham 比例累加，
+绝不用挂钟随机），同一规则集 + 同一调用序列稳定复现同一形态：
+
+```json
+{"rules":[
+  {"id":"r1","functionId":"player.recharge","mode":"error","errorCode":"simulated_outage","everyN":2},
+  {"id":"r2","functionId":"*","mode":"timeout","delayMs":30000},
+  {"id":"r3","functionId":"*","mode":"slow","delayMs":800,"ratio":0.5,"fromCall":1,"toCall":10,
+   "targetMatch":{"playerId":"20001"}},
+  {"id":"r4","functionId":"player.batchrecharge","mode":"partial_success","itemRatio":0.3}
+]}
+```
+
+模式：
+
+| mode | handler 是否执行 | 调用方所见 |
+|---|---|---|
+| `error` | 否 | 业务错误 `errorCode`（状态零变更） |
+| `slow` | 是 | 延迟 `delayMs` 后成功 |
+| `timeout` | 是 | 调用方超时，而游戏侧已落库——「已发送但未确认」的未知结果形态 |
+| `partial_success` | 是 | 成功回执，但个别批量对象被跳过（见下） |
+
+选择旋钮：`everyN` / `ratio`（确定性比例）、`fromCall` / `toCall`（按匹配调用序号的
+1 基含边界窗口）、`targetMatch`（payload 字段相等过滤，如只打玩家 20001 的调用）、
+`disabled`（保留但不生效）。`partial_success` 的失败对象按 `itemEveryN` / `itemRatio`
+（调用内位置）或 `itemPrefix`（ID 前缀——重试调用只带失败子集时仍稳定命中）选取。
+每条规则都带 `matched`/`faulted` 计数。
+
+接线与控制：
+
+- `-fault-rules rules.json` 启动时加载；规则即装即生效（默认无规则、行为零变化）。
+- 管理监听上的 `GET/PUT/DELETE /fault/rules`（与 `/healthz` 同端口，默认 localhost）：
+  列出规则与计数、整体替换规则集（非法规则 400 + 平台错误形状，原集合保留）、清零。
+  清零后立即恢复全额应用。
+- 调用级模式在 SDK 注册处包裹 handler；`partial_success` 由批量 handler 内部消费
+  （`player.batchrecharge` / `player.batchunban` / `player.batchban` / `ban.batch_unban`），
+  部分应用随 exactly-once 变更一并提交，回执在既有键之外追加
+  `succeeded` / `failedCount` / `failedIds`。重复 `operationId` 重放仍原样返回已提交回执
+  ——注入只在首次执行时决策。
+
+已知限度：`error` 必不落库、`timeout` 必已落库——真实的「可能落了也可能没落」歧义是
+调用方侧的模型，不是 demo 状态侧的。真正 TCP 级断连（撕裂 provider 会话）需要公共 SDK
+客户端未暴露的连接重置钩子；`timeout` 覆盖同一类调用方可见结果。
+
+## 9. 已知边界
 
 1. 模拟接入方：GAME-001 保持 BLOCKED；真实环境验收记录单独走。
 2. GAME-002/004/005/006 的游戏半边可对 demo-game 验收；**项关闭**仍等平台半边

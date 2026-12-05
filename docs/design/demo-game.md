@@ -93,7 +93,7 @@ platform database.
 Flags: `-agent`, `-game-id` (default `demo-game`), `-env` (default `demo`), `-dsn`
 (`postgres://…` or sqlite path; empty = in-memory), `-seed`, `-reseed`, `-http-addr`
 (default `127.0.0.1:8090`, serves `/healthz` + `/readyz`), `-register-only`, `-anchor`,
-`-insecure`.
+`-insecure`, `-fault-rules` (fault drill rule file, §8).
 
 Local single-process stack (what `scripts/e2e/demo-game.sh` automates):
 
@@ -146,7 +146,69 @@ CI: `.github/workflows/ci-demo-game.yml` runs the same script on `sdks/go/**`, `
 server/agent cmd paths. The pagespec fixture is drift-locked to the TSX constant by
 `web/src/components/PageRenderer/templates/__tests__/playerManagePagespecFixture.test.ts`.
 
-## 8. Known Boundaries
+## 8. Fault Injection Drills (DGR-001)
+
+Demo-game carries a deterministic fault-injection surface so platform-side
+retry / idempotency / unknown-outcome convergence (GAME-010, GAME-012) can
+be exercised against controlled failure shapes without touching game
+behavior. It only imports the public Go SDK (the dogfood red line holds) and
+lives in `sdks/go/cmd/demo-game/fault`.
+
+Rules are a JSON list; selection is deterministic (per-rule ordinals drive an
+every-N stride or an integer Bresenham ratio accumulator — never wall-clock
+random), so the same rule set + call sequence reproduces the same pattern:
+
+```json
+{"rules":[
+  {"id":"r1","functionId":"player.recharge","mode":"error","errorCode":"simulated_outage","everyN":2},
+  {"id":"r2","functionId":"*","mode":"timeout","delayMs":30000},
+  {"id":"r3","functionId":"*","mode":"slow","delayMs":800,"ratio":0.5,"fromCall":1,"toCall":10,
+   "targetMatch":{"playerId":"20001"}},
+  {"id":"r4","functionId":"player.batchrecharge","mode":"partial_success","itemRatio":0.3}
+]}
+```
+
+Modes:
+
+| mode | handler executed | caller sees |
+|---|---|---|
+| `error` | no | business error `errorCode` (no state change) |
+| `slow` | yes | success after `delayMs` |
+| `timeout` | yes | deadline exceeded while the game side committed — the "sent but unconfirmed" unknown-outcome shape |
+| `partial_success` | yes | success receipt; individual batch items skipped (see below) |
+
+Selection knobs: `everyN` / `ratio` (deterministic fraction), `fromCall` /
+`toCall` (1-based inclusive ordinal window on matching calls),
+`targetMatch` (payload field equality, e.g. only calls targeting player
+20001), `disabled` (listed but inert). `partial_success` picks its failed
+items by `itemEveryN` / `itemRatio` (call positions) or `itemPrefix` (id
+prefix — stable across retry calls carrying only the failed subset).
+Stats (`matched`/`faulted` counters) ride with every rule listing.
+
+Wiring and control:
+
+- `-fault-rules rules.json` loads the rule set at startup; rules are active
+  immediately (default: no rules, zero behavior change).
+- `GET/PUT/DELETE /fault/rules` on the admin listener (same port as
+  `/healthz`, localhost by default) lists rules with counters, replaces the
+  set (400 + platform error shape on invalid rules; the previous set is
+  kept), or clears it. Clearing restores full application immediately.
+- Call-level modes wrap handlers at SDK registration; `partial_success`
+  rules are consulted inside the batch handlers
+  (`player.batchrecharge` / `player.batchunban` / `player.batchban` /
+  `ban.batch_unban`), so the partial application commits with the
+  exactly-once mutation and the receipt reports
+  `succeeded` / `failedCount` / `failedIds` alongside the existing keys.
+  Duplicate `operationId` replays still return the committed receipt
+  verbatim — injection only decides at first execution.
+
+Known limits: `error` never mutates and `timeout` always mutates — real
+"may or may not have executed" ambiguity is the caller's model, not a
+demo-state one. A true TCP-level disconnect (tearing the provider session)
+needs a connection-reset hook the public SDK client does not expose;
+`timeout` covers the same caller-visible outcome class.
+
+## 9. Known Boundaries
 
 1. Simulated integrator: GAME-001 stays BLOCKED; real-environment acceptance records are separate.
 2. GAME-002/004/005/006 game-side halves are acceptable against demo-game; closing the items still

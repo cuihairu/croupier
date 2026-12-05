@@ -1,6 +1,7 @@
 package store
 
 import (
+	"github.com/cuihairu/croupier/sdks/go/cmd/demo-game/fault"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,6 +22,10 @@ type Store struct {
 	backend Backend
 	gameID  string
 	env     string
+
+	// faults is the optional drill controller (package fault); nil = no
+	// injection. Attached once at startup via SetFaults.
+	faults *fault.Controller
 
 	servers      []Server
 	players      []Player

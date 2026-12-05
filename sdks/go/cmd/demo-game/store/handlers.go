@@ -195,17 +195,23 @@ func (s *Store) PlayerBatchRecharge(_ context.Context, payload []byte) ([]byte, 
 		if amount < 0 {
 			return nil, fmt.Errorf("invalid_amount")
 		}
+		fail := newBatchFailure(s, string(opPlayerBatchRecharge), ids)
+		credited := 0
 		for i := range s.players {
 			if contains(ids, s.players[i].ID) {
+				if _, skip := fail.fail(s.players[i].ID); skip {
+					continue
+				}
 				s.players[i].BalanceGold += amount
+				credited++
 			}
 		}
-		return map[string]any{
+		return fail.response(map[string]any{
 			"success": true,
 			"amount":  amount,
 			"count":   len(ids),
 			"total":   amount * int64(len(ids)),
-		}, nil
+		}, credited), nil
 	})
 }
 
@@ -221,24 +227,36 @@ func (s *Store) PlayerMail(_ context.Context, payload []byte) ([]byte, error) {
 func (s *Store) PlayerBatchBan(_ context.Context, payload []byte) ([]byte, error) {
 	return s.write(opPlayerBatchBan, payload, func(m map[string]any) (any, error) {
 		ids := stringSlice(toAnySlice(m["playerIds"]))
+		fail := newBatchFailure(s, string(opPlayerBatchBan), ids)
+		banned := 0
 		for i := range s.players {
 			if contains(ids, s.players[i].ID) {
+				if _, skip := fail.fail(s.players[i].ID); skip {
+					continue
+				}
 				s.players[i].Status = "banned"
+				banned++
 			}
 		}
-		return map[string]any{"success": true, "count": len(ids)}, nil
+		return fail.response(map[string]any{"success": true, "count": len(ids)}, banned), nil
 	})
 }
 
 func (s *Store) PlayerBatchUnban(_ context.Context, payload []byte) ([]byte, error) {
 	return s.write(opPlayerBatchUnban, payload, func(m map[string]any) (any, error) {
 		ids := stringSlice(toAnySlice(m["playerIds"]))
+		fail := newBatchFailure(s, string(opPlayerBatchUnban), ids)
+		unbanned := 0
 		for i := range s.players {
 			if contains(ids, s.players[i].ID) {
+				if _, skip := fail.fail(s.players[i].ID); skip {
+					continue
+				}
 				s.players[i].Status = "active"
+				unbanned++
 			}
 		}
-		return map[string]any{"success": true, "count": len(ids)}, nil
+		return fail.response(map[string]any{"success": true, "count": len(ids)}, unbanned), nil
 	})
 }
 
@@ -601,15 +619,19 @@ func (s *Store) BanExtend(_ context.Context, payload []byte) ([]byte, error) {
 func (s *Store) BanBatchUnban(_ context.Context, payload []byte) ([]byte, error) {
 	return s.write(opBanBatchUnban, payload, func(m map[string]any) (any, error) {
 		ids := stringSlice(toAnySlice(m["ids"]))
+		fail := newBatchFailure(s, string(opBanBatchUnban), ids)
 		lifted := 0
 		for i := range s.bans {
 			if contains(ids, s.bans[i].ID) && s.bans[i].Status == "active" {
+				if _, skip := fail.fail(s.bans[i].ID); skip {
+					continue
+				}
 				s.bans[i].Status = "lifted"
 				lifted++
 			}
 		}
 		s.pushOpLocked("admin", "ban.batch_unban", countLabel(lifted)+" ban(s)", "success", nil)
-		return map[string]any{"success": true, "lifted": lifted}, nil
+		return fail.response(map[string]any{"success": true, "lifted": lifted}, lifted), nil
 	})
 }
 

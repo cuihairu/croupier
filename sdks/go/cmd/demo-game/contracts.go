@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/cuihairu/croupier/sdks/go/cmd/demo-game/fault"
 	"github.com/cuihairu/croupier/sdks/go/cmd/demo-game/store"
 	"github.com/cuihairu/croupier/sdks/go/pkg/croupier"
 )
@@ -119,18 +120,32 @@ func gameFunctionDefinitions(st *store.Store) []gameDefinition {
 }
 
 // registerGameFunctions registers every definition via the SDK client,
-// enriching descriptors the same way the game demo SDK does.
+// enriching descriptors the same way the game demo SDK does. Handlers route
+// through the fault drill controller when one is attached (call-level
+// error/slow/timeout modes; partial_success rides inside the batch
+// handlers themselves).
 func registerGameFunctions(client croupier.Client, st *store.Store) error {
 	for _, def := range gameFunctionDefinitions(st) {
 		desc := enrichDescriptor(def.desc)
 		if err := validateDescriptor(desc); err != nil {
 			return err
 		}
-		if err := client.RegisterFunction(desc, def.handler); err != nil {
+		if err := client.RegisterFunction(desc, wrapFaults(st, desc.ID, def.handler)); err != nil {
 			return fmt.Errorf("register %s failed: %w", desc.ID, err)
 		}
 	}
 	return nil
+}
+
+// wrapFaults routes a handler through the store's fault controller. The two
+// handler types share one underlying signature, so the conversions are
+// zero-cost aliases; a nil controller returns the handler unchanged.
+func wrapFaults(st *store.Store, functionID string, h croupier.FunctionHandler) croupier.FunctionHandler {
+	ctrl := st.Faults()
+	if ctrl == nil {
+		return h
+	}
+	return croupier.FunctionHandler(ctrl.Wrap(functionID, fault.Handler(h)))
 }
 
 func enrichDescriptor(desc croupier.FunctionDescriptor) croupier.FunctionDescriptor {

@@ -14,6 +14,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -25,6 +26,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cuihairu/croupier/sdks/go/cmd/demo-game/fault"
 	"github.com/cuihairu/croupier/sdks/go/cmd/demo-game/httpapi"
 	"github.com/cuihairu/croupier/sdks/go/cmd/demo-game/store"
 	"github.com/cuihairu/croupier/sdks/go/pkg/croupier"
@@ -45,6 +47,7 @@ func main() {
 	flag.BoolVar(&cfg.reseed, "reseed", false, "wipe and re-seed even if the seed marker already matches")
 	flag.StringVar(&cfg.httpAddr, "http-addr", "127.0.0.1:8090", "health endpoint listen address")
 	flag.StringVar(&cfg.anchor, "anchor", "2026-11-01T00:00:00Z", "fixed seed anchor timestamp (RFC3339, never wall-clock)")
+	flag.StringVar(&cfg.faultRules, "fault-rules", "", "fault drill rules JSON ({\"rules\":[...]}; loaded at startup, runtime via PUT /fault/rules)")
 	flag.Parse()
 
 	if err := run(cfg); err != nil {
@@ -66,6 +69,7 @@ type config struct {
 	reseed         bool
 	httpAddr       string
 	anchor         string
+	faultRules     string
 }
 
 func run(cfg config) error {
@@ -98,6 +102,19 @@ func run(cfg config) error {
 		if seeded {
 			log.Printf("demo-game: seeded dataset N=%d (anchor %s)", cfg.seed, cfg.anchor)
 		}
+	}
+
+	// Fault drill controller: attaches to the store (item-level injection
+	// inside batch handlers) and wraps handlers at registration time
+	// (call-level modes). No rules = pass-through; runtime changes go
+	// through PUT/DELETE /fault/rules on the admin listener.
+	faults := fault.NewController()
+	st.SetFaults(faults)
+	if cfg.faultRules != "" {
+		if err := loadFaultRules(cfg.faultRules, faults); err != nil {
+			return err
+		}
+		log.Printf("demo-game: fault rules loaded from %s (%d active)", cfg.faultRules, len(faults.Statuses()))
 	}
 
 	client := croupier.NewClient(&croupier.ClientConfig{
@@ -136,6 +153,7 @@ func run(cfg config) error {
 			mux := http.NewServeMux()
 			mux.HandleFunc("/healthz", httpapi.Healthz)
 			mux.HandleFunc("/readyz", httpapi.Readyz(&ready))
+			mux.HandleFunc("/fault/rules", httpapi.FaultRules(faults))
 			srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 			if err := srv.Serve(httpLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
 				log.Printf("demo-game: health server: %v", err)
@@ -188,6 +206,25 @@ func parseAnchor(s string) (int64, error) {
 		return 0, fmt.Errorf("parse -anchor %q: %w", s, err)
 	}
 	return ts.UnixMilli(), nil
+}
+
+// loadFaultRules reads a rules JSON document ({"rules":[...]}) and installs
+// it in the controller. Validation errors keep the previous rule set.
+func loadFaultRules(path string, ctrl *fault.Controller) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("fault rules %s: %w", path, err)
+	}
+	var doc struct {
+		Rules []fault.Rule `json:"rules"`
+	}
+	if err := json.Unmarshal(b, &doc); err != nil {
+		return fmt.Errorf("fault rules %s: %w", path, err)
+	}
+	if err := ctrl.SetRules(doc.Rules); err != nil {
+		return fmt.Errorf("fault rules %s: %w", path, err)
+	}
+	return nil
 }
 
 // storeDescribe renders a short store identifier for logs (no credentials).
