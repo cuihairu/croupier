@@ -16,7 +16,7 @@ export function renderJSONValueSummary(value: JSONValue | undefined): React.Reac
   if (value === undefined || value === null) {
     return '-';
   }
-  // 导出纯函数无法 useIntl：getIntl 调用点求值（测试 mock 返回 defaultMessage）
+  // Exported pure functions cannot useIntl: getIntl is evaluated at the call site (the test mock returns defaultMessage)
   const intl = getIntl();
   if (typeof value === 'boolean') {
     return (
@@ -79,7 +79,7 @@ function isJsonRecord(value: JSONValue | null | undefined): value is JsonRecord 
 const ResultViewRenderer: React.FC<ResultViewRendererProps> = ({
   data,
   resultView,
-  // 参数默认值在组件体 intl 之前求值，无法 useIntl：getIntl 调用点求值
+  // Parameter defaults evaluate before the component-body intl, so useIntl is unavailable: getIntl is evaluated at the call site
   emptyTitle = getIntl().formatMessage({
     id: 'component.pageRenderer.resultView.emptyTitleFallback',
     defaultMessage: '结果视图未配置',

@@ -1,5 +1,5 @@
 /**
- * 权限控制组件
+ * Permission control component
  */
 
 import React from 'react';
@@ -12,7 +12,7 @@ export interface PermissionGuardProps {
 }
 
 /**
- * 权限守卫组件
+ * Permission guard component
  */
 export function PermissionGuard({ permissions, children, fallback = null }: PermissionGuardProps) {
   const hasPermission = useAnyPermission(permissions || []);
