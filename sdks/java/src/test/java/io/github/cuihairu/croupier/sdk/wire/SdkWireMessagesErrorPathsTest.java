@@ -6,15 +6,15 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * SdkWireMessages 解码器边界补测：
- * 未知字段 skipField、截断输入抛 IllegalArgumentException、
- * 嵌套消息（map entry / ProviderMeta / FunctionDescriptor）的错误传播，
- * 以及各消息构造器的 null 归一化。
+ * SdkWireMessages decoder edge tests: unknown-field skipField, truncated input
+ * throwing IllegalArgumentException, error propagation through nested messages
+ * (map entry / ProviderMeta / FunctionDescriptor), and the null normalization
+ * in each message constructor.
  */
 @DisplayName("SdkWireMessages decode error paths and null normalization")
 class SdkWireMessagesErrorPathsTest {
 
-    /** decodeProviderFunctionDescriptor 是私有方法，经 ProviderConnectRequest 或反射驱动。 */
+    /** decodeProviderFunctionDescriptor is private; driven via ProviderConnectRequest or reflection. */
     private static SdkWireMessages.ProviderFunctionDescriptor decodeFunctionDescriptor(byte[] data) throws Exception {
         java.lang.reflect.Method method = SdkWireMessages.class
             .getDeclaredMethod("decodeProviderFunctionDescriptor", byte[].class);
@@ -30,7 +30,7 @@ class SdkWireMessagesErrorPathsTest {
         }
     }
 
-    /** 未知字段（field 100, wire type 2）应被 skipField 而不是报错。 */
+    /** Unknown field (field 100, wire type 2) should be skipField'd, not an error. */
     @Test
     @DisplayName("unknown fields are skipped by every decoder")
     void unknownFieldsAreSkipped() throws Exception {
@@ -50,18 +50,18 @@ class SdkWireMessagesErrorPathsTest {
         assertEquals("", SdkWireMessages.decodeProviderDrainRequest(unknown).sessionId);
         SdkWireMessages.ProviderFunctionDescriptor descriptor = decodeFunctionDescriptor(unknown);
         assertEquals("", descriptor.id);
-        // 未知字段的 map entry：key 为空不入 metadata
+        // Unknown field's map entry: an empty key stays out of metadata
         byte[] invokeWithOddEntry = {0x22, 0x06, (byte) 0xA2, 0x06, 0x03, 'a', 'b', 'c'};
         assertTrue(SdkWireMessages.decodeInvokeRequest(invokeWithOddEntry).metadata.isEmpty());
-        // RegisterCapabilitiesRequest 嵌套 ProviderMeta 的未知字段
+        // Unknown field in RegisterCapabilitiesRequest's nested ProviderMeta
         byte[] nestedUnknown = {0x0A, 0x06, (byte) 0xA2, 0x06, 0x03, 'a', 'b', 'c'};
         assertEquals("", SdkWireMessages.decodeRegisterCapabilitiesRequest(nestedUnknown).provider.id);
-        // ProviderConnectRequest 内嵌 FunctionDescriptor 的未知字段
+        // Unknown field in ProviderConnectRequest's nested FunctionDescriptor
         byte[] connectUnknownFn = {0x1A, 0x06, (byte) 0xA2, 0x06, 0x03, 'a', 'b', 'c'};
         assertEquals(1, SdkWireMessages.decodeProviderConnectRequest(connectUnknownFn).functions.size());
     }
 
-    /** 声明长度超过实际数据的 string/bytes 字段：EOF 解码失败转 IllegalArgumentException。 */
+    /** string/bytes field declaring more length than data holds: EOF decode failure becomes IllegalArgumentException. */
     @Test
     @DisplayName("truncated wire bytes fail with IllegalArgumentException")
     void truncatedInputFails() throws Exception {
@@ -97,15 +97,15 @@ class SdkWireMessagesErrorPathsTest {
         assertThrows(IllegalArgumentException.class,
             () -> SdkWireMessages.decodeProviderDrainRequest(truncatedString));
 
-        // InvokeRequest metadata entry（field 4）内截断 string
+        // Truncated string inside InvokeRequest's metadata entry (field 4)
         byte[] badEntry = {0x22, 0x03, 0x0A, 0x05, 'a'};
         assertThrows(IllegalArgumentException.class,
             () -> SdkWireMessages.decodeInvokeRequest(badEntry));
-        // ProviderConnectRequest 内嵌 FunctionDescriptor 截断
+        // Truncated FunctionDescriptor inside ProviderConnectRequest
         byte[] badFunction = {0x1A, 0x03, 0x0A, 0x05, 'a'};
         assertThrows(IllegalArgumentException.class,
             () -> SdkWireMessages.decodeProviderConnectRequest(badFunction));
-        // RegisterCapabilitiesRequest 嵌套 ProviderMeta 截断 + manifest 截断
+        // Truncated ProviderMeta inside RegisterCapabilitiesRequest + truncated manifest
         byte[] badMeta = {0x0A, 0x03, 0x0A, 0x05, 'a'};
         assertThrows(IllegalArgumentException.class,
             () -> SdkWireMessages.decodeRegisterCapabilitiesRequest(badMeta));

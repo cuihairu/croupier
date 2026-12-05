@@ -30,16 +30,16 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * AUD-071：stop/close 与建连握手的并发竞态。
+ * AUD-071: the stop/close race against the connect handshake.
  *
- * <p>修复前的根因：connect 在异步任务里直接 {@code transport = nextTransport}
- * 发布连接，stop/close 只清理"已发布"的连接——回包先到、发布未发生时停机，
- * 迟到的建连结果会把已停机客户端复活（transport 重挂、connected 置真、
- * 心跳/manifest 后台动作照常启动）；并发 connect 也会各自完成一次完整握手。
+ * <p>Root cause before the fix: connect published {@code transport = nextTransport} directly
+ * inside the async task; stop/close only cleaned "already published" connections, so a stop
+ * landing after the response arrived but before publish let the late handshake result
+ * resurrect a stopped client (transport re-attached, connected true, background actions started).
  *
- * <p>修复后：connect 走单飞（并发共用一次握手），transport/connected/心跳
- * 只能在 publishConnection 的生命周期锁内发布，stop/close 持同一把锁递增
- * 停机代际并清理——握手在途期间停机时，迟到结果被拒绝并释放候选 transport。
+ * <p>After the fix: connect goes single-flight; transport/connected/heartbeat publish only
+ * inside the publishConnection lifecycle lock, and stop/close holds the same lock to bump the
+ * stop generation; a stop during an in-flight handshake rejects the late result.
  */
 @DisplayName("CroupierClientImpl connect/stop lifecycle race (AUD-071)")
 class CroupierClientImplConnectLifecycleTest {
@@ -47,8 +47,8 @@ class CroupierClientImplConnectLifecycleTest {
     private static final String AGENT_ADDR = "tcp://127.0.0.1:19990";
 
     /**
-     * 握手在闸门处暂停的 transport：测试可以在"回包已就绪、transport 尚未发布"
-     * 的窗口内插入 stop/close，然后放行回包，确定性地构造"迟到建连结果"。
+     * A transport whose handshake pauses at a gate: the test inserts stop/close in the window
+     * where the response is ready but not yet published, then releases it to build a late result.
      */
     private static final class GatedConnectTransport implements TransportClient {
         final CountDownLatch handshakeEntered = new CountDownLatch(1);
@@ -93,7 +93,7 @@ class CroupierClientImplConnectLifecycleTest {
         }
     }
 
-    /** 记录每次拨号的目标地址与 transport；首个拨号可替换为闸门 transport。 */
+    /** Logs each dial's target address and transport; the first dial can be swapped for the gated transport. */
     private static BiFunction<String, Integer, TransportClient> recordingFactory(
             List<String> dialAddresses,
             List<TransportClient> dialTransports,
@@ -142,7 +142,7 @@ class CroupierClientImplConnectLifecycleTest {
     @DisplayName("握手在途时 stop：在途操作被中止，迟到 transport 被释放，心跳/manifest 不启动")
     void stopDuringHandshakeRejectsLateTransportAndKeepsClientDown() throws Exception {
         ClientConfig config = baseConfig();
-        config.setControlAddr("tcp://127.0.0.1:19991"); // manifest 目标：后台动作若启动，factory 会收到该地址
+        config.setControlAddr("tcp://127.0.0.1:19991"); // manifest target: if background actions start, the factory receives this address
         config.setHeartbeatInterval(1);
         List<String> dialAddresses = new CopyOnWriteArrayList<>();
         List<TransportClient> dialTransports = new CopyOnWriteArrayList<>();
@@ -155,28 +155,28 @@ class CroupierClientImplConnectLifecycleTest {
         assertTrue(gated.handshakeEntered.await(20, TimeUnit.SECONDS),
             "handshake should be gated in-flight");
 
-        // 回包在闸门后已就绪，但 transport 尚未发布——此刻停机
+        // The response is ready behind the gate, but the transport is not yet published -> stop now
         client.stop();
         assertFalse(client.isConnected(), "connected must stay false after stop");
         assertEquals("", client.getSessionId());
         assertEquals(0, gated.closes.get(),
             "stop only touches published connections: the unpublished candidate must survive stop");
 
-        // 在途建连被中止：不等回包，connect future 即失败
+        // The in-flight connect is aborted: the connect future fails without waiting for the response
         CompletionException aborted = assertThrows(CompletionException.class, () -> connecting.join());
         assertInstanceOf(CroupierException.class, aborted.getCause());
         assertTrue(aborted.getCause().getMessage().contains("stopped"),
             "unexpected cause: " + aborted.getCause());
 
-        // 放行迟到回包：发布点的代际检查必须拒绝并释放候选 transport
+        // Release the late response: the publish-point generation check must reject it and release the candidate transport
         gated.releaseHandshake.countDown();
         awaitTransportClosed(gated, 15000);
         assertTrue(gated.closes.get() >= 1, "late transport must be released after the rejected handshake");
         assertFalse(client.isConnected(), "late handshake result must not resurrect connected");
         assertEquals("", client.getSessionId(), "late handshake result must not restore session");
 
-        // 心跳与 manifest 后台动作不得启动
-        Thread.sleep(300); // 给假想的 manifest 后台线程一个暴露窗口
+        // Heartbeat and manifest background actions must not start
+        Thread.sleep(300); // Give a hypothetical manifest background thread a window to show up
         assertNull(privateField(client, "heartbeatThread"),
             "heartbeat thread must not start from a rejected handshake");
         assertFalse(gated.requestTypes.contains(Protocol.MSG_PROVIDER_HEARTBEAT_REQUEST),
@@ -279,7 +279,7 @@ class CroupierClientImplConnectLifecycleTest {
         awaitTransportClosed(gated, 15000);
         assertTrue(gated.closes.get() >= 1);
 
-        // 停机拒绝之后仍可重新建连：新握手捕获新代际并成功发布
+        // After a rejected stop, reconnecting still works: the new handshake captures the new generation and publishes successfully
         CompletableFuture<Void> retry = client.connect();
         retry.get(20, TimeUnit.SECONDS);
         assertTrue(client.isConnected(), "connect after a rejected handshake must work");

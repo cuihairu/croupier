@@ -8,8 +8,8 @@ import java.lang.reflect.Constructor;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * 零散未覆盖成员补测：ClientConfig.inboundWorkers、CroupierSDK 隐式构造器、
- * sdk 包 ReconnectConfig.equals 守卫分支。
+ * Tests for scattered uncovered members: ClientConfig.inboundWorkers, the CroupierSDK
+ * implicit constructor, and ReconnectConfig.equals guard branches in the sdk package.
  */
 @DisplayName("Misc uncovered members")
 class SdkMiscCoverageTest {

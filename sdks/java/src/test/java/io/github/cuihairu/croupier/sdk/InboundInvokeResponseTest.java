@@ -15,8 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * F：入站校验的 invokeInbound 回包路径——违规 payload 回
- * {"error":"payload validation failed: …"}，handler 不被调用。
+ * F: the invokeInbound reply path for inbound validation -> a violating payload gets
+ * {"error":"payload validation failed: ..."} and the handler is never called.
  */
 public class InboundInvokeResponseTest {
 

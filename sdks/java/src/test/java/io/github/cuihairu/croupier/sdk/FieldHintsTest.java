@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * F：x-ui 呈现 hints 便捷层测试。
+ * F: tests for the x-ui rendering hints convenience layer.
  */
 public class FieldHintsTest {
 
@@ -29,7 +29,7 @@ public class FieldHintsTest {
         descriptor.setInputSchema(
                 "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\",\"title\":\"玩家 ID\",\"x-widget\":\"Input\"}}}");
         FunctionDescriptor updated = FieldHints.setFieldWidget(descriptor, "id", "TreeSelect");
-        // 不可变风格：原描述符不变
+        // Immutable style: the original descriptor stays untouched
         assertTrue(descriptor.getInputSchema().contains("\"x-widget\":\"Input\""));
         assertTrue(updated.getInputSchema().contains("\"x-widget\":\"TreeSelect\""));
         assertTrue(updated.getInputSchema().contains("玩家 ID"));

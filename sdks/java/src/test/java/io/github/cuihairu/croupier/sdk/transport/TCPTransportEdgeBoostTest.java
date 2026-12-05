@@ -16,9 +16,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * TCPTransport 边缘路径补测：
- * verifyPeerName 的空证书/不可解析 SAN 分支、readLoop 恢复 soTimeout 失败的
- * 静默吞掉分支、inbound pool 拒绝执行时的快速失败回空响应分支。
+ * TCPTransport edge path tests: verifyPeerName's empty certificate / unparsable
+ * SAN branches, readLoop's swallowed failure to restore soTimeout, and the
+ * fail-fast empty response when the inbound pool rejects execution.
  */
 @DisplayName("TCPTransport TLS peer-name and read-loop dispatch edge paths")
 class TCPTransportEdgeBoostTest {
@@ -37,7 +37,7 @@ class TCPTransportEdgeBoostTest {
         method.invoke(transport, msgId, reqId, body);
     }
 
-    /** verifyPeerName 是私有静态方法，反射驱动（stub SSLSocket + stub SSLSession）。 */
+    /** verifyPeerName is a private static method, driven via reflection (stub SSLSocket + stub SSLSession). */
     private static void verifyPeerName(javax.net.ssl.SSLSocket socket, String serverName)
             throws Exception {
         Method method = TCPTransport.class.getDeclaredMethod(
@@ -115,7 +115,7 @@ class TCPTransportEdgeBoostTest {
         @Override public void setWantClientAuth(boolean want) { }
     }
 
-    /** SAN 可配置抛 CertificateParsingException 的 X509Certificate stub。 */
+    /** X509Certificate stub whose SAN parsing can be made to throw CertificateParsingException. */
     private static final class StubCertificate extends java.security.cert.X509Certificate {
         private final boolean throwOnSubjectAlternativeNames;
         private final String subjectDn;
@@ -200,7 +200,7 @@ class TCPTransportEdgeBoostTest {
             }
         };
         setField(transport, "socket", socket);
-        // 只有 2 字节可读：readFully 不足帧头 → 循环退出 → finally 恢复超时抛错 → 静默
+        // Only 2 bytes readable: readFully falls short of a frame header -> loop exits -> finally restores timeout and throws -> swallowed
         setField(transport, "inputStream", new ByteArrayInputStream(new byte[2]));
 
         Method readLoop = TCPTransport.class.getDeclaredMethod("readLoop");
@@ -227,7 +227,7 @@ class TCPTransportEdgeBoostTest {
         assertDoesNotThrow(() ->
             dispatchInbound(transport, Protocol.MSG_INVOKE_REQUEST, 7, "req".getBytes()));
         assertEquals(0, handled.get(), "handler must not run when pool rejects");
-        // 快速失败回空响应帧：4 字节长度 + 8 字节协议头 + 空 body
+        // Fail-fast empty response frame: 4-byte length + 8-byte protocol header + empty body
         assertEquals(12, sink.size(), "empty fail-fast response frame should be written");
     }
 }

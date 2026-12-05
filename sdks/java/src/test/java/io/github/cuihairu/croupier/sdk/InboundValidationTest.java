@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * F：Provider 侧入站 payload 校验（validateInboundPayload）。
+ * F: provider-side inbound payload validation (validateInboundPayload).
  */
 public class InboundValidationTest {
 

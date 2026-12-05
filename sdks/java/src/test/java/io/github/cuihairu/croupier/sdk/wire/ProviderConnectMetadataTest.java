@@ -9,9 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * CR-FIX-11：ProviderConnectRequest 的 metadata（field 13）wire 编解码。
- * authToken 是平台保留键——agent 校验后丢弃，绝不入会话元数据；
- * 本测试钉住含 metadata 的握手帧 round-trip 与旧帧（无 field 13）兼容。
+ * CR-FIX-11: wire codec for ProviderConnectRequest metadata (field 13).
+ * authToken is a platform-reserved key -> the agent validates then drops it, never stored in
+ * session metadata. Pins the round-trip of handshake frames with metadata plus old-frame compat.
  */
 class ProviderConnectMetadataTest {
 

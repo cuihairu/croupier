@@ -23,9 +23,9 @@ import java.util.function.Function;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * ServerHttpInvoker 边缘补测：重试中断、请求中断、查询串拼接、
- * retryDelay/serverErrorMessage/normalizeBaseUrl 私有工具、
- * EventsSubscription 的 request(0)、逐条 demand 与轮询错误路径。
+ * ServerHttpInvoker edge tests: retry interruption, request interruption, query string
+ * building, the retryDelay/serverErrorMessage/normalizeBaseUrl private helpers,
+ * EventsSubscription request(0), per-item demand and the polling error path.
  */
 @DisplayName("ServerHttpInvoker retry/interrupt/endpoint edge paths")
 class ServerHttpInvokerEdgeTest {
@@ -88,7 +88,7 @@ class ServerHttpInvokerEdgeTest {
                 }
             });
             caller.start();
-            // 等第一次请求落地，此时主线程进入重试 sleep
+            // Wait for the first request to land, then the main thread enters the retry sleep
             awaitValue(calls, 1, 5000);
             caller.interrupt();
             assertTrue(done.await(5, TimeUnit.SECONDS));
@@ -219,7 +219,7 @@ class ServerHttpInvokerEdgeTest {
     @Test
     @DisplayName("events are emitted respecting demand; poller errors surface onError")
     void streamTaskDemandControlledAndPollFailure() throws Exception {
-        // 一次响应两条事件 + done：第二条事件需等待补充 demand（覆盖 awaitDemand park）
+        // One response with two events + done: the second event needs extra demand (covers awaitDemand park)
         try (MockServer server = new MockServer(ex -> Response.ok(
             "{\"items\":["
                 + "{\"seq\":1,\"type\":\"progress\",\"message\":\"first\"},"
@@ -242,7 +242,7 @@ class ServerHttpInvokerEdgeTest {
                 @Override public void onComplete() { completed.countDown(); }
             });
             assertTrue(firstSeen.await(5, TimeUnit.SECONDS));
-            // 让 worker 在 awaitDemand 停留片刻后再补充 demand
+            // Let the worker sit in awaitDemand briefly before adding demand
             Thread.sleep(200);
             subscriptionRef.get().request(1);
             assertTrue(completed.await(5, TimeUnit.SECONDS));
@@ -250,7 +250,7 @@ class ServerHttpInvokerEdgeTest {
             invoker.close();
         }
 
-        // 轮询期间服务端 500：worker 捕获并 onError
+        // Server 500 during polling: the worker catches it and fires onError
         try (MockServer server = new MockServer(ex -> Response.status(500, "boom"))) {
             ServerHttpInvoker invoker = invoker(server.baseUrl(), noRetry());
             CountDownLatch errored = new CountDownLatch(1);

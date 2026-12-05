@@ -16,9 +16,9 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * TlsSocketFactory / 端点名校验边缘补测：
- * SAN 不匹配时 CN 兜底命中、空白 serverName 回退 host、
- * readPrivateKey 的 RSA→EC 回退与无 PEM 报错。
+ * TlsSocketFactory / endpoint name validation edge tests: the CN fallback hit when
+ * SAN does not match, blank serverName falling back to host, and readPrivateKey's
+ * RSA->EC fallback plus the error for non-PEM content.
  */
 @DisplayName("TLS peer verification and key parsing edges")
 class TlsSocketFactoryEdgeTest {
@@ -71,7 +71,7 @@ class TlsSocketFactoryEdgeTest {
             });
         }
 
-        // SAN 不匹配 → CN=localhost 命中（verifyPeerName 的 CN 兜底分支）
+        // SAN mismatch -> CN=localhost hit (verifyPeerName's CN fallback branch)
         Path cert = dir.resolve("server.pem");
         Process export = new ProcessBuilder(
             "keytool", "-exportcert", "-alias", "server", "-keystore", ks.toString(),
@@ -88,7 +88,7 @@ class TlsSocketFactoryEdgeTest {
         assertTrue(transport.isConnected());
         transport.close();
 
-        // 空白 serverName → expectedName 回退 host
+        // Blank serverName -> expectedName falls back to host
         TCPTransport blank = new TCPTransport("localhost", port, 5000, factory, "   ");
         blank.connect();
         assertTrue(blank.isConnected());
@@ -120,15 +120,15 @@ class TlsSocketFactoryEdgeTest {
             throw new IllegalStateException("keytool exportcert failed");
         }
 
-        // mTLS 已配置（cert+key 均非空）但口令缺失 → fail-closed，不静默用硬编码。
-        // 口令检查先于读 cert/key 文件，故此处用不存在路径即可触发。
+        // mTLS configured (cert+key both set) but the password is missing -> fail-closed, no silent hardcoded default.
+        // The password check precedes reading cert/key files, so a nonexistent path triggers it here.
         IOException missing = assertThrows(IOException.class, () ->
             TlsSocketFactory.create(caCert.toString(), dir.resolve("cert.pem").toString(),
                 dir.resolve("key.pem").toString(), null));
         assertTrue(missing.getMessage().contains("keyStorePassword"), missing.getMessage());
 
-        // mTLS + 显式口令仍可构造（私钥条目被口令保护；证书/密钥不匹配不阻断
-        // KeyStore 装载，仅握手才校验——本用例只验证工厂可构建）。
+        // mTLS with an explicit password still constructs (the private key entry is password-protected; cert/key
+        // mismatch does not block KeyStore loading, only the handshake checks -> this case just proves the factory builds).
         java.security.KeyPairGenerator kpg = java.security.KeyPairGenerator.getInstance("EC");
         kpg.initialize(256);
         Path ecKey = dir.resolve("client.p8");
@@ -148,7 +148,7 @@ class TlsSocketFactoryEdgeTest {
             .getDeclaredMethod("readPrivateKey", String.class);
         readPrivateKey.setAccessible(true);
 
-        // EC 私钥（PKCS#8）：RSA KeyFactory 解析失败 → EC 分支成功
+        // EC private key (PKCS#8): RSA KeyFactory parse fails -> the EC branch succeeds
         java.security.KeyPairGenerator kpg = java.security.KeyPairGenerator.getInstance("EC");
         kpg.initialize(256);
         java.security.KeyPair pair = kpg.generateKeyPair();
@@ -160,7 +160,7 @@ class TlsSocketFactoryEdgeTest {
         assertTrue(recovered instanceof java.security.PrivateKey);
         assertEquals("EC", ((java.security.PrivateKey) recovered).getAlgorithm());
 
-        // 非 PEM 内容
+        // Non-PEM content
         Path garbage = Files.createTempFile("garbage", ".p8");
         Files.writeString(garbage, "definitely not a pem");
         try {

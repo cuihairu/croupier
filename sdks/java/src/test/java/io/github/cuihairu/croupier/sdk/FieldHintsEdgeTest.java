@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * FieldHints 参数守卫与 schema 解析异常补测。
+ * Edge tests for FieldHints argument guards and schema parsing faults.
  */
 @DisplayName("FieldHints guard branches")
 class FieldHintsEdgeTest {
@@ -26,14 +26,14 @@ class FieldHintsEdgeTest {
             () -> FieldHints.setFieldHint(descriptor(), "  ", "x-widget", "text"));
         assertThrows(IllegalArgumentException.class,
             () -> FieldHints.setFieldHint(descriptor(), null, "x-widget", "text"));
-        // hint 为 null / 过短 / 前缀非法
+        // hint null / too short / invalid prefix
         assertThrows(IllegalArgumentException.class,
             () -> FieldHints.setFieldHint(descriptor(), "name", null, "text"));
         assertThrows(IllegalArgumentException.class,
             () -> FieldHints.setFieldHint(descriptor(), "name", "x-", "text"));
         assertThrows(IllegalArgumentException.class,
             () -> FieldHints.setFieldHint(descriptor(), "name", "y-widget", "text"));
-        // setFieldWidget 空白 widget
+        // setFieldWidget with a blank widget
         assertThrows(IllegalArgumentException.class,
             () -> FieldHints.setFieldWidget(descriptor(), "name", " "));
         assertThrows(IllegalArgumentException.class,

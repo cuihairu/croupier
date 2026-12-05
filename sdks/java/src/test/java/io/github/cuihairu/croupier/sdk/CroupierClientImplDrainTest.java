@@ -13,8 +13,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Provider drain 处理：确认帧、幂等、drain 期间拒绝新 Invoke、恢复后清除状态。
- * 通过私有 handleLocalRequest/handleDrainRequest 驱动（与 LocalTaskTest 同款方式）。
+ * Provider drain handling: ack frames, idempotency, rejecting new Invokes while draining,
+ * and state cleanup after recovery. Driven via private handleLocalRequest/handleDrainRequest.
  */
 @DisplayName("CroupierClientImpl provider drain handling")
 class CroupierClientImplDrainTest {
@@ -57,18 +57,18 @@ class CroupierClientImplDrainTest {
     @DisplayName("drain 请求回空确认并置位 draining（幂等）")
     void drainAcksAndSetsFlagIdempotently() throws Exception {
         CroupierClientImpl client = new CroupierClientImpl(createConfig());
-        // 预置在途调用：让 drainAndRecover 进入等待而不是瞬间清标志
+        // Preset an in-flight call so drainAndRecover waits instead of clearing the flag instantly
         ((AtomicLong) field(client, "inflightCalls")).incrementAndGet();
 
         byte[] ack = drainAck(client);
         assertArrayEquals(SdkWireMessages.encodeProviderDrainResponse(), ack);
         assertTrue(((AtomicBoolean) field(client, "draining")).get(), "draining flag must be set");
 
-        // 幂等：重复 drain 只回确认
+        // Idempotent: a repeated drain only gets another ack
         byte[] ack2 = drainAck(client);
         assertArrayEquals(SdkWireMessages.encodeProviderDrainResponse(), ack2);
 
-        // 放行在途计数，等待恢复完成清状态
+        // Release the in-flight count and wait for recovery to clear the state
         ((AtomicLong) field(client, "inflightCalls")).decrementAndGet();
         AtomicBoolean flag = (AtomicBoolean) field(client, "draining");
         long deadline = System.currentTimeMillis() + 4000;
@@ -90,7 +90,7 @@ class CroupierClientImplDrainTest {
             return "{}";
         });
 
-        // 预置在途调用：避免恢复线程瞬间清标志
+        // Preset an in-flight call so the recovery thread does not clear the flag instantly
         ((AtomicLong) field(client, "inflightCalls")).incrementAndGet();
         drainAck(client);
 
@@ -104,7 +104,7 @@ class CroupierClientImplDrainTest {
         assertTrue(decoded.payloadUtf8().contains("provider is draining"));
         assertFalse(called.get(), "handler must not run while draining");
 
-        // 清理：放行在途计数，等待恢复完成清状态
+        // Cleanup: release the in-flight count and wait for recovery to clear the state
         ((AtomicLong) field(client, "inflightCalls")).decrementAndGet();
         assertTimeoutPreemptively(java.time.Duration.ofSeconds(5), () -> {
             AtomicBoolean flag = (AtomicBoolean) field(client, "draining");

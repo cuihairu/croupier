@@ -1,6 +1,6 @@
 /**
- * 入站派发路径测试（覆盖 dispatchInbound / inboundPool / writeResponseSilently /
- * readLoop 入站分支 / setInboundListener——与 C++/C# 同款语义验证）。
+ * Inbound dispatch path tests (covering dispatchInbound / inboundPool / writeResponseSilently /
+ * the readLoop inbound branch / setInboundListener; same semantics as the C++/C# verification).
  */
 package io.github.cuihairu.croupier.sdk.transport;
 
@@ -44,7 +44,7 @@ class TCPTransportInboundTest {
         closeQuietly(server);
     }
 
-    /** 接受一条连接，供测试端直接读写帧（无 mock 循环）。 */
+    /** Accepts one connection for the test side to read and write frames directly (no mock loop). */
     private void acceptOne() throws IOException {
         server.setSoTimeout(5000);
         serverSide = server.accept();
@@ -85,7 +85,7 @@ class TCPTransportInboundTest {
         Protocol.ParsedMessage resp = readFrame();
         assertEquals(7001, resp.reqId);
         assertArrayEquals(body, resp.body);
-        // 轮询等待 listener 计数（worker 异步执行）。
+        // Poll for the listener count (workers run async).
         for (int i = 0; i < 40 && calls.get() < 1; i++) {
             Thread.sleep(50);
         }
@@ -111,7 +111,7 @@ class TCPTransportInboundTest {
         assertEquals(7002, resp.reqId);
         assertEquals(0, resp.body.length);
 
-        // 连接仍可用：合法请求正常回。
+        // The connection stays usable: a valid request gets a normal reply.
         byte[] ok = {9};
         writeFrame(Protocol.MSG_INVOKE_REQUEST, 7003, ok);
         Protocol.ParsedMessage resp2 = readFrame();
@@ -127,7 +127,7 @@ class TCPTransportInboundTest {
         acceptOne();
 
         writeFrame(Protocol.MSG_INVOKE_REQUEST, 7004, new byte[] {5});
-        // 短等待后 transport 仍应处于连接态（无响应、无崩溃）。
+        // After a short wait the transport should still be connected (no response, no crash).
         Thread.sleep(200);
         assertTrue(transport.isConnected());
     }
@@ -154,7 +154,7 @@ class TCPTransportInboundTest {
         int answered = 0;
         for (int i = 0; i < total; i++) {
             Protocol.ParsedMessage resp = readFrame();
-            // 空体（饱和快速失败）也计为应答——语义允许。
+            // An empty body (saturated fail-fast) also counts as a reply -> the semantics allow it.
             if (resp.body.length == 1 || resp.body.length == 0) {
                 answered++;
             }

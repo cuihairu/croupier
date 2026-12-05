@@ -9,7 +9,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * TaskEventInfo / Json / 各配置类 equals/hashCode 与 JSON 解析器边界补测。
+ * Edge tests for TaskEventInfo / Json / config class equals/hashCode and JSON parser boundaries.
  */
 @DisplayName("Value objects and JSON parser edge coverage")
 class InvokerValueObjectsEdgeTest {
@@ -61,7 +61,7 @@ class InvokerValueObjectsEdgeTest {
         assertEquals(retry, retry);
         assertNotEquals(null, retry);
         assertNotEquals("retry", retry);
-        // builder null 归一化
+        // builder null normalization
         assertTrue(RetryConfig.builder().retryableStatusCodes(null).build()
             .getRetryableStatusCodes().isEmpty());
     }
@@ -82,7 +82,7 @@ class InvokerValueObjectsEdgeTest {
     @Test
     @DisplayName("Json parse: escapes, exponents and malformed inputs")
     void jsonParserEdges() throws Exception {
-        // 默认构造器（隐式）覆盖
+        // Default constructor (implicit) coverage
         assertNotNull(newJsonInstance());
 
         assertEquals("a\bb\fc\nd\re\tf", Json.parse("\"a\\bb\\fc\\nd\\re\\tf\""));
@@ -103,7 +103,7 @@ class InvokerValueObjectsEdgeTest {
         assertThrows(IllegalArgumentException.class, () -> Json.parse("nul"));
         assertThrows(IllegalArgumentException.class, () -> Json.parse("{} extra"));
 
-        // stringify 边界：非字符串 key / 不支持的值
+        // stringify edges: non-string keys / unsupported values
         assertThrows(IllegalArgumentException.class,
             () -> Json.stringify(Map.of(1, "x")));
         assertThrows(IllegalArgumentException.class,
@@ -120,11 +120,11 @@ class InvokerValueObjectsEdgeTest {
     @Test
     @DisplayName("JsonSchemaValidator: type names, const, maximum, maxItems, $ref pointers")
     void jsonSchemaValidatorEdges() {
-        // boolean 类型匹配分支
+        // boolean type match branch
         assertTrue(JsonSchemaValidator.isValid(
             Json.parse("{\"type\":\"boolean\"}"), Boolean.TRUE));
 
-        // jsonTypeName 各分支：expected string 但拿到其他类型
+        // jsonTypeName branches: expected string but got another type
         List<String> objectMismatch = JsonSchemaValidator.validate(
             Json.parse("{\"type\":\"string\"}"), Json.parse("{\"a\":1}"));
         assertTrue(objectMismatch.get(0).contains("object"));
@@ -140,30 +140,30 @@ class InvokerValueObjectsEdgeTest {
         List<String> nullMismatch = JsonSchemaValidator.validate(
             Json.parse("{\"type\":\"string\"}"), Json.parse("null"));
         assertTrue(nullMismatch.get(0).contains("null"));
-        // 非标准 Java 类型（validate(Object, Object) 直通）
+        // Non-standard Java type (validate(Object, Object) passthrough)
         List<String> alienMismatch = JsonSchemaValidator.validate(
             Json.parse("{\"type\":\"string\"}"), new Object());
         assertTrue(alienMismatch.get(0).contains("Object"));
 
-        // const 不匹配
+        // const mismatch
         List<String> constErrors = JsonSchemaValidator.validate(
             Json.parse("{\"const\":\"a\"}"), Json.parse("\"b\""));
         assertEquals(1, constErrors.size());
         assertTrue(constErrors.get(0).contains("const"));
 
-        // maximum 超限
+        // maximum exceeded
         List<String> maxErrors = JsonSchemaValidator.validate(
             Json.parse("{\"type\":\"number\",\"maximum\":10}"), Json.parse("11"));
         assertEquals(1, maxErrors.size());
         assertTrue(maxErrors.get(0).contains("greater than maximum"));
 
-        // maxItems 超限
+        // maxItems exceeded
         List<String> maxItemsErrors = JsonSchemaValidator.validate(
             Json.parse("{\"type\":\"array\",\"maxItems\":1}"), Json.parse("[1,2]"));
         assertEquals(1, maxItemsErrors.size());
         assertTrue(maxItemsErrors.get(0).contains("maxItems"));
 
-        // $ref 指针：根指针（空段 continue）与穿越非 Map 节点
+        // $ref pointers: root pointer (empty segment continue) and traversal through a non-Map node
         List<String> rootRefErrors = JsonSchemaValidator.validate(
             Json.parse("{\"$ref\":\"#/\",\"type\":\"string\"}"), Json.parse("\"ok\""));
         assertTrue(rootRefErrors.isEmpty());

@@ -18,13 +18,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * TCPTransport 入站分发边缘补测：
- * 入站队列满快速失败、默认 worker 分支、连接关闭后写响应失败的静默路径。
+ * TCPTransport inbound dispatch edge tests: fail-fast on a full inbound queue, the default
+ * worker branch, and the silent path when writing a response fails after the connection closed.
  */
 @DisplayName("TCPTransport inbound dispatch edge paths")
 class TCPTransportInboundDispatchTest {
 
-    /** 建一个接收单连接并持续排空入站数据的服务端。 */
+    /** Starts a server that accepts one connection and keeps draining inbound data. */
     private static final class OneShotServer implements AutoCloseable {
         final java.net.ServerSocket serverSocket;
         final ExecutorService pool = Executors.newSingleThreadExecutor();
@@ -96,20 +96,20 @@ class TCPTransportInboundDispatchTest {
             transport.connect();
             assertTrue(transport.isConnected());
 
-            // 默认 worker 分支（未设置 override）+ 正常分发 → 响应帧写出
+            // Default worker branch (no override set) + normal dispatch -> response frame written
             dispatchInbound(transport, Protocol.MSG_INVOKE_REQUEST, 101,
                 "req".getBytes());
             server.awaitFrame(1, 5000);
             assertEquals(1, handled.get());
 
-            // 队列满：直接回空响应，handler 不执行
+            // Queue full: return an empty response right away, handler not run
             setQueued(transport, 10_000);
             dispatchInbound(transport, Protocol.MSG_INVOKE_REQUEST, 102,
                 "req".getBytes());
             server.awaitFrame(2, 5000);
             assertEquals(1, handled.get(), "queued-full must fast-fail without running handler");
 
-            // 写响应失败（socket 已关）：静默吞掉 IOException
+            // Response write fails (socket closed): swallow the IOException
             transport.close();
             assertFalse(transport.isConnected());
             setQueued(transport, 0);

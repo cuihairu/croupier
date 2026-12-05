@@ -10,20 +10,20 @@ import java.lang.reflect.Proxy;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * SdkWireMessages 边缘补测：
- * RegisterCapabilitiesRequest 顶层未知 varint 字段 skipField、
- * encode 阶段 IOException 转 IllegalStateException、
- * 以及首字节 0x00（tag=0）的行为基线。
+ * SdkWireMessages edge tests: top-level unknown varint field skipField on RegisterCapabilitiesRequest,
+ * IOException becoming IllegalStateException at encode time, and the behavior baseline for a
+ * first byte of 0x00 (tag=0).
  *
- * 注意：protobuf-java 4.29.5 的 CodedInputStream.readTag() 对 field number 0
- * 直接抛 InvalidProtocolBufferException（"invalid tag (zero)"），不会返回 0；
- * 因此各解码器中 `if (tag == 0) break;` 防御分支经任何输入均不可达（死代码），
- * 此处固化真实行为：截断/零 tag 输入统一转 IllegalArgumentException。
+ * Note: protobuf-java 4.29.5's CodedInputStream.readTag() throws
+ * InvalidProtocolBufferException ("invalid tag (zero)") straight away for field
+ * number 0 and never returns 0. The defensive `if (tag == 0) break;` branches in
+ * each decoder are therefore unreachable for all input (dead code); these tests pin
+ * the real behavior: truncated / zero-tag input uniformly becomes IllegalArgumentException.
  */
 @DisplayName("SdkWireMessages zero-tag behavior and encode failure edge paths")
 class SdkWireMessagesZeroTagEdgeTest {
 
-    /** 首字节 0x00 → readTag 抛 invalid tag → 解码器转 IllegalArgumentException。 */
+    /** First byte 0x00 -> readTag throws invalid tag -> the decoder turns it into IllegalArgumentException. */
     @Test
     @DisplayName("zero leading tag fails every decoder with IllegalArgumentException")
     void zeroLeadingTagFailsEveryDecoder() {
@@ -59,17 +59,17 @@ class SdkWireMessagesZeroTagEdgeTest {
     @Test
     @DisplayName("嵌套消息（map entry / FunctionDescriptor / ProviderMeta）内 tag=0 同样失败")
     void zeroTagInsideNestedMessagesFails() {
-        // InvokeRequest metadata entry（field 4）内容首字节 0x00
+        // First byte of InvokeRequest's metadata entry (field 4) content is 0x00
         byte[] entryZero = {0x22, 0x01, 0x00};
         assertThrows(IllegalArgumentException.class,
             () -> SdkWireMessages.decodeInvokeRequest(entryZero));
 
-        // ProviderConnectRequest 内嵌 FunctionDescriptor（field 3）内容首字节 0x00
+        // First byte of ProviderConnectRequest's nested FunctionDescriptor (field 3) content is 0x00
         byte[] functionZero = {0x1A, 0x01, 0x00};
         assertThrows(IllegalArgumentException.class,
             () -> SdkWireMessages.decodeProviderConnectRequest(functionZero));
 
-        // RegisterCapabilitiesRequest 嵌套 ProviderMeta（field 1）内容首字节 0x00
+        // First byte of RegisterCapabilitiesRequest's nested ProviderMeta (field 1) content is 0x00
         byte[] metaZero = {0x0A, 0x01, 0x00};
         assertThrows(IllegalArgumentException.class,
             () -> SdkWireMessages.decodeRegisterCapabilitiesRequest(metaZero));

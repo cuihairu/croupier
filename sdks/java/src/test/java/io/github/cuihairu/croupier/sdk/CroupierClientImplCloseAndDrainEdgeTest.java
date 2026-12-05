@@ -19,10 +19,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * CroupierClientImpl 边缘补测：
- * drain 不可解析 body 的告警分支、drain 恢复中 closeTransport 抛错的兜底、
- * close() 时 invoker.close() 抛 InvokerException 仅告警、
- * maxFileSize<=0 时 file push 走默认 10MB 上限分支。
+ * CroupierClientImpl edge tests:
+ * the warn branch for an undecodable drain body, the fallback when closeTransport
+ * throws during drain recovery, invoker.close() throwing InvokerException on
+ * close() only warns, and file push taking the default 10MB cap when maxFileSize<=0.
  */
 @DisplayName("CroupierClientImpl close and drain recovery edge paths")
 class CroupierClientImplCloseAndDrainEdgeTest {
@@ -66,7 +66,7 @@ class CroupierClientImplCloseAndDrainEdgeTest {
     @DisplayName("drain 不可解析 body：仍回确认并触发恢复，状态最终清空")
     void drainWithUnparsableBodyStillAcks() throws Exception {
         CroupierClientImpl client = new CroupierClientImpl(baseConfig());
-        // 首次 drain（draining=false）：body 截断 → 解码抛错 → catch 分支告警后仍启动恢复
+        // First drain (draining=false): truncated body -> decode throws -> catch branch warns, recovery still starts
         byte[] ack = (byte[]) invokePrivate(client, "handleDrainRequest",
             new Class<?>[]{byte[].class}, new Object[]{new byte[]{0x0A, 0x05, 'x'}});
         assertArrayEquals(SdkWireMessages.encodeProviderDrainResponse(), ack);
@@ -93,8 +93,8 @@ class CroupierClientImplCloseAndDrainEdgeTest {
             @Override public byte[] request(int msgType, byte[] data) { return new byte[0]; }
             @Override public boolean isConnected() { return false; }
             @Override public void close() {
-                // 首次 close 抛错（驱动 drainAndRecover 的 catch 兜底）；后续 close 正常，
-                // 让测试收尾的 stop() 不被同一异常打断
+                // First close throws (driving the drainAndRecover catch fallback); later closes are normal,
+                // so the stop() at test teardown is not hit by the same exception
                 if (closes.incrementAndGet() == 1) {
                     closed.set(true);
                     throw new IllegalStateException("close boom");

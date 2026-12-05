@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * F：控制面 manifest 上传——发送接线验证（fake control transport）。
+ * F: control-plane manifest upload -> send wiring verification (fake control transport).
  */
 public class ManifestUploadTest {
 
@@ -82,7 +82,7 @@ public class ManifestUploadTest {
                 "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"}}}");
         client.registerFunction(descriptor, (metadata, payload) -> "ok");
 
-        // 直接触发上传（connect 全流程需要 agent 握手，此处单测上传路径）
+        // Trigger the upload directly (full connect needs the agent handshake; this unit-tests the upload path)
         Method maybe = CroupierClientImpl.class.getDeclaredMethod("maybeRegisterCapabilities");
         maybe.setAccessible(true);
         maybe.invoke(client);
@@ -106,7 +106,7 @@ public class ManifestUploadTest {
         CroupierClientImpl client = new CroupierClientImpl(new ClientConfig());
         Method maybe = CroupierClientImpl.class.getDeclaredMethod("maybeRegisterCapabilities");
         maybe.setAccessible(true);
-        // 不应抛错
+        // Must not throw
         maybe.invoke(client);
     }
 }

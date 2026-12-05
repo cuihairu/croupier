@@ -21,9 +21,9 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * TlsSocketFactory / TLS TCPTransport 集成测试：
- * keytool 生成自签证书（SAN=localhost），SSLServerSocket 回显，
- * 验证 CA 校验握手成功、错误 serverName 被端点校验拒绝、mTLS 上下文可构建。
+ * TlsSocketFactory / TLS TCPTransport integration tests: keytool-generated self-signed
+ * certificate (SAN=localhost), SSLServerSocket echo, verifying a CA-checked handshake succeeds,
+ * a wrong serverName is rejected by endpoint validation, and an mTLS context can be built.
  */
 @DisplayName("TLS transport handshake")
 class TlsTransportTest {
@@ -32,7 +32,7 @@ class TlsTransportTest {
         Path cert = dir.resolve(alias + ".pem");
         Path key = dir.resolve(alias + ".p8");
         Path ks = dir.resolve(alias + ".jks");
-        // 自签证书：SAN=localhost + 127.0.0.1
+        // Self-signed certificate: SAN=localhost + 127.0.0.1
         Process p = new ProcessBuilder(
             "keytool", "-genkeypair", "-alias", alias, "-keyalg", "RSA", "-keysize", "2048",
             "-dname", "CN=localhost", "-ext", "SAN=dns:localhost,ip:127.0.0.1",
@@ -41,14 +41,14 @@ class TlsTransportTest {
         if (!p.waitFor(30, TimeUnit.SECONDS) || p.exitValue() != 0) {
             throw new IllegalStateException("keytool genkeypair failed");
         }
-        // 导出证书 PEM
+        // Export the certificate PEM
         Process export = new ProcessBuilder(
             "keytool", "-exportcert", "-alias", alias, "-keystore", ks.toString(),
             "-storetype", "JKS", "-storepass", "changeit", "-rfc", "-file", cert.toString()).start();
         if (!export.waitFor(30, TimeUnit.SECONDS) || export.exitValue() != 0) {
             throw new IllegalStateException("keytool exportcert failed");
         }
-        // 导出 PKCS#8 私钥（mTLS 用例）
+        // Export the PKCS#8 private key (for the mTLS case)
         if (caP7 != null) {
             Process pk8 = new ProcessBuilder(
                 "keytool", "-importkeystore", "-srckeystore", ks.toString(), "-storetype", "JKS",
@@ -69,7 +69,7 @@ class TlsTransportTest {
         Path dir = Files.createTempDirectory("croupier-tls");
         Path cert = generateCert(dir, "server", null, null);
 
-        // TLS 回显服务端（信任自身证书 = 客户端视角的 CA 语义）
+        // TLS echo server (trusting its own certificate = CA semantics from the client's view)
         char[] password = "changeit".toCharArray();
         java.security.KeyStore ks = java.security.KeyStore.getInstance("JKS");
         try (InputStream in = Files.newInputStream(dir.resolve("server.jks"))) {
@@ -87,23 +87,23 @@ class TlsTransportTest {
         ExecutorService pool = Executors.newSingleThreadExecutor();
         pool.submit(() -> {
             try (SSLSocket sock = (SSLSocket) serverSocket.accept()) {
-                // accept() 的 TLS 握手是惰性的（首次读写才发生）：
-                // 必须显式 startHandshake 参与协商，否则客户端会读到 EOF
+                // accept()'s TLS handshake is lazy (it happens on first read/write):
+                // startHandshake must be called explicitly to negotiate, otherwise the client reads EOF
                 sock.startHandshake();
                 Thread.sleep(1000);
             }
             return null;
         });
 
-        // 客户端：caFile = 服务器自签证书（作为信任锚），serverName=localhost
-        // TLS 握手成功即证明 CA 校验 + 端点名校验通过
+        // Client: caFile = the server's self-signed certificate (as trust anchor), serverName=localhost
+        // A successful TLS handshake proves CA validation + endpoint name validation passed
         SSLSocketFactory factory = TlsSocketFactory.create(cert.toString(), null, null, null);
         TCPTransport transport = new TCPTransport("localhost", port, 5000, factory, "localhost");
         transport.connect();
         assertTrue(transport.isConnected());
 
-        // 端点名校验语义（确定性）：反射取好连接上的 SSL socket，
-        // verifyPeerName 对 localhost 通过、对 example.com 抛 IOException
+        // Endpoint name validation semantics (deterministic): reflectively grab the SSL socket on the good connection,
+        // verifyPeerName passes for localhost and throws IOException for example.com
         Method verify = TCPTransport.class.getDeclaredMethod("verifyPeerName",
             javax.net.ssl.SSLSocket.class, String.class);
         verify.setAccessible(true);
@@ -112,7 +112,7 @@ class TlsTransportTest {
         javax.net.ssl.SSLSocket connected =
             (javax.net.ssl.SSLSocket) socketField.get(transport);
         verify.invoke(null, connected, "localhost");
-        // 反射调用把目标异常包成 InvocationTargetException，解包断言
+        // Reflection wraps the target exception in InvocationTargetException; unwrap it to assert
         java.lang.reflect.InvocationTargetException mismatch = assertThrows(
             java.lang.reflect.InvocationTargetException.class,
             () -> verify.invoke(null, connected, "example.com"));
@@ -130,18 +130,18 @@ class TlsTransportTest {
         Path dir = Files.createTempDirectory("croupier-tls-mtls");
         Path cert = generateCert(dir, "srv", null, null);
 
-        // 缺 caFile → IOException
+        // Missing caFile -> IOException
         assertThrows(java.io.IOException.class,
             () -> TlsSocketFactory.create(null, null, null, null));
         assertThrows(java.io.IOException.class,
             () -> TlsSocketFactory.create("  ", null, null, null));
 
-        // 坏 CA 内容（非 PEM）→ 无证书可解析
+        // Broken CA content (non-PEM) -> no certificate to parse
         Path badCa = dir.resolve("bad-ca.pem");
         Files.writeString(badCa, "not a pem document");
         assertThrows(Exception.class, () -> TlsSocketFactory.create(badCa.toString(), null, null, null));
 
-        // mTLS：程序化生成客户端 RSA 私钥（PKCS#8 PEM）+ 复用服务端证书作链
+        // mTLS: programmatically generate a client RSA private key (PKCS#8 PEM) + reuse the server certificate as the chain
         java.security.KeyPairGenerator kpg = java.security.KeyPairGenerator.getInstance("RSA");
         kpg.initialize(2048);
         java.security.KeyPair kp = kpg.generateKeyPair();
@@ -151,16 +151,16 @@ class TlsTransportTest {
         Path clientKey = dir.resolve("client.key");
         Files.writeString(clientKey, pkcs8Pem);
 
-        // certFile 存在但 keyFile 为空 → 不启用 mTLS，仅 CA 校验
+        // certFile exists but keyFile empty -> mTLS not enabled, CA validation only
         assertNotNull(TlsSocketFactory.create(cert.toString(), cert.toString(), null, null));
 
-        // keyFile 内容坏 → 私钥解析失败（提供口令以到达解析分支）
+        // keyFile content broken -> private key parse fails (supply the password to reach the parse branch)
         Path badKey = dir.resolve("bad.key");
         Files.writeString(badKey, "-----BEGIN PRIVATE KEY-----\nbm90IGEga2V5\n-----END PRIVATE KEY-----\n");
         assertThrows(Exception.class,
             () -> TlsSocketFactory.create(cert.toString(), cert.toString(), badKey.toString(), "sdk-pass".toCharArray()));
 
-        // 完整 mTLS 上下文构建成功（口令保护私钥条目）
+        // Full mTLS context builds successfully (password-protected private key entry)
         SSLSocketFactory mtlsFactory = TlsSocketFactory.create(
             cert.toString(), cert.toString(), clientKey.toString(), "sdk-pass".toCharArray());
         assertNotNull(mtlsFactory);

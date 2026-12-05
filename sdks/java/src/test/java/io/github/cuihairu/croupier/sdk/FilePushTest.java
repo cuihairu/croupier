@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * F：文件下发接收（hotpatch P1 传输层）——Java 实现测试。
+ * F: file push receive side (hotpatch P1 transport layer) -> Java implementation tests.
  */
 public class FilePushTest {
 

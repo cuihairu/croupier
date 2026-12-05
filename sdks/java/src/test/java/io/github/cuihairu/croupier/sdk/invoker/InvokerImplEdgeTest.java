@@ -18,9 +18,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * InvokerImpl 边缘路径补测：
- * 轮询线程中断、二次订阅的 startPolling 守卫、订阅回调抛错、
- * normalizeTaskEventType 的 null 类型归一。
+ * InvokerImpl edge path tests:
+ * polling thread interruption, the startPolling guard on a second subscribe,
+ * subscribe callbacks that throw, and normalizeTaskEventType's null type mapping.
  */
 @DisplayName("InvokerImpl polling and subscription edge paths")
 class InvokerImplEdgeTest {
@@ -67,7 +67,7 @@ class InvokerImplEdgeTest {
         assertTrue(firstPoll.await(5, TimeUnit.SECONDS), "poller never issued a request");
         assertTrue(first.await(5, TimeUnit.SECONDS), "first event never arrived");
 
-        // 第二个订阅者：轮询已启动，startPolling 守卫直接返回
+        // Second subscriber: polling already started, the startPolling guard returns right away
         CountDownLatch second = new CountDownLatch(1);
         invoker.streamTask(taskId).subscribe(new Subscriber<>() {
             @Override public void onSubscribe(Subscription s) { s.request(1); }
@@ -76,7 +76,7 @@ class InvokerImplEdgeTest {
             @Override public void onComplete() { }
         });
 
-        // 轮询线程在 500ms sleep 中被中断
+        // The polling thread is interrupted during its 500ms sleep
         Thread poller = awaitThreadByName("croupier-java-task-poller-" + taskId, 5000);
         assertNotNull(poller);
         poller.interrupt();

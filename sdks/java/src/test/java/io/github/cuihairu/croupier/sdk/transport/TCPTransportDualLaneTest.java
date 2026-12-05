@@ -1,9 +1,9 @@
 /**
- * 双车道派发（控制优先级）：业务洪峰下心跳依然可达。
+ * Dual-lane dispatch (control priority): heartbeats stay reachable under a business flood.
  *
- * <p>回归背景：业务/控制共队列时，业务 handler 洪峰打满队列 → 心跳被
- * fail-fast 拒绝 → Agent 判定会话死亡 → 过载升级为连接雪崩。
- * 双车道后控制消息（心跳/注册/drain）走独立单 worker 车道，永不拒绝。</p>
+ * <p>Regression background: with business and control sharing one queue, a handler flood fills
+ * the queue -> heartbeats fail-fast rejected -> agent declares the session dead -> overload
+ * escalates into a meltdown; dual lanes put control messages (heartbeat/register/drain) on a dedicated lane, never rejected.</p>
  */
 package io.github.cuihairu.croupier.sdk.transport;
 
@@ -76,7 +76,7 @@ class TCPTransportDualLaneTest {
     void heartbeatSurvivesBusinessSaturation() throws Exception {
         int port = server.getLocalPort();
         transport = new TCPTransport("127.0.0.1", port, 5000);
-        transport.setInboundWorkerCount(1); // 单业务 worker → 更易打满
+        transport.setInboundWorkerCount(1); // One business worker -> easier to saturate
         CountDownLatch businessStarted = new CountDownLatch(1);
         AtomicBoolean controlHandled = new AtomicBoolean(false);
         transport.setInboundListener((msgId, reqId, body) -> {
@@ -86,7 +86,7 @@ class TCPTransportDualLaneTest {
             }
             businessStarted.countDown();
             try {
-                Thread.sleep(3000); // 占住唯一业务 worker
+                Thread.sleep(3000); // Occupy the only business worker
             } catch (InterruptedException ignored) {
             }
             return new byte[0];
@@ -94,14 +94,14 @@ class TCPTransportDualLaneTest {
         transport.connect();
         acceptOne();
 
-        // 打满业务车道：worker 1 个 + 队列上限 4 → 连发 6 个业务请求
+        // Saturate the business lane: 1 worker + queue cap 4 -> send 6 business requests
         for (int reqId = 101; reqId <= 106; reqId++) {
             writeFrame(Protocol.MSG_INVOKE_REQUEST, reqId, new byte[0]);
         }
         assertTrue(businessStarted.await(2, TimeUnit.SECONDS),
             "business handler should have started");
 
-        // 业务饱和后立刻发心跳：控制车道必须照常处理并应答。
+        // Send a heartbeat right after business saturates: the control lane must still process and answer.
         writeFrame(Protocol.MSG_PROVIDER_HEARTBEAT_REQUEST, 2001, new byte[0]);
 
         boolean answered = false;

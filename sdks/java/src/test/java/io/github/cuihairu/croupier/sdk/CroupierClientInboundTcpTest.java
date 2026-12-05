@@ -1,7 +1,7 @@
 /**
- * 真实 TCP 链路的 Agent→Provider 入站调用测试（覆盖 attachInboundListener /
- * handleLocalRequest / handleInvokeRequest——此前全部测试用 FakeTransportClient，
- * instanceof TCPTransport 分支与入站 lambda 从未执行）。
+ * Agent->Provider inbound call tests over a real TCP link (covering attachInboundListener /
+ * handleLocalRequest / handleInvokeRequest; earlier tests all used FakeTransportClient, so the
+ * instanceof TCPTransport branch and the inbound lambda never ran).
  */
 package io.github.cuihairu.croupier.sdk;
 
@@ -53,10 +53,10 @@ class CroupierClientInboundTcpTest {
     private void acceptAndHandshake() throws IOException {
         server.setSoTimeout(10000);
         serverSide = server.accept();
-        serverSide.setSoTimeout(8000); // 读超时：断言失败时线程可退出
+        serverSide.setSoTimeout(8000); // Read timeout: the thread must be able to exit if the assertion fails
         in = new DataInputStream(serverSide.getInputStream());
         out = new DataOutputStream(serverSide.getOutputStream());
-        // 应答 ProviderConnectRequest。
+        // Answer ProviderConnectRequest.
         Protocol.ParsedMessage first = readFrame();
         handshakeLog = "first-frame=0x" + Integer.toHexString(first.msgId) + " reqId=" + first.reqId;
         System.err.println("[agent] " + handshakeLog);
@@ -85,7 +85,7 @@ class CroupierClientInboundTcpTest {
         config.setGameId("game-test");
         config.setEnv("development");
         config.setServiceId("java-inbound-tests");
-        config.setHeartbeatInterval(60); // 拉长心跳，避免与断言交错
+        config.setHeartbeatInterval(60); // Stretch the heartbeat so it does not interleave with assertions
         config.setTimeoutSeconds(5);
         return config;
     }
@@ -102,12 +102,12 @@ class CroupierClientInboundTcpTest {
                 calls.incrementAndGet();
                 return "echo:" + payload;
             });
-        // connect() 会同步等 ProviderConnectResponse——agent 线程先行。
+        // connect() waits synchronously for ProviderConnectResponse -> the agent thread goes first.
         Thread agent = new Thread(() -> {
             try {
                 acceptAndHandshake();
             } catch (Exception e) {
-                // 由主线程断言失败兜底
+                // Backed by a main-thread assertion failure
             }
         });
         agent.setDaemon(true);
@@ -151,7 +151,7 @@ class CroupierClientInboundTcpTest {
 
         Protocol.ParsedMessage resp = readFrame();
         assertEquals(6002, resp.reqId);
-        // 未注册函数回空体或错误 JSON——帧必须到达（连接存活）。
+        // An unregistered function returns an empty body or error JSON -> the frame must arrive (link alive).
         assertTrue(resp.body.length == 0 || new String(resp.body).contains("error"));
     }
 

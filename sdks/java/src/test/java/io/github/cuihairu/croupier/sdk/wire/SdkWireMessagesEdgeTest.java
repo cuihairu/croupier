@@ -1,6 +1,6 @@
 /**
- * SdkWireMessages 解码失败分支与 encode/writeMap 边界补测。
- * 每个 decode 的 catch (IOException) → IllegalArgumentException 路径。
+ * SdkWireMessages decode-failure branches and encode/writeMap edge tests.
+ * Each decode's catch (IOException) -> IllegalArgumentException path.
  */
 package io.github.cuihairu.croupier.sdk.wire;
 
@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @DisplayName("SdkWireMessages edge branches")
 class SdkWireMessagesEdgeTest {
 
-    /** 非法 protobuf：截断的 varint/字符串长度——触发各 decode 的 catch 分支。 */
+    /** Invalid protobuf: truncated varint/string lengths -> triggers each decode's catch branch. */
     private static final byte[] GARBAGE = {(byte) 0x0A, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF, 0x7F};
 
     @Test
@@ -40,7 +40,7 @@ class SdkWireMessagesEdgeTest {
 
     @Test
     void encodeInvokeResponseEmptyPayloadRoundTrip() {
-        // encode 空消息（encode() 的空 writer 分支）
+        // encode an empty message (encode()'s empty writer branch)
         byte[] encoded = SdkWireMessages.encodeInvokeResponse(new InvokeResponse(new byte[0]));
         InvokeResponse decoded = SdkWireMessages.decodeInvokeResponse(encoded);
         assertEquals(0, decoded.payload.length);
@@ -48,7 +48,7 @@ class SdkWireMessagesEdgeTest {
 
     @Test
     void mapFieldRoundTrip() {
-        // writeMap/readMapEntry：metadata 非空时经 encode→decode round-trip。
+        // writeMap/readMapEntry: metadata round-trips encode->decode when non-empty.
         Map<String, String> metadata = new LinkedHashMap<>();
         metadata.put("X-Game-ID", "demo");
         metadata.put("trace", "abc123");
@@ -63,7 +63,7 @@ class SdkWireMessagesEdgeTest {
 
     @Test
     void providerFunctionDescriptorViaConnectRequestRoundTrip() {
-        // descriptor 编解码为 private，经 ProviderConnectRequest 间接触达。
+        // descriptor codec is private; reached indirectly via ProviderConnectRequest.
         ProviderFunctionDescriptor descriptor = new ProviderFunctionDescriptor(
             "fn.y", "1.0.0", java.util.List.of("gm"), "summary", null, null, false,
             null, null, "player", "read", "", "", false, "", "safe", true, null);
@@ -91,7 +91,7 @@ class SdkWireMessagesEdgeTest {
         assertEquals("task-9", decoded.taskId);
     }
 
-    /** 追加 unknown field（field 99，length-delimited）——各 decoder 的 default->skipField 分支。 */
+    /** Appends an unknown field (field 99, length-delimited) -> each decoder's default->skipField branch. */
     private static byte[] withUnknownField(byte[] encoded) {
         byte[] extra = {(byte) 0xFA, 0x06, 0x03, 'x', 'y', 'z'}; // tag = (99<<3)|2 = 0x2FA → varint FA 06
         byte[] out = new byte[encoded.length + extra.length];
@@ -138,8 +138,8 @@ class SdkWireMessagesEdgeTest {
 
     @Test
     void invalidMapEntryBytesThrowFromReadMapEntry() {
-        // metadata 字段的 entry 内容本身非法（截断 varint 长度）——
-        // readMapEntry 自身的 catch 分支。
+        // The metadata field's entry content itself is invalid (truncated varint length) ->
+        // readMapEntry's own catch branch.
         byte[] badEntry = {(byte) 0x0A, (byte) 0xFF, (byte) 0xFF};
         byte[] framed = new byte[2 + badEntry.length];
         framed[0] = 0x22; // InvokeRequest field 4 (metadata), wire type 2

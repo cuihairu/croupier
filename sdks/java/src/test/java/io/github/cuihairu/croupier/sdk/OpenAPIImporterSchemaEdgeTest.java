@@ -10,7 +10,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * OpenAPIImporter jsonContentSchema / extractExtension / ImportOptions 边界补测。
+ * Edge tests for OpenAPIImporter jsonContentSchema / extractExtension / ImportOptions.
  */
 @DisplayName("OpenAPIImporter schema conversion edges")
 class OpenAPIImporterSchemaEdgeTest {
@@ -24,19 +24,19 @@ class OpenAPIImporterSchemaEdgeTest {
     @Test
     @DisplayName("jsonContentSchema：缺 content / 缺 application/json / 缺 schema / 空 schema 返回 null")
     void jsonContentSchemaMissingPartsReturnNull() throws Exception {
-        // holder 非 Map
+        // holder not a Map
         assertNull(jsonContentSchema("not-a-map"));
-        // 无 content
+        // no content
         assertNull(jsonContentSchema(Map.of("summary", "s")));
-        // content 无 application/json
+        // content without application/json
         assertNull(jsonContentSchema(Map.of("content", Map.of("text/plain", Map.of()))));
-        // application/json 无 schema
+        // application/json without schema
         assertNull(jsonContentSchema(Map.of("content",
             Map.of("application/json", Map.of("examples", Map.of())))));
-        // schema 为空 Map
+        // schema an empty Map
         assertNull(jsonContentSchema(Map.of("content",
             Map.of("application/json", Map.of("schema", Map.of())))));
-        // schema 只含未知关键字 → 结果为空 → null
+        // schema with only unknown keywords -> empty result -> null
         assertNull(jsonContentSchema(Map.of("content",
             Map.of("application/json", Map.of("schema", Map.of("x-vendor", "1"))))));
     }
@@ -57,7 +57,7 @@ class OpenAPIImporterSchemaEdgeTest {
         assertTrue(json.contains("\"type\":\"object\""));
         assertTrue(json.contains("a request body"));
         assertTrue(json.contains("\"name\""));
-        // 未声明 type 的属性默认 object
+        // Properties without a declared type default to object
         assertTrue(json.contains("\"meta\""));
         assertTrue(json.contains("untyped property"));
         assertTrue(json.contains("player name"));

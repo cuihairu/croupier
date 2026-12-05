@@ -19,9 +19,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * doServe 循环的两个未覆盖分支：
- * 1) 服务线程被中断 → InterruptedException → break 正常收尾（不视为服务失败）；
- * 2) 循环外异常（handlers 为 null 的 NPE）→ 外层 catch 包装为 Serving failed。
+ * Two uncovered branches of the doServe loop:
+ * 1) serving thread interrupted -> InterruptedException -> break and wrap up normally (not a serving failure);
+ * 2) exception outside the loop (NPE from null handlers) -> outer catch wraps it as Serving failed.
  */
 class CroupierClientImplServeInterruptionTest {
 
@@ -57,7 +57,7 @@ class CroupierClientImplServeInterruptionTest {
         return client;
     }
 
-    /** 找到正在执行 doServe lambda 的 commonPool 工作线程。 */
+    /** Finds the commonPool worker thread currently running the doServe lambda. */
     private static Thread findServeThread() {
         for (java.util.Map.Entry<Thread, StackTraceElement[]> entry : Thread.getAllStackTraces().entrySet()) {
             Thread thread = entry.getKey();
@@ -81,7 +81,7 @@ class CroupierClientImplServeInterruptionTest {
         try {
             CompletableFuture<Void> serving = client.serveAsync();
 
-            // 轮询等待异步任务真正进入服务循环（serving 置位）。
+            // Poll until the async task actually enters the serving loop (serving flag set).
             boolean servingReported = false;
             for (int i = 0; i < 100 && !servingReported; i++) {
                 servingReported = client.isServing();
@@ -101,18 +101,18 @@ class CroupierClientImplServeInterruptionTest {
             assertNotNull(serveThread, "serve loop thread should be discoverable");
             serveThread.interrupt();
 
-            // 中断只结束循环：future 正常完成，不算服务失败。
+            // The interrupt only ends the loop: the future completes normally, not a serving failure.
             assertDoesNotThrow(() -> serving.get(5, TimeUnit.SECONDS));
             assertFalse(client.isServing(), "serving flag should be cleared after interrupt");
 
-            // 吸收残留中断标记：向 commonPool 投递若干自清理任务，
-            // 落在被中断 worker 上的 sleep 会立刻抛出并清掉 interrupt 标志。
+            // Absorb the leftover interrupt flag: submit several self-cleaning tasks to commonPool;
+            // a sleep landing on the interrupted worker throws immediately and clears the flag.
             for (int i = 0; i < 2 * Runtime.getRuntime().availableProcessors(); i++) {
                 CompletableFuture.runAsync(() -> {
                     try {
                         Thread.sleep(2);
                     } catch (InterruptedException ignored) {
-                        // 自清理：抛出即清除当前线程中断标志
+                        // Self-cleaning: throwing clears the current thread's interrupt flag
                     }
                 });
             }
@@ -126,7 +126,7 @@ class CroupierClientImplServeInterruptionTest {
         Harness harness = new Harness();
         CroupierClientImpl client = connectedClient(harness, new ClientConfig("game", "svc"));
         try {
-            // handlers 为 null 时 handlers.size() 抛 NPE → 外层 catch → Serving failed
+            // With null handlers, handlers.size() throws NPE -> outer catch -> Serving failed
             Field handlersField = CroupierClientImpl.class.getDeclaredField("handlers");
             handlersField.setAccessible(true);
             handlersField.set(client, null);
@@ -134,7 +134,7 @@ class CroupierClientImplServeInterruptionTest {
             CompletableFuture<Void> serving = client.serveAsync();
             ExecutionException ex = assertThrows(ExecutionException.class,
                 () -> serving.get(5, TimeUnit.SECONDS));
-            // wrapAsyncFailure 会多层包装：沿因果链查找 Serving failed 语义。
+            // wrapAsyncFailure may wrap in layers: walk the cause chain for the Serving failed semantics.
             boolean foundServingFailure = false;
             for (Throwable t = ex; t != null; t = t.getCause()) {
                 if (t.getMessage() != null && t.getMessage().contains("Serving failed")) {
@@ -145,13 +145,13 @@ class CroupierClientImplServeInterruptionTest {
             assertTrue(foundServingFailure, "unexpected cause: " + ex.getCause());
 
         } finally {
-            // close() 会清理 handlers：无论断言结果如何，先恢复为空 map 再关闭。
+            // close() clears handlers: restore the empty map first, whatever the assertions do, then close.
             try {
                 Field handlersField = CroupierClientImpl.class.getDeclaredField("handlers");
                 handlersField.setAccessible(true);
                 handlersField.set(client, new java.util.concurrent.ConcurrentHashMap<>());
             } catch (ReflectiveOperationException ignored) {
-                // 恢复失败时 close 可能抛 NPE，测试主体结果不受影响
+                // If restore fails, close may throw NPE; the test body's result is unaffected
             }
             assertDoesNotThrow(client::close);
         }

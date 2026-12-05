@@ -12,16 +12,16 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * CR-FIX-05 跨 SDK 行为级契约 golden 向量测试（Java SDK 面）。
- * 读取 proto/contracts/golden_vectors.json（语言中立字节向量），断言本 SDK 的
- * Protocol.newMessage 产出与向量 frame 逐字节一致，且 parseMessage 能还原。
+ * CR-FIX-05 cross-SDK behavioral contract golden vector tests (Java SDK face).
+ * Reads proto/contracts/golden_vectors.json (language-neutral byte vectors) and asserts this
+ * SDK's Protocol.newMessage output matches the vector frame byte for byte, parseMessage round-trips.
  */
 class GoldenVectorsTest {
 
     private static final Path REPO = Path.of("..", "..");
     private static final Path GOLDEN = REPO.resolve(Path.of("proto", "contracts", "golden_vectors.json"));
 
-    // 最小 JSON 解析（golden 文件结构固定，避免引入额外测试依赖）。
+    // Minimal JSON parsing (the golden file structure is fixed; avoids extra test dependencies).
     @SuppressWarnings("unchecked")
     private static Map<String, Object> parseJson(String json) {
         JsonParser p = new JsonParser(json);
@@ -82,7 +82,7 @@ class GoldenVectorsTest {
         }
     }
 
-    // 极简递归下降 JSON 解析器（仅支持对象/字符串/数字，golden 文件够用）。
+    // Tiny recursive-descent JSON parser (objects/strings/numbers only; enough for the golden file).
     private static final class JsonParser {
         private final String s;
         private int i;
