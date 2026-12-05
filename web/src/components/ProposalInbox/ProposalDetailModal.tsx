@@ -14,7 +14,7 @@ import {
 
 const { Paragraph } = Typography;
 
-/** 提案详情弹窗：元信息 Descriptions + 诊断表（数据由主页拉取注入）。 */
+/** The proposal detail modal: a metadata Descriptions plus a diagnostics table (data is fetched and injected by the home page). */
 export default function ProposalDetailModal({
   open,
   proposal,

@@ -2,11 +2,11 @@ import { Alert, Collapse, Steps } from 'antd';
 import { useIntl } from '@umijs/max';
 
 /**
- * 页面工作台工作流引导（GUX-015：说明与文案收敛）。
+ * Workflow guidance for the page workbench (GUX-015: copy and explanation consolidation).
  *
- * 此前整卡 Steps + 常驻 warning Alert 默认全量展开，与函数目录首屏引导
- * 构成「重复引导」。现整体折叠为默认收起的按需帮助：标题行常驻（一眼可知
- * 在哪问），四步流程与「只有 Proposal 需要处理才补语义」的提醒按需展开。
+ * The whole-card Steps plus the persistent warning Alert used to be fully expanded by default, duplicating the
+ * first-screen guidance of the function catalog with "repeated guidance". It is now collapsed into on-demand help that is closed by default: the title row stays visible (so it is obvious at a glance
+ * where to ask), and the four-step flow plus the "add semantics only when a Proposal needs handling" reminder expand on demand.
  */
 export default function PageWorkflowGuide() {
   const intl = useIntl();
