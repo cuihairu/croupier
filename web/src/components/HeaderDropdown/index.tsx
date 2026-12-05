@@ -21,7 +21,7 @@ export type HeaderDropdownProps = {
 
 const HeaderDropdown: React.FC<HeaderDropdownProps> = ({ overlayClassName: cls, ...restProps }) => {
   const { styles } = useStyles();
-  // antd 6：overlayClassName 已废弃，迁移到 classNames.root（与内置样式合并）。
+  // antd 6: overlayClassName is deprecated; migrate to classNames.root (merged with the built-in styles).
   return <Dropdown classNames={{ root: classnames(cls, styles.dropdown) }} {...restProps} />;
 };
 
