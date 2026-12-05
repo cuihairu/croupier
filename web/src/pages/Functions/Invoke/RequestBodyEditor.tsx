@@ -14,16 +14,16 @@ interface RequestBodyEditorProps {
   formValues: FormValues;
   formRef: React.RefObject<SchemaFormRendererHandle>;
   onModeChange: (mode: 'form' | 'json') => void;
-  /** SUI-018：显式填入示例模板（default > example > enum 首项 > 类型占位），
-   * 同时应用到表单与 JSON 编辑器；无 schema（idle/unavailable）时按钮禁用。 */
+  /** SUI-018: explicitly fills in example templates (default > example > first enum item > type placeholder),
+   * applying to both the form and the JSON editor; the button is disabled when there is no schema (idle/unavailable). */
   onFillExamples: () => void;
   onRawJsonChange: (value: string) => void;
   onFormValuesChange: (values: FormValues) => void;
   onFormat: () => void;
 }
 
-/** SUI-017：结构化表单只能表达对象根；根数组/标量不提供表单页签，
- * 编辑与提交都走原始 JSON，保证根值类型经往返不变。 */
+/** SUI-017: the structured form can only express an object root; root arrays/scalars get no form tab,
+ * both editing and submission go through the raw JSON, keeping the root value type unchanged across round trips. */
 function formTabAvailable(formState: FormSchemaState): boolean {
   return (
     formState.status === 'ready' &&

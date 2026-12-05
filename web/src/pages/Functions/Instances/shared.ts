@@ -2,8 +2,8 @@ import type { FunctionDescriptor } from '@/services/api/functions';
 import type { FunctionInstance } from '@/services/api';
 import { parseInputSchema, type JSONSchemaType } from '@/utils/json';
 
-// 从 descriptor 提取输入 JSON Schema：兼容顶层 inputSchema（字符串/对象）与
-// descriptor.input / openapiSpec.requestBody.content[...].schema 嵌套形态。
+// Extracts the input JSON Schema from a descriptor: handles the top-level inputSchema (string/object) and
+// the descriptor.input / openapiSpec.requestBody.content[...].schema nested shapes.
 export function resolveDescriptorSchema(
   descriptor?: FunctionDescriptor | null,
 ): JSONSchemaType | null {
