@@ -1,4 +1,4 @@
-// pages.analyticsPayments.* — Analytics/Payments 支付分析
+// pages.analyticsPayments.* - Analytics/Payments payment analytics
 export default {
   'pages.analyticsPayments.button.exportCsv': 'Export CSV',
   'pages.analyticsPayments.button.exportDimCsv': 'Export {name} CSV',
