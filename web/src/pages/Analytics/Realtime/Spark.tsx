@@ -1,13 +1,13 @@
 import React from 'react';
 import { theme as antdTheme } from 'antd';
 
-/** sparkline 绘制高度；StatCard 的无数据占位与其同高以保持卡片等高。 */
+/** The sparkline drawing height; StatCard's no-data placeholder matches it to keep cards equal-height. */
 export const SPARK_HEIGHT = 40;
 
-/** 趋势 sparkline。 */
+/** The trend sparkline. */
 export const Spark: React.FC<{ data: [number, number][] }> = ({ data }) => {
   const { token } = antdTheme.useToken();
-  // viewBox + 100% 宽度：折线随卡片自适应，不再以固定 240px 溢出窄卡片。
+  // viewBox + 100% width: the line adapts to the card instead of overflowing narrow cards at a fixed 240px.
   const w = 240,
     h = SPARK_HEIGHT,
     p = 3;
