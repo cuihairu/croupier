@@ -3,8 +3,8 @@ import { Alert, Input, Modal, Select, Space } from 'antd';
 import { useIntl } from '@umijs/max';
 import type { OpenAPISourceOperation } from '@/services/api/openapi';
 
-/** Provider binding 弹窗：选择已注册函数 + 可选 providerId/bindingId，
- * 表单值由页面持有（受控），保存经回调上抛。 */
+/** The provider binding modal: pick a registered function + optional providerId/bindingId,
+ * form values are held by the page (controlled), and saving is raised through a callback. */
 export default function BindingModal({
   open,
   operation,
@@ -70,7 +70,7 @@ export default function BindingModal({
               'httpConnector 需要 allowlist、SecretRef、超时/重试和审计策略后才能开放。',
           })}
         />
-        {/* antd 6 废弃 Input.addonBefore：前缀改为 Space.Compact 的相邻兄弟节点 */}
+        {/* antd 6 deprecates Input.addonBefore: the prefix becomes an adjacent sibling node of Space.Compact */}
         <Space.Compact>
           bindingId
           <Input value={bindingId} onChange={(event) => onBindingIdChange(event.target.value)} />

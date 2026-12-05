@@ -5,8 +5,8 @@ import { CloudUploadOutlined } from '@ant-design/icons';
 import { FormattedMessage, useIntl } from '@umijs/max';
 import type { SourceModalMode } from './shared';
 
-/** 上传/更新 OpenAPI Source 弹窗：文件上传 + JSON 粘贴，
- * 表单值由页面持有（受控），提交/取消经回调上抛。 */
+/** The upload/update OpenAPI Source modal: file upload + JSON paste,
+ * form values are held by the page (controlled), and submit/cancel are raised through callbacks. */
 export default function SourceModal({
   open,
   mode,
@@ -90,7 +90,7 @@ export default function SourceModal({
                 },
           )}
         />
-        {/* antd 6 废弃 Input.addonBefore：前缀改为 Space.Compact 的相邻兄弟节点 */}
+        {/* antd 6 deprecates Input.addonBefore: the prefix becomes an adjacent sibling node of Space.Compact */}
         <Space.Compact>
           name
           <Input
