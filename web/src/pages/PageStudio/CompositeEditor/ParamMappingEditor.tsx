@@ -14,13 +14,13 @@ export type InputAssignment = {
   sourceNodeId?: string;
   field?: string;
   value?: unknown;
-  /** 缺省兜底（U8）：上游字段缺失/null 时使用的字面量（编译为 transform default）。 */
+  /** Default fallback (U8): the literal used when an upstream field is missing/null (compiles to a transform default). */
   defaultValue?: unknown;
 };
 
 type ParamInfo = { name: string; required: boolean };
 
-/** 来源区块（其他节点）可用字段：fn* 用 outputSchema，staticForm 用 staticSchema。 */
+/** Fields available to source blocks (other nodes): fn* uses outputSchema, staticForm uses staticSchema. */
 function fieldsOf(node: PageNode | undefined, fnById: Map<string, FunctionDescriptor>): string[] {
   if (!node) return [];
   if (node.type === 'staticForm') {
@@ -44,7 +44,7 @@ function fieldsOf(node: PageNode | undefined, fnById: Map<string, FunctionDescri
   }
 }
 
-/** 显式参数映射编辑器（P0）：每个参数 ← 来源区块.字段 / 固定值；未列出 = 自动。 */
+/** The explicit parameter mapping editor (P0): each parameter <- source block.field / a fixed value; unlisted = auto. */
 export default function ParamMappingEditor({
   fn,
   nodes,
@@ -89,7 +89,7 @@ export default function ParamMappingEditor({
     [nodes, fnById, selfId],
   );
 
-  // V5：表达式补全上下文（页面变量 + 各变量路径树；排除自身防自引用）
+  // V5: the expression completion context (page variables + each variable's path tree; self is excluded to prevent self-reference)
   const exprVariables = useMemo(
     () => buildExprVariables(nodes.filter((n) => n.id !== selfId)),
     [nodes, selfId],

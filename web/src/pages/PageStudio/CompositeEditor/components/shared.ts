@@ -3,8 +3,8 @@ import type { FunctionDescriptor } from '@/services/api/functions';
 import { localizedText } from '@/utils/localizedText';
 import type { JSONSchema } from '@/types/dashboard';
 
-/** functionId 只读展示 + 通用字段（标题/宽度/自动执行）的公共 schema 片段。 */
-/** functionId 全量可换绑（当前 scope 所有函数）。 */
+/** The common schema fragment for the read-only functionId display + general fields (title/width/auto-run). */
+/** The functionId is fully re-bindable (all functions in the current scope). */
 export function commonFnSchema(
   fn: FunctionDescriptor | undefined,
   allFns: FunctionDescriptor[],
@@ -53,8 +53,8 @@ export function spanSchema() {
   };
 }
 
-/** U10 区块级条件显示（format:'condition' → PropsPanel 分桶渲染
- * ConditionEditor，不走 rjsf 默认对象表单）。 */
+/** U10 block-level conditional display (format:'condition' -> PropsPanel buckets rendering to
+ * ConditionEditor instead of the rjsf default object form). */
 export function visibleWhenSchema() {
   return {
     type: 'object',
@@ -66,8 +66,8 @@ export function visibleWhenSchema() {
   };
 }
 
-/** U9 refreshOn 级联失败策略：上游依赖执行失败时本区块的行为
- * （clear 清空数据 / keep 保留旧数据 / pause 停止级联并提示，缺省）。 */
+/** U9 refreshOn cascade failure policy: what this block does when an upstream dependency fails
+ * (clear empties the data / keep retains the old data / pause stops the cascade and prompts; the default). */
 export function cascadePolicySchema() {
   const t = getIntl().formatMessage;
   return {
