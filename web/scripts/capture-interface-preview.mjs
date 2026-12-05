@@ -79,7 +79,7 @@ async function goto(page, route, name) {
 }
 
 // The invoke workbench renders one antd Select for the function (placeholder
-// 选择已注册函数 until loaded) and a schema form whose labels are the
+// "select a registered function" until loaded) and a schema form whose labels are the
 // descriptor's property names.
 async function pickFunction(page, needle) {
   const combo = page.locator('.ant-select').filter({ hasText: /选择已注册函数|·/ }).first();
@@ -114,8 +114,8 @@ async function pickFunction(page, needle) {
   }
 }
 
-// The request body editor opens on the 原始 JSON tab; the schema form (and
-// its labelled fields) mounts only after switching to the Schema 表单 tab.
+// The request body editor opens on the raw JSON tab; the schema form (and
+// its labelled fields) mounts only after switching to the Schema form tab.
 async function ensureSchemaTab(page) {
   const tab = page.getByRole('tab', { name: /Schema 表单/ }).first();
   if (await tab.count()) {
@@ -149,7 +149,7 @@ async function sendAndWait(page, waitText) {
 }
 
 // Approval-gated functions do NOT render a result card: the invoke returns
-// approvalRequired and the page switches to the 审批中 alert banner instead
+// approvalRequired and the page switches to the pending-approval alert banner instead
 // (src/pages/Functions/Invoke/index.tsx renders pendingApproval as an Alert).
 async function sendForApproval(page, waitText) {
   await page.getByRole('button', { name: /发\s*送|Send/ }).first().click();
@@ -215,7 +215,7 @@ async function main() {
   try {
     await page.goto('/functions/catalog', { waitUntil: 'domcontentloaded', timeout: 30000 });
     await settle(page, '/functions/catalog');
-    // The summary counts (可装配函数 / 总数) load asynchronously after the
+    // The summary counts (assemblable functions / total) load asynchronously after the
     // descriptor fetch; wait for the table's result count to reach the demo's
     // 19 (settle() only checks DOM node count and can shoot before data lands).
     await page.locator('text=当前结果 19 个函数').first().waitFor({ state: 'visible', timeout: 30000 });
@@ -239,7 +239,7 @@ async function main() {
     await shot(page, '04a-invoke-form');
     await sendAndWait(page, '响应');
     // The response card sits below the fold; scroll the last form field to
-    // the top so the 成功 badge and the structured result are in frame
+    // the top so the success badge and the structured result are in frame
     // (matches the guide's framing: form bottom + response card).
     await page.locator('#root_templateId').last().scrollIntoViewIfNeeded();
     await page.waitForTimeout(400);
@@ -249,7 +249,7 @@ async function main() {
   }
 
   // 05: approval-gated flow (player.delete needs approval before executing;
-  // the page switches to the 审批中 alert banner with a ticket number)
+  // the page switches to the pending-approval alert banner with a ticket number)
   try {
     await pickFunction(page, 'player.delete');
     await ensureSchemaTab(page);

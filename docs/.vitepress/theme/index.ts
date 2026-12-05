@@ -4,9 +4,10 @@ import ArchitectureDiagram from "./ArchitectureDiagram.vue";
 import "../styles/index.scss";
 import "./custom.css";
 
-// 首页界面轮播不再走 Layout 插槽：按 2026-10-22 用户令，「界面预览」条目
-// 移到「What is Croupier / 什么是 Croupier」分组下方，由 index.md /
-// zh/index.md 的 <HomeCarousel /> 直接落位。此处仅做全局注册供 markdown 使用。
+// The home carousel no longer goes through the Layout slot: per the
+// 2026-10-22 owner directive, the "Interface Preview" entry moved under the
+// "What is Croupier" group, and index.md / zh/index.md host <HomeCarousel />
+// directly. This file only registers it globally for markdown use.
 export default {
   ...DefaultTheme,
   enhanceApp({ app }) {

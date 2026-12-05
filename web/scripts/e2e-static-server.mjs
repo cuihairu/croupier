@@ -145,9 +145,9 @@ http
       return;
     }
 
-    // SPA fallback：请求路径在 dist 中不是真实文件时回退 index.html。
-    // 注意 pageKey 形如 operation--mail.send（含点），不能只看扩展名，
-    // 必须检查文件是否真实存在。
+    // SPA fallback: when the request path is not a real file under dist,
+    // fall back to index.html. Note pageKey looks like operation--mail.send
+    // (contains dots); check that the file really exists, not just the extension.
     let candidate = path.join(root, pathname);
     if (
       !candidate.startsWith(root) ||

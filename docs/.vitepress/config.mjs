@@ -14,7 +14,7 @@ export default withMermaid(
     // are deliberately not published, but stay reachable in the repo). An
     // unknown dead link = red build.
     ignoreDeadLinks: [/\/review\//, /\/archive\//],
-    // 2026-10-20 用户令：英文内页必须上线，撤除 srcExclude（review/archive 仍藏）
+    // 2026-10-20 owner directive: English pages must ship, drop srcExclude (review/archive stay hidden)
     srcExclude: ["archive/**", "review/**", "zh/review/**"],
     head: sharedHead,
     base: "/croupier/",
