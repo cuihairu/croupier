@@ -1,4 +1,4 @@
-// component.pageRenderer.* — Operation/Task/Report 渲染器与模板
+// component.pageRenderer.* - Operation/Task/Report renderers and templates
 export default {
   'component.pageRenderer.activityConfig.pageSubtitle':
     'Business template · Activity list / Config versions / Publish / Rollback',

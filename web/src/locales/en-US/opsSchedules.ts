@@ -1,4 +1,4 @@
-// pages.opsSchedules.* — Ops/Schedules 计划任务
+// pages.opsSchedules.* - Ops/Schedules scheduled tasks
 export default {
   'pages.opsSchedules.action.create': 'New Schedule',
   'pages.opsSchedules.action.delete': 'Delete',

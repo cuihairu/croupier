@@ -1,4 +1,4 @@
-// pages.opsDBMonitor.* — Ops/DBMonitor 数据库监控
+// pages.opsDBMonitor.* - Ops/DBMonitor database monitoring
 export default {
   'pages.opsDBMonitor.action.delete': 'Delete',
   'pages.opsDBMonitor.action.edit': 'Edit',

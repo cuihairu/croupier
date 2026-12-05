@@ -1,4 +1,4 @@
-// 聚合 zh-CN 全部命名空间文件（umi 只发现根级 zh-CN.ts，子目录必须在此显式接线）
+// Aggregates all zh-CN namespace files (umi only discovers the root-level zh-CN.ts; subdirectory files must be wired up explicitly here)
 import adminLogs from './zh-CN/adminLogs';
 import analyticsBehavior from './zh-CN/analyticsBehavior';
 import analyticsInvocations from './zh-CN/analyticsInvocations';

@@ -1,4 +1,4 @@
-// 公共 GameSelector 游戏选择器
+// Shared GameSelector game selector
 export default {
   'component.gameSelector.activeAliasFallback': 'No game selected',
   'component.gameSelector.envEmptyHint': 'No environments available',

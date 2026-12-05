@@ -1,4 +1,4 @@
-// 公共 PageWorkflowGuide
+// Shared PageWorkflowGuide
 export default {
   'component.pageWorkflowGuide.cardTitle': 'Build a complete page: the only default path',
   'component.pageWorkflowGuide.notice':

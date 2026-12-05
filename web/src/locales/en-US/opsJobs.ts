@@ -1,4 +1,4 @@
-// pages.opsJobs.* — Ops/Jobs 任务列表页
+// pages.opsJobs.* - Ops/Jobs task list page
 export default {
   'pages.opsJobs.action.cancel': 'Cancel',
   'pages.opsJobs.action.viewDetail': 'View Details',

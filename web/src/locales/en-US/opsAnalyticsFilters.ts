@@ -1,4 +1,4 @@
-// pages.opsAnalyticsFilters.* — Ops/AnalyticsFilters 筛选器
+// pages.opsAnalyticsFilters.* - Ops/AnalyticsFilters filters
 export default {
   'pages.opsAnalyticsFilters.action.load': 'Load',
   'pages.opsAnalyticsFilters.action.save': 'Save',

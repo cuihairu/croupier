@@ -1,4 +1,4 @@
-// pages.opsAlerts.* — Ops/Alerts 告警中心与规则 Tab
+// pages.opsAlerts.* - the Ops/Alerts alert center and rules tab
 export default {
   // Risk event workflow (risk-control-panel-design.md §3.3)
   'pages.opsAlerts.column.handleStatus': 'Handling',

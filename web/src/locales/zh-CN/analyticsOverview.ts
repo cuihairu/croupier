@@ -1,4 +1,4 @@
-// pages.analyticsOverview.* — Analytics/Overview 概览
+// pages.analyticsOverview.* -- Analytics/Overview overview
 export default {
   'pages.analyticsOverview.button.export': '导出',
   'pages.analyticsOverview.retention.pending': '待成熟',

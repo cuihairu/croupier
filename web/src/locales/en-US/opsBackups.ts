@@ -1,4 +1,4 @@
-// pages.opsBackups.* — Ops/Backups 备份
+// pages.opsBackups.* - Ops/Backups backups
 export default {
   'pages.opsBackups.action.create': 'Create Backup',
   'pages.opsBackups.action.delete': 'Delete',

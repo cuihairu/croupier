@@ -1,4 +1,4 @@
-// 公共 SchemaFormRenderer
+// Shared SchemaFormRenderer
 export default {
   'component.schemaFormRenderer.branch.degraded':
     'Polymorphic branches cannot be resolved: {reason}. Structured forms do not guess semantics — edit the full request JSON below; submission still goes through this page binding execution and schema validation.',

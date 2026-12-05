@@ -311,7 +311,7 @@ export default {
   'pages.systemSiteSettings.appearance.systemHint':
     'In follow-system mode the interface switches live when the OS toggles light/dark (within the current palette)',
 
-  // 运维/系统维护（OPEN-ISSUES #52）
+  // Ops/system maintenance (OPEN-ISSUES #52)
   'pages.systemSiteSettings.maintenance.buildTime': 'Build Time',
   'pages.systemSiteSettings.maintenance.checkNow': 'Check for Updates',
   'pages.systemSiteSettings.maintenance.docs': 'Docs (About)',

@@ -1,4 +1,4 @@
-// pages.devHotpatches.* — Dev/Hotpatches 热修复页
+// pages.devHotpatches.* -- Dev/Hotpatches hotfix page
 export default {
   'pages.devHotpatches.action.approve': '提交审批',
   'pages.devHotpatches.action.create': '创建热更单',

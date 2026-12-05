@@ -1,4 +1,4 @@
-// Dev / CI-CD 集成页文案（OPEN-ISSUES #58 批 2）
+// Dev / CI-CD integration page copy (OPEN-ISSUES #58 batch 2)
 export default {
   'pages.devCicd.intro':
     '接入外部 CI/CD 系统（Jenkins / GitLab CI / GitHub Actions / 自定义 REST），触发构建并集中查看打包记录；构建状态也可由外部系统经 webhook 回写。',

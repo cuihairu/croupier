@@ -1,4 +1,4 @@
-// pages.pageStudio.* — PageStudio 编辑器/组件模板/保存弹窗
+// pages.pageStudio.* - PageStudio editors/component templates/save modal
 export default {
   'pages.pageStudio.action.refresh': 'Refresh',
   'pages.pageStudio.advancedPanel.label':

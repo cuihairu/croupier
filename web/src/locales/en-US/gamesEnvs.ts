@@ -1,4 +1,4 @@
-// GamesEnvs 游戏环境
+// GamesEnvs game environments
 export default {
   'pages.gamesEnvs.action.add': 'Add Env',
   'pages.gamesEnvs.action.addGame': 'Add Game',

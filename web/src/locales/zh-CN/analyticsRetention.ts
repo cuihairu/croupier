@@ -1,4 +1,4 @@
-// pages.analyticsRetention.* — Analytics/Retention 留存
+// pages.analyticsRetention.* -- Analytics/Retention retention
 export default {
   'pages.analyticsRetention.button.exportCsv': '导出 CSV',
   'pages.analyticsRetention.button.query': '查询',

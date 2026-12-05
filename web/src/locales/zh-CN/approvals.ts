@@ -1,4 +1,4 @@
-// pages.approvals.* — Approvals 审批中心
+// pages.approvals.* -- Approvals approval center
 export default {
   'pages.approvals.button.approve': '通过',
   'pages.approvals.button.auditActor': '查看审计（申请人）',

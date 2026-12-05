@@ -1,4 +1,4 @@
-// pages.openapiSources.* — OpenAPISources 页
+// pages.openapiSources.* - OpenAPISources pages
 export default {
   'pages.openapiSources.alert.notUi.description':
     'Uploading an OpenAPI Source immediately generates FunctionContract material, component templates, and page proposals; contracts without a runtime executor stay unbound (publishable, but execution is blocked), a same-name runtime registration binds them automatically, and a different-name function can be bound in the editor drawer or on this page. UI, menu, route, and renderer private fields in the document are still rejected by the backend.',

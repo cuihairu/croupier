@@ -1,4 +1,4 @@
-// component.resourceRenderer.* — PageRenderer/ResourcePageRenderer 渲染兜底文案
+// component.resourceRenderer.* - PageRenderer/ResourcePageRenderer render fallback copy
 export default {
   'component.resourceRenderer.action.failed': 'Action failed',
   'component.resourceRenderer.action.previewBlocked':

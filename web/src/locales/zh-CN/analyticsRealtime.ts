@@ -1,4 +1,4 @@
-// pages.analyticsRealtime.* — Analytics/Realtime 实时看板
+// pages.analyticsRealtime.* -- Analytics/Realtime realtime dashboard
 export default {
   'pages.analyticsRealtime.alert.streamError': '实时流连接异常',
   'pages.analyticsRealtime.alert.streamInfo':

@@ -1,4 +1,4 @@
-// GamesManage 游戏管理
+// GamesManage game management
 export default {
   'pages.gamesManage.title': 'Games',
   'pages.gamesManage.page.subTitle':

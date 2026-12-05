@@ -1,4 +1,4 @@
-// 公共 MergeConflictModal 合并冲突弹窗
+// Shared MergeConflictModal merge-conflict modal
 export default {
   'component.mergeConflictModal.customJsonInvalid': 'Invalid custom JSON for field {field}',
   'component.mergeConflictModal.customJsonPlaceholder': 'Enter valid JSON',

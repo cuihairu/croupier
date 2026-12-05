@@ -1,4 +1,4 @@
-// component.proposalInbox.* — ProposalInbox 面板与列
+// component.proposalInbox.* - ProposalInbox panel and columns
 export default {
   'component.proposalInbox.column.action.customize': 'Customize',
   'component.proposalInbox.column.action.customizeConfirm':
