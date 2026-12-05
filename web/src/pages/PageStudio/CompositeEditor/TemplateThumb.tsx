@@ -2,10 +2,10 @@ import React from 'react';
 import type { PageNode } from './model';
 
 /**
- * 模板结构缩略图：PageNode[] → 轻量线框（纯 div，类名 tpl-thumb-* 供测试定位）。
- * 设计取舍：不实例化真实组件（数十张卡片实时渲染 antd 代价过高），
- * 结构语义即可传达模板形态——表格=表头+行线、表单=标签/输入行、
- * 按钮=圆角小块、弹窗=紫色框+内部表单行、容器=嵌套框。宽度按 span 占比。
+ * Template structure thumbnails: PageNode[] -> lightweight wireframes (pure divs, class names tpl-thumb-* for test targeting).
+ * Design tradeoff: no real components are instantiated (rendering antd live for dozens of cards costs too much);
+ * structure semantics alone conveys the template shape -- table = header + row lines, form = label/input rows,
+ * button = rounded block, modal = purple frame + inner form rows, container = nested frame. Widths follow span share.
  */
 
 const BOX_GAP = 3;
@@ -83,7 +83,7 @@ function NodeThumb({ node }: { node: PageNode }) {
       </div>
     );
   }
-  // fnTable（表头+行线）/ fnForm、staticForm、fnFields（标签/输入行）
+  // fnTable (header + row lines) / fnForm, staticForm, fnFields (label/input rows)
   const isTable = node.type === 'fnTable';
   const cls = isTable
     ? 'tpl-thumb__table'
@@ -98,7 +98,7 @@ function NodeThumb({ node }: { node: PageNode }) {
   );
 }
 
-/** 缩略图容器：根级节点按序铺开，超过 4 个显示 +N 溢出标记。 */
+/** The thumbnail container: root-level nodes laid out in order; beyond 4 an overflow "+N" badge shows. */
 export default function TemplateThumb({ tree }: { tree: PageNode[] }) {
   if (!tree.length) return null;
   return (

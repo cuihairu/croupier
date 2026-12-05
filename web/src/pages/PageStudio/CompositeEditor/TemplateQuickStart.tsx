@@ -16,19 +16,19 @@ const { Text, Title } = Typography;
 type QuickStartTemplate = ComponentTemplateDTO & { tree?: PageNode[] };
 
 /**
- * 从模板开始（空白画布引导）：列出组合模板，点击即实例化为
- * 初始页面；「从空白开始」切换到空画布自主搭建（可再返回）。
- * 单节点模板同样可作起点（D1：单区块组合页合法）。
+ * Start from a template (the blank-canvas onboarding): lists composite templates; clicking one instantiates it as
+ * the initial page; "start from blank" switches to an empty canvas for free-form building (with a way back).
+ * Single-node templates work as a starting point too (D1: a single-block composite page is legal).
  */
 export default function TemplateQuickStart({
   templates,
   onPick,
   onStartBlank,
 }: {
-  /** 外部已加载的模板（测试/复用）；未提供则自行拉取。 */
+  /** Templates already loaded externally (tests/reuse); when absent, fetch them here. */
   templates?: QuickStartTemplate[];
   onPick: (nodes: PageNode[], tpl: QuickStartTemplate, dangling?: DanglingTemplateRef[]) => void;
-  /** 「从空白开始」：切换到空白画布（根落区拖入/左栏点击自主搭建）。 */
+  /** "Start from blank": switch to the empty canvas (drag into the root drop zone or click in the left panel to build). */
   onStartBlank?: () => void;
 }) {
   const intl = useIntl();
