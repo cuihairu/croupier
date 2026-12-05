@@ -8,8 +8,9 @@
 #   1. Boot server (sqlite) + agent (demo-game scope) + demo-game (seed 7).
 #   2. Provider registration: demo-game's function surface (34 base + DGR
 #      extensions) lands in the scoped registry via agent → server.
-#   3. Publish closure: PUT draft (fixture exported from the player-manage
-#      TSX template) → publish → published snapshot serves the console.
+#   3. Publish closure: PUT draft (fixtures exported from the five gameOps
+#      TSX templates, DGR-007) → publish → published snapshots serve the
+#      console; each page's list binding executes against the demo store.
 #   4. Binding execution over the published page: list / create / detail
 #      against the demo store with authoritative re-reads.
 #   5. Exactly-once across restart: kill demo-game, restart on the same DSN,
@@ -163,6 +164,59 @@ BINDINGS=$(jq '.page.bindings | length' "$WORK/console-page.json")
 assert_eq "console snapshot bindings" 11 "$BINDINGS"
 jq -e '.page.title["zh-CN"] == "玩家管理"' "$WORK/console-page.json" > /dev/null \
   && ok "console snapshot localized title" || fail "console snapshot localized title"
+
+# --- 7b. Publish closure for the four remaining template fixtures (DGR-007) ---
+# Same chain per template: PUT draft (fixture exported from the TSX template,
+# drift-locked by web/src/components/PageRenderer/templates/__tests__/
+# gameOpsPagespecFixtures.test.ts) -> publish -> console snapshot serves it.
+publish_fixture() { # $1 = fixture name, $2 = pageKey, $3 = zh title
+  local name="$1" key="$2" zh="$3"
+  jq -c '. + {draftRevision: 0}' "$SCRIPT_DIR/fixtures/demo-game/$name.pagespec.json" \
+    > "$WORK/save-$name.json"
+  local code
+  code=$(curl -s -o "$WORK/saved-$name.json" -w "%{http_code}" -X PUT "${AUTH[@]}" \
+    "$SERVER_URL/api/v1/pages/$key" -H "Content-Type: application/json" \
+    --data-binary "@$WORK/save-$name.json")
+  assert_eq "PUT draft ($name)" 200 "$code"
+  local rev
+  rev=$(jq -r '.draftRevision // empty' "$WORK/saved-$name.json")
+  [ -n "$rev" ] || { fail "no draftRevision in save response ($name)"; cat "$WORK/saved-$name.json"; return; }
+  code=$(curl -s -o "$WORK/publish-$name.json" -w "%{http_code}" -X POST "${AUTH[@]}" \
+    "$SERVER_URL/api/v1/pages/$key/publish" -H "Content-Type: application/json" \
+    -d "{\"draftRevision\": $rev}")
+  assert_eq "POST publish ($name)" 200 "$code"
+  jq -e '.published == true' "$WORK/publish-$name.json" > /dev/null \
+    || { fail "publish did not report published=true ($name)"; cat "$WORK/publish-$name.json"; }
+  # Published snapshot serves the console with the fixture's own shape.
+  curl -s "${AUTH[@]}" "$SERVER_URL/api/v1/console/pages/$key" > "$WORK/console-$name.json"
+  jq -e --arg k "$key" '.page.pageKey == $k' "$WORK/console-$name.json" > /dev/null \
+    || { fail "console snapshot pageKey ($name)"; cat "$WORK/console-$name.json"; }
+  local want got
+  want=$(jq '.bindings | length' "$SCRIPT_DIR/fixtures/demo-game/$name.pagespec.json")
+  got=$(jq '.page.bindings | length' "$WORK/console-$name.json")
+  assert_eq "console snapshot bindings ($name)" "$want" "$got"
+  jq -e --arg t "$zh" '.page.title["zh-CN"] == $t' "$WORK/console-$name.json" > /dev/null \
+    || { fail "console snapshot localized title ($name)"; cat "$WORK/console-$name.json"; }
+}
+publish_fixture "mail-compensation" "template--mail-compensation" "邮件与补偿"
+publish_fixture "ban-management" "template--ban-management" "封禁管理"
+publish_fixture "order-review" "template--order-review" "订单核查"
+publish_fixture "activity-config" "template--activity-config" "活动配置"
+
+# --- 7c. List binding executes over each published page (read-back) ---
+execute_list_binding() { # $1 = pageKey, $2 = name
+  local key="$1" name="$2"
+  curl -s -X POST "${AUTH[@]}" \
+    "$SERVER_URL/api/v1/console/pages/$key/bindings/list/execute" \
+    -H "Content-Type: application/json" -d '{"context":{}}' > "$WORK/exe-list-$name.json"
+  jq -e '.result.data.items | length > 0' "$WORK/exe-list-$name.json" > /dev/null \
+    && ok "binding list.execute ($name)" \
+    || { fail "binding list.execute ($name)"; cat "$WORK/exe-list-$name.json"; }
+}
+execute_list_binding "template--mail-compensation" "mail"
+execute_list_binding "template--ban-management" "ban"
+execute_list_binding "template--order-review" "order"
+execute_list_binding "template--activity-config" "activity"
 
 # --- 8. Binding execution over the published page ---
 curl -s -X POST "${AUTH[@]}" \

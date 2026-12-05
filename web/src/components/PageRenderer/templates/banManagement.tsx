@@ -275,7 +275,7 @@ export const banManagementPageSpec: PageSpec = {
               { value: 'risk', label: { 'zh-CN': '账号风险', 'en-US': 'Account Risk' } },
             ],
           },
-          durationHours: { type: 'number', title: '封禁时长（小时）' },
+          durationHours: { type: 'integer', title: '封禁时长（小时）' },
         },
         required: ['playerId', 'reason', 'durationHours'],
       },
@@ -320,6 +320,19 @@ export const banManagementPageSpec: PageSpec = {
       id: 'create',
       functionId: 'ban.create',
       usage: 'action',
+      // Publish validation requires every binding to declare selectors.input (found in GUX-017 testing);
+      // form-side fields follow resource.createForm, same mapping shape as mailCompensation.create.
+      selectors: {
+        input: {
+          assignments: [
+            { target: '/playerId', source: { kind: 'form', path: '/playerId' } },
+            { target: '/serverId', source: { kind: 'form', path: '/serverId' } },
+            { target: '/reason', source: { kind: 'form', path: '/reason' } },
+            { target: '/durationHours', source: { kind: 'form', path: '/durationHours' } },
+          ],
+        },
+        output: [{ stateKey: 'result', source: '', shape: 'object' }],
+      },
       execution: { mode: 'sync' },
     },
     {

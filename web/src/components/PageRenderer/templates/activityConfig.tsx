@@ -300,8 +300,10 @@ export const activityConfigPageSpec: PageSpec = {
               },
             ],
           },
-          startAt: { type: 'string', title: '开始时间（YYYY-MM-DD HH:mm，活动时区）' },
-          endAt: { type: 'string', title: '结束时间（YYYY-MM-DD HH:mm，活动时区）' },
+          // startAt/endAt stay out of the create form: the activity.create contract
+          // (the drift-locked base surface) only accepts name/type/timezone, and the
+          // server defaults both times to the creation instant — unmapped form fields
+          // would be silently ignored (the GUX-017 anti-pattern).
         },
         required: ['name', 'type', 'timezone'],
       },
@@ -346,6 +348,18 @@ export const activityConfigPageSpec: PageSpec = {
       id: 'create',
       functionId: 'activity.create',
       usage: 'action',
+      // Publish validation requires every binding to declare selectors.input (found in GUX-017 testing);
+      // form-side fields follow resource.createForm, same mapping shape as mailCompensation.create.
+      selectors: {
+        input: {
+          assignments: [
+            { target: '/name', source: { kind: 'form', path: '/name' } },
+            { target: '/type', source: { kind: 'form', path: '/type' } },
+            { target: '/timezone', source: { kind: 'form', path: '/timezone' } },
+          ],
+        },
+        output: [{ stateKey: 'result', source: '', shape: 'object' }],
+      },
       execution: { mode: 'sync' },
     },
     {
@@ -481,8 +495,10 @@ export function createActivityConfigDemoExecute(
               ? type
               : 'login_gift') as 'login_gift',
             timezone: timezone as 'Asia/Shanghai' | 'UTC' | 'America/Los_Angeles',
-            startAt: String(form.startAt ?? ''),
-            endAt: String(form.endAt ?? ''),
+            // the real handler defaults start/end to the creation instant when the
+            // (contract-locked) input omits them — the demo executor mirrors that.
+            startAt: String(form.startAt ?? '') || new Date().toISOString(),
+            endAt: String(form.endAt ?? '') || new Date().toISOString(),
             status: 'configured' as const,
             currentVersion: 0,
             versions: [],

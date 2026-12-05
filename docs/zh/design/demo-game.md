@@ -181,16 +181,24 @@ docker restart docker-demo-game-1   # 重放演练：余额必须纹丝不动
 断言以下链路：
 
 1. provider 注册使 `player.list` 进入 scope 注册表（34 个函数）；
-2. 发布闭环：草稿（fixture 从 player-manage TSX 模板导出）→ 发布 → 已发布 console 快照
-   （11 个 binding、本地化标题）；
-3. binding 执行：list / create / detail，均带直连 invoke 的权威回读；
-4. 跨重启 exactly-once：杀掉 demo-game，同 DSN 重启，重放同充值 payload + operationId →
+2. 五个 gameOps 模板的发布闭环（DGR-007）：草稿（fixture 从 TSX 模板常量导出——player-manage
+   11 个 binding、mail-compensation 6、ban-management 6、order-review 3、activity-config 7）→
+   发布 → 已发布 console 快照逐页可读；每页的 `list` binding 随后对 demo 存储执行
+   （player-manage 额外跑 create/detail 权威回读）；
+3. 跨重启 exactly-once：杀掉 demo-game，同 DSN 重启，重放同充值 payload + operationId →
    回执逐字节一致、余额不变；同 operationId 换 payload → 指纹冲突拒绝。
 
 CI：`.github/workflows/ci-demo-game.yml` 对 `sdks/go/**`、`internal/**`、server/agent cmd
 路径跑同一脚本。pagespec fixture 由
-`web/src/components/PageRenderer/templates/__tests__/playerManagePagespecFixture.test.ts`
-与 TSX 常量漂移锁定。
+`web/src/components/PageRenderer/templates/__tests__/playerManagePagespecFixture.test.ts` 与
+`gameOpsPagespecFixtures.test.ts` 跟 TSX 常量漂移锁定；已发布 spec 在
+`gameOpsPublishFixture.test.tsx`（player-manage）与 `gameOpsPagespecRender.test.tsx`
+（其余四模板）里驱动 `ResourcePageRenderer`。
+
+四个模板的发布过程暴露并修复了两处模板-契约漂移（都在模板侧修）：ban 的 createForm 把
+`durationHours` 按契约改成 `integer`；activity 的 createForm 去掉 `startAt`/`endAt`——漂移锁定
+的 `activity.create` 契约只收 name/type/timezone，服务端把两个时间默认为创建时刻，留着的表单
+字段会被静默忽略。
 
 ## 8. 故障注入演练面（DGR-001）
 
@@ -248,8 +256,9 @@ demo-game 内置确定性故障注入面，供平台侧重试 / 幂等 / 未知�
 2. GAME-002/004/005/006 的游戏半边可对 demo-game 验收；**项关闭**仍等平台半边
    （GAME-010 持久凭据、GAME-009 用户拍板、ARCH-024）。
 3. GAME-003 关闭额外等 GAME-012（批次账本）；UI-001 等 GAME-002 + GAME-010 + ARCH-024。
-4. E2E fixture 只导出 player-manage 一个模板；其余四模板由同一契约二进制覆盖，但无专属
-   已发布页 E2E。
+4. 五个 gameOps 模板在 E2E 里都有已发布页 fixture（DGR-007），但只有 player-manage 在那里
+   跰写动作；其余四模板只执行 `list` binding，写动作由单测层覆盖（模板组件测试与
+   `gameOpsPagespecRender.test.tsx`）。
 5. 分析事件发射是编译期桩（未设 `ANALYTICS_INGEST_SECRET` 即 no-op；HMAC 契约已验证）。
    探针/压测钩子为注释占位。
 6. 种子锚点默认固定 2026-11-01；改 `-anchor` 只改派生时间戳，不改 fixture ID。

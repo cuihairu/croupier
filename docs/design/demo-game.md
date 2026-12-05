@@ -212,16 +212,27 @@ docker restart docker-demo-game-1   # replay-proof drill: balances must not move
 demo-game) and asserts the chain end to end:
 
 1. provider registration surfaces `player.list` in the scoped registry (34 functions);
-2. publish closure: draft (fixture exported from the player-manage TSX template) → publish →
-   published console snapshot (11 bindings, localized title);
-3. binding execution: list / create / detail with authoritative re-reads via direct invoke;
-4. exactly-once across restart: kill demo-game, restart on the same DSN, replay the same
+2. publish closure for all five gameOps templates (DGR-007): draft (fixture exported from the
+   TSX template constants — player-manage 11 bindings, mail-compensation 6, ban-management 6,
+   order-review 3, activity-config 7) → publish → published console snapshots serve each page;
+   each page's `list` binding then executes against the demo store (player-manage additionally
+   runs create/detail with authoritative re-reads);
+3. exactly-once across restart: kill demo-game, restart on the same DSN, replay the same
    recharge payload + operationId → identical receipt, balance unchanged; same operationId with a
    different payload → fingerprint conflict rejected.
 
 CI: `.github/workflows/ci-demo-game.yml` runs the same script on `sdks/go/**`, `internal/**`,
-server/agent cmd paths. The pagespec fixture is drift-locked to the TSX constant by
-`web/src/components/PageRenderer/templates/__tests__/playerManagePagespecFixture.test.ts`.
+server/agent cmd paths. The pagespec fixtures are drift-locked to the TSX constants by
+`web/src/components/PageRenderer/templates/__tests__/playerManagePagespecFixture.test.ts` and
+`gameOpsPagespecFixtures.test.ts`; the published specs drive `ResourcePageRenderer` in
+`gameOpsPublishFixture.test.tsx` (player-manage) and `gameOpsPagespecRender.test.tsx`
+(the four other templates).
+
+Publishing the four templates surfaced two template-vs-contract drifts, fixed on the template
+side: the ban createForm types `durationHours` as the contract's `integer`, and the activity
+createForm drops `startAt`/`endAt` — the drift-locked `activity.create` contract only accepts
+name/type/timezone and the server defaults both times to the creation instant, so unmapped form
+fields would be silently ignored.
 
 ## 8. Fault Injection Drills (DGR-001)
 
@@ -292,8 +303,10 @@ needs a connection-reset hook the public SDK client does not expose;
    waits for the platform halves (GAME-010 durable credentials, GAME-009 sign-off, ARCH-024).
 3. GAME-003 additionally waits for GAME-012 (batch ledger); UI-001 waits for GAME-002 + GAME-010 +
    ARCH-024.
-4. The E2E fixture exports only the player-manage template; the other four templates are covered
-   by the same contract binary but not by a dedicated published-page E2E.
+4. All five gameOps templates have published-page fixtures in the E2E (DGR-007), but only
+   player-manage exercises write actions over its published page there; the other four execute
+   their `list` binding and are otherwise covered at unit level (template component tests and
+   `gameOpsPagespecRender.test.tsx`).
 5. Analytics event emission is a compile-time stub (no-op unless `ANALYTICS_INGEST_SECRET` is set;
    HMAC contract already verified). Probe/perf hooks are commented placeholders.
 6. Seed anchor is fixed at 2026-11-01 by default; changing `-anchor` changes derived timestamps

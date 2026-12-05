@@ -1,0 +1,634 @@
+{
+  "type": "resource",
+  "resourceKey": "orders",
+  "title": {
+    "zh-CN": "订单核查",
+    "en-US": "Order Review"
+  },
+  "description": {
+    "zh-CN": "订单查询、发货核查、对账差异与补发（模板示例）",
+    "en-US": "Order query, credit check, reconciliation diffs and re-credit (template demo)"
+  },
+  "category": {
+    "key": "payment"
+  },
+  "order": 0,
+  "icon": "",
+  "resource": {
+    "listView": {
+      "identityKey": "orderNo",
+      "columns": [
+        {
+          "key": "orderNo",
+          "title": {
+            "zh-CN": "订单号",
+            "en-US": "Order No."
+          },
+          "dataType": "string",
+          "width": 140,
+          "fixed": "left",
+          "render": "copy"
+        },
+        {
+          "key": "playerId",
+          "title": {
+            "zh-CN": "玩家 ID",
+            "en-US": "Player ID"
+          },
+          "dataType": "string",
+          "width": 110,
+          "render": "copy"
+        },
+        {
+          "key": "nickname",
+          "title": {
+            "zh-CN": "昵称",
+            "en-US": "Nickname"
+          },
+          "dataType": "string",
+          "filterable": true
+        },
+        {
+          "key": "amount",
+          "title": {
+            "zh-CN": "金额",
+            "en-US": "Amount"
+          },
+          "dataType": "number",
+          "width": 90,
+          "sortable": true
+        },
+        {
+          "key": "currency",
+          "title": {
+            "zh-CN": "币种",
+            "en-US": "Currency"
+          },
+          "dataType": "enum",
+          "width": 80,
+          "enum": [
+            {
+              "value": "CNY",
+              "label": {
+                "zh-CN": "人民币",
+                "en-US": "CNY"
+              }
+            },
+            {
+              "value": "USD",
+              "label": {
+                "zh-CN": "美元",
+                "en-US": "USD"
+              }
+            }
+          ]
+        },
+        {
+          "key": "channel",
+          "title": {
+            "zh-CN": "支付渠道",
+            "en-US": "Channel"
+          },
+          "dataType": "enum",
+          "width": 100,
+          "filterable": true,
+          "render": "tag",
+          "enum": [
+            {
+              "value": "official",
+              "label": {
+                "zh-CN": "官方",
+                "en-US": "Official"
+              },
+              "color": "blue"
+            },
+            {
+              "value": "ios",
+              "label": {
+                "zh-CN": "iOS",
+                "en-US": "iOS"
+              },
+              "color": "default"
+            },
+            {
+              "value": "android",
+              "label": {
+                "zh-CN": "Android",
+                "en-US": "Android"
+              },
+              "color": "green"
+            },
+            {
+              "value": "wechat",
+              "label": {
+                "zh-CN": "微信支付",
+                "en-US": "WeChat Pay"
+              },
+              "color": "cyan"
+            },
+            {
+              "value": "alipay",
+              "label": {
+                "zh-CN": "支付宝",
+                "en-US": "Alipay"
+              },
+              "color": "geekblue"
+            }
+          ]
+        },
+        {
+          "key": "status",
+          "title": {
+            "zh-CN": "支付状态",
+            "en-US": "Pay Status"
+          },
+          "dataType": "enum",
+          "width": 100,
+          "render": "tag",
+          "enum": [
+            {
+              "value": "paid",
+              "label": {
+                "zh-CN": "已支付",
+                "en-US": "Paid"
+              },
+              "color": "blue"
+            },
+            {
+              "value": "credited",
+              "label": {
+                "zh-CN": "已发货",
+                "en-US": "Credited"
+              },
+              "color": "green"
+            },
+            {
+              "value": "failed",
+              "label": {
+                "zh-CN": "支付失败",
+                "en-US": "Failed"
+              },
+              "color": "red"
+            },
+            {
+              "value": "refunded",
+              "label": {
+                "zh-CN": "已退款",
+                "en-US": "Refunded"
+              },
+              "color": "default"
+            }
+          ]
+        },
+        {
+          "key": "gameCredit",
+          "title": {
+            "zh-CN": "游戏发货",
+            "en-US": "Game Credit"
+          },
+          "dataType": "enum",
+          "width": 110,
+          "render": "tag",
+          "enum": [
+            {
+              "value": "credited",
+              "label": {
+                "zh-CN": "已发货",
+                "en-US": "Credited"
+              },
+              "color": "green"
+            },
+            {
+              "value": "pending",
+              "label": {
+                "zh-CN": "发货中",
+                "en-US": "Pending"
+              },
+              "color": "blue"
+            },
+            {
+              "value": "missing",
+              "label": {
+                "zh-CN": "缺发货",
+                "en-US": "Missing"
+              },
+              "color": "red"
+            },
+            {
+              "value": "not_needed",
+              "label": {
+                "zh-CN": "无需发货",
+                "en-US": "Not Needed"
+              },
+              "color": "default"
+            }
+          ]
+        },
+        {
+          "key": "reconciliation",
+          "title": {
+            "zh-CN": "对账结论",
+            "en-US": "Reconciliation"
+          },
+          "dataType": "enum",
+          "width": 110,
+          "filterable": true,
+          "render": "tag",
+          "enum": [
+            {
+              "value": "match",
+              "label": {
+                "zh-CN": "一致",
+                "en-US": "Match"
+              },
+              "color": "green"
+            },
+            {
+              "value": "missing_credit",
+              "label": {
+                "zh-CN": "缺发货",
+                "en-US": "Missing Credit"
+              },
+              "color": "red"
+            },
+            {
+              "value": "missing_order",
+              "label": {
+                "zh-CN": "缺订单",
+                "en-US": "Missing Order"
+              },
+              "color": "volcano"
+            }
+          ]
+        },
+        {
+          "key": "paidAt",
+          "title": {
+            "zh-CN": "支付时间",
+            "en-US": "Paid At"
+          },
+          "dataType": "datetime",
+          "width": 180,
+          "sortable": true
+        }
+      ],
+      "filters": [
+        {
+          "key": "nickname",
+          "title": {
+            "zh-CN": "昵称",
+            "en-US": "Nickname"
+          },
+          "type": "text"
+        },
+        {
+          "key": "channel",
+          "title": {
+            "zh-CN": "支付渠道",
+            "en-US": "Channel"
+          },
+          "type": "select",
+          "options": [
+            {
+              "value": "official",
+              "label": {
+                "zh-CN": "官方",
+                "en-US": "Official"
+              }
+            },
+            {
+              "value": "ios",
+              "label": {
+                "zh-CN": "iOS",
+                "en-US": "iOS"
+              }
+            },
+            {
+              "value": "android",
+              "label": {
+                "zh-CN": "Android",
+                "en-US": "Android"
+              }
+            },
+            {
+              "value": "wechat",
+              "label": {
+                "zh-CN": "微信支付",
+                "en-US": "WeChat Pay"
+              }
+            },
+            {
+              "value": "alipay",
+              "label": {
+                "zh-CN": "支付宝",
+                "en-US": "Alipay"
+              }
+            }
+          ]
+        },
+        {
+          "key": "reconciliation",
+          "title": {
+            "zh-CN": "对账结论",
+            "en-US": "Reconciliation"
+          },
+          "type": "select",
+          "options": [
+            {
+              "value": "match",
+              "label": {
+                "zh-CN": "一致",
+                "en-US": "Match"
+              }
+            },
+            {
+              "value": "missing_credit",
+              "label": {
+                "zh-CN": "缺发货",
+                "en-US": "Missing Credit"
+              }
+            },
+            {
+              "value": "missing_order",
+              "label": {
+                "zh-CN": "缺订单",
+                "en-US": "Missing Order"
+              }
+            }
+          ]
+        }
+      ],
+      "pagination": {
+        "enabled": true,
+        "defaultSize": 10,
+        "pageSizes": [
+          10,
+          20,
+          50
+        ]
+      },
+      "rowActions": [
+        {
+          "key": "recredit",
+          "title": {
+            "zh-CN": "补发奖励",
+            "en-US": "Re-credit"
+          },
+          "type": "primary",
+          "form": {
+            "jsonSchema": {
+              "type": "object",
+              "properties": {
+                "reason": {
+                  "type": "string",
+                  "title": "补发原因"
+                }
+              },
+              "required": [
+                "reason"
+              ]
+            },
+            "layout": "vertical"
+          },
+          "bindingId": "action.recredit"
+        }
+      ]
+    },
+    "detailView": {
+      "layout": "horizontal",
+      "fields": [
+        {
+          "key": "orderNo",
+          "title": {
+            "zh-CN": "订单号",
+            "en-US": "Order No."
+          },
+          "dataType": "string"
+        },
+        {
+          "key": "playerId",
+          "title": {
+            "zh-CN": "玩家 ID",
+            "en-US": "Player ID"
+          },
+          "dataType": "string"
+        },
+        {
+          "key": "nickname",
+          "title": {
+            "zh-CN": "昵称",
+            "en-US": "Nickname"
+          },
+          "dataType": "string"
+        },
+        {
+          "key": "amount",
+          "title": {
+            "zh-CN": "金额",
+            "en-US": "Amount"
+          },
+          "dataType": "number"
+        },
+        {
+          "key": "currency",
+          "title": {
+            "zh-CN": "币种",
+            "en-US": "Currency"
+          },
+          "dataType": "string"
+        },
+        {
+          "key": "channel",
+          "title": {
+            "zh-CN": "支付渠道",
+            "en-US": "Channel"
+          },
+          "dataType": "string"
+        },
+        {
+          "key": "status",
+          "title": {
+            "zh-CN": "支付状态",
+            "en-US": "Pay Status"
+          },
+          "dataType": "string"
+        },
+        {
+          "key": "gameCredit",
+          "title": {
+            "zh-CN": "游戏发货状态",
+            "en-US": "Game Credit Status"
+          },
+          "dataType": "string"
+        },
+        {
+          "key": "payTransactionId",
+          "title": {
+            "zh-CN": "支付凭据号",
+            "en-US": "Pay Transaction ID"
+          },
+          "dataType": "string"
+        },
+        {
+          "key": "gameCreditRef",
+          "title": {
+            "zh-CN": "游戏发货凭据号",
+            "en-US": "Game Credit Ref"
+          },
+          "dataType": "string"
+        },
+        {
+          "key": "reconciliation",
+          "title": {
+            "zh-CN": "对账结论",
+            "en-US": "Reconciliation"
+          },
+          "dataType": "string"
+        },
+        {
+          "key": "paidAt",
+          "title": {
+            "zh-CN": "支付时间",
+            "en-US": "Paid At"
+          },
+          "dataType": "datetime"
+        },
+        {
+          "key": "creditedAt",
+          "title": {
+            "zh-CN": "发货时间",
+            "en-US": "Credited At"
+          },
+          "dataType": "datetime"
+        }
+      ]
+    }
+  },
+  "bindings": [
+    {
+      "id": "list",
+      "functionId": "order.list",
+      "usage": "query",
+      "selectors": {
+        "input": {
+          "assignments": [
+            {
+              "target": "/current",
+              "source": {
+                "kind": "form",
+                "path": "/current"
+              }
+            },
+            {
+              "target": "/pageSize",
+              "source": {
+                "kind": "form",
+                "path": "/pageSize"
+              }
+            },
+            {
+              "target": "/nickname",
+              "source": {
+                "kind": "form",
+                "path": "/nickname"
+              }
+            },
+            {
+              "target": "/channel",
+              "source": {
+                "kind": "form",
+                "path": "/channel"
+              }
+            },
+            {
+              "target": "/reconciliation",
+              "source": {
+                "kind": "form",
+                "path": "/reconciliation"
+              }
+            }
+          ]
+        },
+        "output": [
+          {
+            "stateKey": "items",
+            "source": "/items",
+            "shape": "collection"
+          },
+          {
+            "stateKey": "total",
+            "source": "/total",
+            "shape": "scalar"
+          }
+        ]
+      },
+      "execution": {
+        "mode": "sync"
+      }
+    },
+    {
+      "id": "detail",
+      "functionId": "order.get",
+      "usage": "detail",
+      "selectors": {
+        "input": {
+          "assignments": [
+            {
+              "target": "/orderNo",
+              "source": {
+                "kind": "row",
+                "path": "/orderNo"
+              }
+            }
+          ]
+        },
+        "output": [
+          {
+            "stateKey": "detail",
+            "source": "",
+            "shape": "object"
+          }
+        ]
+      },
+      "execution": {
+        "mode": "sync"
+      }
+    },
+    {
+      "id": "action.recredit",
+      "functionId": "order.recredit",
+      "usage": "action",
+      "selectors": {
+        "input": {
+          "assignments": [
+            {
+              "target": "/orderNo",
+              "source": {
+                "kind": "row",
+                "path": "/orderNo"
+              }
+            },
+            {
+              "target": "/reason",
+              "source": {
+                "kind": "form",
+                "path": "/reason"
+              }
+            }
+          ]
+        },
+        "output": [
+          {
+            "stateKey": "result",
+            "source": "",
+            "shape": "object"
+          }
+        ]
+      },
+      "execution": {
+        "mode": "sync",
+        "requireConfirm": false
+      }
+    }
+  ]
+}

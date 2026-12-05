@@ -1,0 +1,837 @@
+{
+  "type": "resource",
+  "resourceKey": "activities",
+  "title": {
+    "zh-CN": "活动配置",
+    "en-US": "Activity Config"
+  },
+  "description": {
+    "zh-CN": "活动列表、配置版本、发布与回滚（模板示例）",
+    "en-US": "Activity list, config versions, publish and rollback (template demo)"
+  },
+  "category": {
+    "key": "operation"
+  },
+  "order": 0,
+  "icon": "",
+  "resource": {
+    "listView": {
+      "identityKey": "id",
+      "columns": [
+        {
+          "key": "id",
+          "title": {
+            "zh-CN": "活动 ID",
+            "en-US": "Activity ID"
+          },
+          "dataType": "string",
+          "width": 120,
+          "fixed": "left",
+          "render": "copy"
+        },
+        {
+          "key": "name",
+          "title": {
+            "zh-CN": "活动名称",
+            "en-US": "Name"
+          },
+          "dataType": "string",
+          "filterable": true
+        },
+        {
+          "key": "type",
+          "title": {
+            "zh-CN": "类型",
+            "en-US": "Type"
+          },
+          "dataType": "enum",
+          "width": 120,
+          "filterable": true,
+          "render": "tag",
+          "enum": [
+            {
+              "value": "login_gift",
+              "label": {
+                "zh-CN": "登录礼",
+                "en-US": "Login Gift"
+              },
+              "color": "blue"
+            },
+            {
+              "value": "rank_reward",
+              "label": {
+                "zh-CN": "排行奖励",
+                "en-US": "Rank Reward"
+              },
+              "color": "purple"
+            },
+            {
+              "value": "shop_discount",
+              "label": {
+                "zh-CN": "商店折扣",
+                "en-US": "Shop Discount"
+              },
+              "color": "cyan"
+            },
+            {
+              "value": "holiday_event",
+              "label": {
+                "zh-CN": "节日活动",
+                "en-US": "Holiday Event"
+              },
+              "color": "magenta"
+            }
+          ]
+        },
+        {
+          "key": "timezone",
+          "title": {
+            "zh-CN": "活动时区",
+            "en-US": "Timezone"
+          },
+          "dataType": "enum",
+          "width": 170,
+          "enum": [
+            {
+              "value": "Asia/Shanghai",
+              "label": {
+                "zh-CN": "Asia/Shanghai",
+                "en-US": "Asia/Shanghai"
+              }
+            },
+            {
+              "value": "UTC",
+              "label": {
+                "zh-CN": "UTC",
+                "en-US": "UTC"
+              }
+            },
+            {
+              "value": "America/Los_Angeles",
+              "label": {
+                "zh-CN": "America/Los_Angeles",
+                "en-US": "America/Los_Angeles"
+              }
+            }
+          ]
+        },
+        {
+          "key": "startAt",
+          "title": {
+            "zh-CN": "开始时间",
+            "en-US": "Start At"
+          },
+          "dataType": "datetime",
+          "width": 180,
+          "sortable": true
+        },
+        {
+          "key": "endAt",
+          "title": {
+            "zh-CN": "结束时间",
+            "en-US": "End At"
+          },
+          "dataType": "datetime",
+          "width": 180,
+          "sortable": true
+        },
+        {
+          "key": "status",
+          "title": {
+            "zh-CN": "状态",
+            "en-US": "Status"
+          },
+          "dataType": "enum",
+          "width": 110,
+          "filterable": true,
+          "render": "tag",
+          "enum": [
+            {
+              "value": "draft",
+              "label": {
+                "zh-CN": "草稿",
+                "en-US": "Draft"
+              },
+              "color": "default"
+            },
+            {
+              "value": "configured",
+              "label": {
+                "zh-CN": "已配置",
+                "en-US": "Configured"
+              },
+              "color": "geekblue"
+            },
+            {
+              "value": "published",
+              "label": {
+                "zh-CN": "已发布",
+                "en-US": "Published"
+              },
+              "color": "blue"
+            },
+            {
+              "value": "active",
+              "label": {
+                "zh-CN": "进行中",
+                "en-US": "Active"
+              },
+              "color": "green"
+            },
+            {
+              "value": "ended",
+              "label": {
+                "zh-CN": "已结束",
+                "en-US": "Ended"
+              },
+              "color": "default"
+            },
+            {
+              "value": "rolled_back",
+              "label": {
+                "zh-CN": "已回滚",
+                "en-US": "Rolled Back"
+              },
+              "color": "volcano"
+            }
+          ]
+        },
+        {
+          "key": "currentVersion",
+          "title": {
+            "zh-CN": "当前版本",
+            "en-US": "Version"
+          },
+          "dataType": "number",
+          "width": 100,
+          "sortable": true,
+          "unit": {
+            "zh-CN": "版",
+            "en-US": "versions"
+          }
+        }
+      ],
+      "filters": [
+        {
+          "key": "name",
+          "title": {
+            "zh-CN": "活动名称",
+            "en-US": "Name"
+          },
+          "type": "text"
+        },
+        {
+          "key": "type",
+          "title": {
+            "zh-CN": "类型",
+            "en-US": "Type"
+          },
+          "type": "select",
+          "options": [
+            {
+              "value": "login_gift",
+              "label": {
+                "zh-CN": "登录礼",
+                "en-US": "Login Gift"
+              }
+            },
+            {
+              "value": "rank_reward",
+              "label": {
+                "zh-CN": "排行奖励",
+                "en-US": "Rank Reward"
+              }
+            },
+            {
+              "value": "shop_discount",
+              "label": {
+                "zh-CN": "商店折扣",
+                "en-US": "Shop Discount"
+              }
+            },
+            {
+              "value": "holiday_event",
+              "label": {
+                "zh-CN": "节日活动",
+                "en-US": "Holiday Event"
+              }
+            }
+          ]
+        },
+        {
+          "key": "status",
+          "title": {
+            "zh-CN": "状态",
+            "en-US": "Status"
+          },
+          "type": "select",
+          "options": [
+            {
+              "value": "draft",
+              "label": {
+                "zh-CN": "草稿",
+                "en-US": "Draft"
+              }
+            },
+            {
+              "value": "configured",
+              "label": {
+                "zh-CN": "已配置",
+                "en-US": "Configured"
+              }
+            },
+            {
+              "value": "published",
+              "label": {
+                "zh-CN": "已发布",
+                "en-US": "Published"
+              }
+            },
+            {
+              "value": "active",
+              "label": {
+                "zh-CN": "进行中",
+                "en-US": "Active"
+              }
+            },
+            {
+              "value": "ended",
+              "label": {
+                "zh-CN": "已结束",
+                "en-US": "Ended"
+              }
+            },
+            {
+              "value": "rolled_back",
+              "label": {
+                "zh-CN": "已回滚",
+                "en-US": "Rolled Back"
+              }
+            }
+          ]
+        }
+      ],
+      "pagination": {
+        "enabled": true,
+        "defaultSize": 10,
+        "pageSizes": [
+          10,
+          20
+        ]
+      },
+      "rowActions": [
+        {
+          "key": "publish",
+          "title": {
+            "zh-CN": "发布新版本",
+            "en-US": "Publish Version"
+          },
+          "type": "primary",
+          "form": {
+            "jsonSchema": {
+              "type": "object",
+              "properties": {
+                "note": {
+                  "type": "string",
+                  "title": "版本说明"
+                }
+              },
+              "required": [
+                "note"
+              ]
+            },
+            "layout": "vertical"
+          },
+          "bindingId": "action.publish"
+        },
+        {
+          "key": "activate",
+          "title": {
+            "zh-CN": "上线",
+            "en-US": "Activate"
+          },
+          "confirm": true,
+          "confirmTitle": {
+            "zh-CN": "上线活动",
+            "en-US": "Activate Activity"
+          },
+          "confirmDescription": {
+            "zh-CN": "上线后活动配置对玩家生效，确认上线？",
+            "en-US": "The published config will take effect for players. Activate?"
+          },
+          "bindingId": "action.activate"
+        },
+        {
+          "key": "end",
+          "title": {
+            "zh-CN": "下线",
+            "en-US": "End"
+          },
+          "confirm": true,
+          "confirmTitle": {
+            "zh-CN": "下线活动",
+            "en-US": "End Activity"
+          },
+          "confirmDescription": {
+            "zh-CN": "下线后活动立即对玩家不可见，确认下线？",
+            "en-US": "The activity will be hidden from players immediately. End it?"
+          },
+          "bindingId": "action.end"
+        },
+        {
+          "key": "rollback",
+          "title": {
+            "zh-CN": "回滚版本",
+            "en-US": "Rollback"
+          },
+          "type": "danger",
+          "form": {
+            "jsonSchema": {
+              "type": "object",
+              "properties": {
+                "targetVersion": {
+                  "type": "number",
+                  "title": "回滚目标版本号"
+                }
+              },
+              "required": [
+                "targetVersion"
+              ]
+            },
+            "layout": "vertical"
+          },
+          "bindingId": "action.rollback"
+        }
+      ]
+    },
+    "detailView": {
+      "layout": "horizontal",
+      "fields": [
+        {
+          "key": "id",
+          "title": {
+            "zh-CN": "活动 ID",
+            "en-US": "Activity ID"
+          },
+          "dataType": "string"
+        },
+        {
+          "key": "name",
+          "title": {
+            "zh-CN": "活动名称",
+            "en-US": "Name"
+          },
+          "dataType": "string"
+        },
+        {
+          "key": "type",
+          "title": {
+            "zh-CN": "类型",
+            "en-US": "Type"
+          },
+          "dataType": "string"
+        },
+        {
+          "key": "timezone",
+          "title": {
+            "zh-CN": "活动时区",
+            "en-US": "Timezone"
+          },
+          "dataType": "string"
+        },
+        {
+          "key": "startAt",
+          "title": {
+            "zh-CN": "开始时间",
+            "en-US": "Start At"
+          },
+          "dataType": "datetime"
+        },
+        {
+          "key": "endAt",
+          "title": {
+            "zh-CN": "结束时间",
+            "en-US": "End At"
+          },
+          "dataType": "datetime"
+        },
+        {
+          "key": "status",
+          "title": {
+            "zh-CN": "状态",
+            "en-US": "Status"
+          },
+          "dataType": "string"
+        },
+        {
+          "key": "versionHistory",
+          "title": {
+            "zh-CN": "版本历史",
+            "en-US": "Version History"
+          },
+          "dataType": "string"
+        },
+        {
+          "key": "currentVersion",
+          "title": {
+            "zh-CN": "当前版本",
+            "en-US": "Version"
+          },
+          "dataType": "number"
+        }
+      ]
+    },
+    "createForm": {
+      "jsonSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "活动名称"
+          },
+          "type": {
+            "type": "string",
+            "title": "活动类型",
+            "enum": [
+              "login_gift",
+              "rank_reward",
+              "shop_discount",
+              "holiday_event"
+            ],
+            "x-enum-options": [
+              {
+                "value": "login_gift",
+                "label": {
+                  "zh-CN": "登录礼",
+                  "en-US": "Login Gift"
+                }
+              },
+              {
+                "value": "rank_reward",
+                "label": {
+                  "zh-CN": "排行奖励",
+                  "en-US": "Rank Reward"
+                }
+              },
+              {
+                "value": "shop_discount",
+                "label": {
+                  "zh-CN": "商店折扣",
+                  "en-US": "Shop Discount"
+                }
+              },
+              {
+                "value": "holiday_event",
+                "label": {
+                  "zh-CN": "节日活动",
+                  "en-US": "Holiday Event"
+                }
+              }
+            ]
+          },
+          "timezone": {
+            "type": "string",
+            "title": "活动时区",
+            "enum": [
+              "Asia/Shanghai",
+              "UTC",
+              "America/Los_Angeles"
+            ],
+            "x-enum-options": [
+              {
+                "value": "Asia/Shanghai",
+                "label": {
+                  "zh-CN": "Asia/Shanghai",
+                  "en-US": "Asia/Shanghai"
+                }
+              },
+              {
+                "value": "UTC",
+                "label": {
+                  "zh-CN": "UTC",
+                  "en-US": "UTC"
+                }
+              },
+              {
+                "value": "America/Los_Angeles",
+                "label": {
+                  "zh-CN": "America/Los_Angeles",
+                  "en-US": "America/Los_Angeles"
+                }
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "timezone"
+        ]
+      },
+      "layout": "vertical"
+    }
+  },
+  "bindings": [
+    {
+      "id": "list",
+      "functionId": "activity.list",
+      "usage": "query",
+      "selectors": {
+        "input": {
+          "assignments": [
+            {
+              "target": "/current",
+              "source": {
+                "kind": "form",
+                "path": "/current"
+              }
+            },
+            {
+              "target": "/pageSize",
+              "source": {
+                "kind": "form",
+                "path": "/pageSize"
+              }
+            },
+            {
+              "target": "/name",
+              "source": {
+                "kind": "form",
+                "path": "/name"
+              }
+            },
+            {
+              "target": "/type",
+              "source": {
+                "kind": "form",
+                "path": "/type"
+              }
+            },
+            {
+              "target": "/status",
+              "source": {
+                "kind": "form",
+                "path": "/status"
+              }
+            }
+          ]
+        },
+        "output": [
+          {
+            "stateKey": "items",
+            "source": "/items",
+            "shape": "collection"
+          },
+          {
+            "stateKey": "total",
+            "source": "/total",
+            "shape": "scalar"
+          }
+        ]
+      },
+      "execution": {
+        "mode": "sync"
+      }
+    },
+    {
+      "id": "detail",
+      "functionId": "activity.get",
+      "usage": "detail",
+      "selectors": {
+        "input": {
+          "assignments": [
+            {
+              "target": "/id",
+              "source": {
+                "kind": "row",
+                "path": "/id"
+              }
+            }
+          ]
+        },
+        "output": [
+          {
+            "stateKey": "detail",
+            "source": "",
+            "shape": "object"
+          }
+        ]
+      },
+      "execution": {
+        "mode": "sync"
+      }
+    },
+    {
+      "id": "create",
+      "functionId": "activity.create",
+      "usage": "action",
+      "selectors": {
+        "input": {
+          "assignments": [
+            {
+              "target": "/name",
+              "source": {
+                "kind": "form",
+                "path": "/name"
+              }
+            },
+            {
+              "target": "/type",
+              "source": {
+                "kind": "form",
+                "path": "/type"
+              }
+            },
+            {
+              "target": "/timezone",
+              "source": {
+                "kind": "form",
+                "path": "/timezone"
+              }
+            }
+          ]
+        },
+        "output": [
+          {
+            "stateKey": "result",
+            "source": "",
+            "shape": "object"
+          }
+        ]
+      },
+      "execution": {
+        "mode": "sync"
+      }
+    },
+    {
+      "id": "action.publish",
+      "functionId": "activity.publish_version",
+      "usage": "action",
+      "selectors": {
+        "input": {
+          "assignments": [
+            {
+              "target": "/id",
+              "source": {
+                "kind": "row",
+                "path": "/id"
+              }
+            },
+            {
+              "target": "/note",
+              "source": {
+                "kind": "form",
+                "path": "/note"
+              }
+            }
+          ]
+        },
+        "output": [
+          {
+            "stateKey": "result",
+            "source": "",
+            "shape": "object"
+          }
+        ]
+      },
+      "execution": {
+        "mode": "sync",
+        "requireConfirm": false
+      }
+    },
+    {
+      "id": "action.activate",
+      "functionId": "activity.activate",
+      "usage": "action",
+      "selectors": {
+        "input": {
+          "assignments": [
+            {
+              "target": "/id",
+              "source": {
+                "kind": "row",
+                "path": "/id"
+              }
+            }
+          ]
+        },
+        "output": [
+          {
+            "stateKey": "result",
+            "source": "",
+            "shape": "object"
+          }
+        ]
+      },
+      "execution": {
+        "mode": "sync",
+        "requireConfirm": true
+      }
+    },
+    {
+      "id": "action.end",
+      "functionId": "activity.end",
+      "usage": "action",
+      "selectors": {
+        "input": {
+          "assignments": [
+            {
+              "target": "/id",
+              "source": {
+                "kind": "row",
+                "path": "/id"
+              }
+            }
+          ]
+        },
+        "output": [
+          {
+            "stateKey": "result",
+            "source": "",
+            "shape": "object"
+          }
+        ]
+      },
+      "execution": {
+        "mode": "sync",
+        "requireConfirm": true
+      }
+    },
+    {
+      "id": "action.rollback",
+      "functionId": "activity.rollback",
+      "usage": "action",
+      "selectors": {
+        "input": {
+          "assignments": [
+            {
+              "target": "/id",
+              "source": {
+                "kind": "row",
+                "path": "/id"
+              }
+            },
+            {
+              "target": "/targetVersion",
+              "source": {
+                "kind": "form",
+                "path": "/targetVersion"
+              }
+            }
+          ]
+        },
+        "output": [
+          {
+            "stateKey": "result",
+            "source": "",
+            "shape": "object"
+          }
+        ]
+      },
+      "execution": {
+        "mode": "sync",
+        "requireConfirm": true
+      }
+    }
+  ]
+}
