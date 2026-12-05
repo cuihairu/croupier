@@ -1,19 +1,19 @@
 /**
- * 开放范围统计（纯函数）：把 assignments 白名单（scope key "gameId|env" →
- * 函数列表）折算成逐函数的开放环境计数。
+ * Open-scope statistics (pure functions): folds the assignments whitelist (scope key "gameId|env" -> function
+ * list) into a per-function count of open environments.
  *
- * 语义（与后端执行闸门 EnsureFunctionAssigned 一致）：
- * - total = 该游戏已保存白名单的环境数（fetchAssignments 按 scope 头过滤，
- *   返回的 map 只含当前游戏的环境键）；
- * - open = 其中开放了该函数（出现在白名单内）的环境数；不在任何白名单
- *   内且 total>0 的函数是 0/total（未开放）；
- * - 传入 undefined（拉取失败）→ 返回 undefined，调用方显示未知态；
- * - 空表（该游戏从未保存过白名单）→ total=0，表示「默认开放」。
+ * Semantics (consistent with the backend execution gate EnsureFunctionAssigned):
+ * - total = the number of environments with a saved whitelist for this game (fetchAssignments filters by the
+ *   scope headers, so the returned map only holds the current game's environment keys);
+ * - open = how many of those environments opened this function (it appears in the whitelist); a function in
+ *   no whitelist with total>0 is 0/total (not open);
+ * - undefined input (a failed fetch) -> returns undefined, and the caller shows an unknown state;
+ * - an empty table (this game never saved a whitelist) -> total=0, meaning "open by default".
  */
 export type AssignmentScopeIndex = {
-  /** 已保存白名单的环境数 */
+  /** The number of environments with a saved whitelist */
   total: number;
-  /** 函数 ID → 开放该函数的环境数 */
+  /** Function ID -> the number of environments where the function is open */
   openByFunction: Map<string, number>;
 };
 

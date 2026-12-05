@@ -13,7 +13,7 @@ import type { AssignmentPageSchema } from './pageSchema';
 import type { AssignmentGroup, AssignmentItem } from './types';
 import { formatDateTime } from './utils';
 
-/** 模块级文案助手接收 intl 的最小结构（@umijs/max 未导出 IntlShape 类型） */
+/** The minimal structure the module-level copy helpers accept for intl (@umijs/max does not export the IntlShape type) */
 type IntlFormatter = {
   formatMessage: (
     descriptor: { id: string; defaultMessage: string },
@@ -50,7 +50,7 @@ export const buildAssignmentColumns = ({
         render: (_, record) => (
           <Space>
             <Badge status={record.status === 'active' ? 'success' : 'default'} />
-            {/* 目录总开关禁用的函数：置灰 + 「已禁用」标记（悬停见原因说明） */}
+            {/* Functions disabled by the catalog master switch: grayed out + a "disabled" badge (hover for the reason) */}
             <Typography.Text type={record.directoryDisabled ? 'secondary' : undefined}>
               {record.id}
             </Typography.Text>
@@ -170,7 +170,7 @@ export const buildAssignmentColumns = ({
           return record.status !== 'active';
         };
 
-        // 目录总开关禁用的函数：勾选类动作（enable/disable）隐藏，仅保留详情
+        // Functions disabled by the catalog master switch: checkbox actions (enable/disable) are hidden, leaving only details
         const isSelectable = !record.directoryDisabled;
 
         const runAction = (key: AssignmentPageSchema['rowActions'][number]['key']) => {
