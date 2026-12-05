@@ -8,8 +8,8 @@ import { cascadePolicySchema, commonFnSchema, spanSchema, visibleWhenSchema } fr
 
 const { Text } = Typography;
 
-// 展示 name/icon/propSchema 标题经 getIntl 解析（模块级求值，先例 services/api/bugs.ts）；
-// scaffold 标题为落库 payload（按函数契约生成的默认标题），保持不动。
+// Display name/icon/propSchema titles are resolved via getIntl (module-level evaluation, precedent services/api/bugs.ts);
+// the scaffold titles are the stored payload (default titles generated from the function contract) and stay untouched.
 const intl = getIntl();
 
 export const fnForm: ComponentDef = {
