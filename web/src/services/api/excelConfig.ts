@@ -8,7 +8,7 @@ export type ExcelCompileResult = {
   rows: number;
 };
 
-// 在线编译：Univer/自研编辑器快照（{sheets:{name:{cellData}}}）→ 注册 gameplay 版本
+// Online compile: a Univer/in-house editor snapshot ({sheets:{name:{cellData}}}) registers a gameplay version
 export async function compileExcelSnapshot(payload: {
   snapshot: unknown;
   key?: string;
@@ -22,7 +22,7 @@ export async function compileExcelSnapshot(payload: {
   });
 }
 
-// 上传 .xlsx 文件编译注册
+// Upload a .xlsx file to compile and register
 export async function importExcelFile(
   file: File,
   meta?: { gameId?: string; env?: string; message?: string },
