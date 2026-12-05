@@ -7,7 +7,7 @@ import type { JSONValue } from '@/types/dashboard';
 import { exportToCSV } from '@/utils/export';
 import type { CompareItem, DeltaDim, DeltaMode, DeltaRows, DimData } from './types';
 
-// 环比分析：对比同等长度的上一个时间窗口，展示收入与成功率涨幅 Top/Bottom
+// Period-over-period analysis: compares against the previous window of equal length, showing top/bottom movers of revenue and success rate
 const DeltaSection: React.FC<{
   range: [Dayjs | null, Dayjs | null] | null;
   channel: string;

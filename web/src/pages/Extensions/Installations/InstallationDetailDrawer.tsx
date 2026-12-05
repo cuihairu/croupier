@@ -32,8 +32,10 @@ import type { JSONValue } from '@/types/dashboard';
 
 const { Text } = Typography;
 
-/** 安装详情抽屉：概览 + 基本信息 + 配置调整（Schema 预览/JSON 编辑）+ 运行绑定表。
- * 打开时拉取详情/Schema/配置；健康检查/测试连接/保存配置/运行能力自包含。 */
+/** Installation detail drawer: overview + basics + config adjustment (schema
+ * preview / JSON editing) + the runtime binding table. Fetches
+ * detail/schema/config on open; health check / test connection / save config
+ * / runtime capabilities are self-contained. */
 export default function InstallationDetailDrawer({
   open,
   row,

@@ -1,10 +1,13 @@
 /**
- * LandingRedirect - 根路径按角色能力落地（GUX-002/GUX-003）
+ * LandingRedirect - role-capability landing for the root path (GUX-002/GUX-003).
  *
- * 访问系统时不再落到产品建设说明页（原 Welcome），而是按现有权限
- * 重定向到第一个可进入的工作区：运营 → 运行控制台；开发 → 函数目录；
- * 平台 → 系统管理；全部不可见 → 个人中心（可改密/看消息）。
- * 权限在 bootstrap 时由 profile 派生，此处只读，不发请求。
+ * Entering the system no longer falls to the product-introduction page (the
+ * former Welcome); it redirects to the first workspace the current
+ * permissions allow: operations -> the operations console; development ->
+ * the function catalog; platform -> system administration; none visible ->
+ * the personal center (password change / messages). Permissions are derived
+ * from the profile at bootstrap time; this page only reads them and issues
+ * no requests.
  */
 
 import { useEffect, useMemo } from 'react';

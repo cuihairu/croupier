@@ -10,7 +10,7 @@ import { adaptCatalogReleaseListResponse } from '@/services/adapters/extensions'
 import { EXTENSION_ERROR_CODES } from '@/services/errors/codes';
 import { mapExtensionError } from '@/services/errors/mapper';
 
-/** 升级扩展弹窗：打开时拉取目录版本列表（补齐当前版本），提交后回调刷新。 */
+/** Upgrade-extension modal: fetches the catalog version list on open (filling in the current version), refreshes via callback after submit. */
 export default function UpgradeModal({
   open,
   row,

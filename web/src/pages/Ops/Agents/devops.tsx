@@ -1,8 +1,10 @@
 import OpsAgentsPage from '.';
 import DevopsSessionsPanel from './DevopsSessionsPanel';
 
-/** devops 实例页：四类 Agent 公共页骨架 + 会话面板（AGENT-003）。
- * 会话面板作为类型职责区块挂在实例列表之后、同一 scope 头之下（§3 共用布局）。 */
+/** devops instances page: shared page skeleton for the four agent roles plus
+ * the session panel (AGENT-003). The session panel is a typed responsibility
+ * block attached after the instance list, under the same scope header
+ * (section 3 shared layout). */
 export default function DevopsAgentsPage() {
   return (
     <OpsAgentsPage agentType="devops">

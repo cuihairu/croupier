@@ -9,8 +9,9 @@ type LogEntry = {
   message: string;
 };
 
-/** 实例日志弹窗：日志查询接口尚未接入，永远展示空态提示；
- * 保留数据渲染与导出逻辑，供后续接入日志聚合系统时复用。 */
+/** Instance logs modal: the log query API is not wired yet, so this always
+ * shows the empty state; the data rendering and export logic are kept for
+ * reuse when a log aggregation system is integrated later. */
 export default function LogsModal({
   open,
   instance,

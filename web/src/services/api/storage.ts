@@ -56,7 +56,7 @@ function uploadObjectMultipart(file: File, path?: string): Promise<{ path?: stri
           ? (JSON.parse(xhr.responseText) as { path?: string; message?: string })
           : null;
       } catch {
-        // xhr 回调时点求值当前语言（不在模块级缓存 intl）
+        // resolves the current language at xhr callback time (do not cache intl at module level)
         reject(
           new Error(
             getIntl().formatMessage({

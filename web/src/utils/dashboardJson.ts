@@ -40,7 +40,7 @@ export function parseOptionalJSON(raw: string): JSONValue | undefined {
 export function parseJSONObject(raw: string, label: string): JSONRecord {
   const parsed = parseOptionalJSON(raw);
   if (!isJSONRecord(parsed)) {
-    // label 由调用方传入（可能已 intl 化），仅错误框架文案走 getIntl（调用时求值）
+    // label comes from the caller (possibly already intl'd); only the error-frame copy goes through getIntl (evaluated at call time)
     throw new Error(
       getIntl().formatMessage(
         {

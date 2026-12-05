@@ -6,8 +6,9 @@ import { formatDate } from './shared';
 
 const { Paragraph, Text } = Typography;
 
-/** 版本历史抽屉：草稿/发布版本列表 + 回滚（Popconfirm 二次确认）。
- * 数据加载与分页由工作台主页回调（保持 loadVersionHistory 单一来源）。 */
+/** Version history drawer: draft/release list + rollback (Popconfirm double
+ * confirmation). Data loading and pagination come from the studio home
+ * callbacks (keeping loadVersionHistory the single source). */
 export default function VersionsDrawer({
   open,
   pageKey,

@@ -5,7 +5,7 @@ import { formatDateTime } from '@/utils/format';
 
 const { Text } = Typography;
 
-/** 登录会话 Tab：登录记录表（IP/地域/UA/成败）。 */
+/** Login sessions tab: login history table (IP/region/UA/success). */
 export default function SessionsTab({
   rows,
   loading,

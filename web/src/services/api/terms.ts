@@ -7,7 +7,7 @@ export type TermItem = {
   domain: 'resource' | 'operation';
   termKey: string;
   alias: string;
-  /** 本地化显示文本，key 为 BCP47 locale（"zh-CN"/"en-US"） */
+  /** Localized display text; keys are BCP47 locales ("zh-CN"/"en-US") */
   display?: LocalizedText;
   order?: number;
 };

@@ -11,7 +11,7 @@ import {
   sourceLabels,
 } from './shared';
 
-/** 解决语义冲突弹窗：展示候选值并选择采用来源（Form 实例与预填由主页持有）。 */
+/** Resolve-semantics-conflict modal: shows candidate values and picks the source to adopt (Form instance and prefill held by the home page). */
 const ResolveConflictModal: React.FC<{
   open: boolean;
   form: FormInstance<ResolveSemanticConflictRequest>;

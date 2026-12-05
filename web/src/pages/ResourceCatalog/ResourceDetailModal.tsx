@@ -41,8 +41,10 @@ import {
 
 const { Text, Title } = Typography;
 
-/** 资源详情弹窗：基本信息 + 函数列表 + 受影响页面 + 语义信息 + 来源/版本/冲突/诊断四组表。
- * 数据由主页拉取注入；冲突决议与提案跳转经回调上抛。 */
+/** Resource detail modal: basics + function list + affected pages + semantics
+ * + the four source/version/conflict/diagnostic tables. Data is fetched and
+ * injected by the home page; conflict resolution and proposal jumps bubble
+ * up via callbacks. */
 const ResourceDetailModal: React.FC<{
   open: boolean;
   resource: ResourceCatalogItem | null;

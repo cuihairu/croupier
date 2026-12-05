@@ -5,7 +5,7 @@ import { useThemeAccent } from '@/hooks/useThemePref';
 import { exportToCSV } from '@/utils/export';
 import type { DimData, ProductData, TrendData, TrendPoint } from './types';
 
-/** 支付分析页 SVG 图表组件：Top 榜（收入/成功率/组合/转化）、维度 CSV 导出、SKU 趋势双面板。 */
+/** Payment analytics SVG chart components: top lists (revenue/success rate/combo/conversion), dimension CSV export, SKU trend dual panel. */
 
 export const TopProducts: React.FC<{ data: ProductData[] }> = ({ data }) => {
   const intl = useIntl();

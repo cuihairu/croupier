@@ -3,7 +3,7 @@ import { FormattedMessage, useIntl } from '@umijs/max';
 
 const { Paragraph } = Typography;
 
-/** 合并变更弹窗：自动合并 / 手动处理冲突二选一（策略执行在工作台主页）。 */
+/** Merge-changes modal: auto-merge or manual conflict handling (the strategy runs on the studio home page). */
 export default function MergeModal({
   open,
   loading,

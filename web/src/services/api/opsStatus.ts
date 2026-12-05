@@ -94,7 +94,7 @@ export async function getOpsMQ(): Promise<OpsMQInfo> {
   };
 }
 
-// ---- 系统维护（OPEN-ISSUES #52）----
+// ---- system maintenance (OPEN-ISSUES #52) ----
 
 export type SystemRuntimeInfo = {
   version: string;

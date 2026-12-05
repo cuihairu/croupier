@@ -7,8 +7,10 @@ import { summarizeGatesApply } from '@/utils/captureGatesApply';
 import { useScope } from '@/hooks/useScopeReload';
 import { StandardListSection } from '@/components';
 
-/** Capture 页职责面：只读展示当前 scope 已发布的采集闸策略与生效对账。
- *  发布/编辑仍归属风控策略页，这里不重复提供写动作。 */
+/** Capture page responsibility: read-only display of the published capture-gate
+ *  policies for the current scope and their effective reconciliation.
+ *  Publishing/editing stays on the risk policy page; no write actions are
+ *  duplicated here. */
 export default function CaptureGateStatus() {
   const [latest, setLatest] = useState<CaptureGatesState | null>(null);
   const [nodes, setNodes] = useState<NodeRow[]>([]);

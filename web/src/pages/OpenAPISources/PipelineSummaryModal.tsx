@@ -4,9 +4,12 @@ import type { OpenAPISourcePipelineSummary } from '@/services/api/openapi';
 
 const { Text } = Typography;
 
-/** 上传即成页管线摘要 Modal（T7/D4）：上传成功后展示单请求内
- * 契约/组件模板/页面提案的生成计数与解析诊断，CTA 直达组合页
- * 编辑器与提案收件箱。摘要缺失（旧后端）时调用方不渲染本组件。 */
+/** Upload-to-page pipeline summary modal (T7/D4): after a successful upload,
+ * shows the generation counts and parse diagnostics for
+ * contracts/component templates/page proposals within the single request; the
+ * CTAs lead straight to the composite editor and the proposal inbox. When the
+ * summary is absent (older backend) the caller does not render this
+ * component. */
 export default function PipelineSummaryModal({
   summary,
   onClose,

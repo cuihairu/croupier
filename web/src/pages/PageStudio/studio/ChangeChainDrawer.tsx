@@ -5,7 +5,7 @@ import { formatDate } from './shared';
 
 const { Paragraph, Text } = Typography;
 
-/** 变更链抽屉：函数/语义/提案/草稿/发布版本时间线。 */
+/** Change-chain drawer: the function/semantic/proposal/draft/release timeline. */
 export default function ChangeChainDrawer({
   open,
   chain,

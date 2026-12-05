@@ -1,5 +1,5 @@
 /**
- * 第三方服务健康探针（OPEN-ISSUES #57）。
+ * Third-party service health probe (OPEN-ISSUES #57).
  * Source: internal/api/ops/probe.go probeView
  */
 import { request } from '@umijs/max';

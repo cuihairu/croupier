@@ -9,8 +9,10 @@ import type {
 } from '@/types/dashboard';
 import { capabilityLabels, formatLabelText } from './shared';
 
-/** 编辑语义弹窗：identity/collection/lifecycle 绑定 + 动作/任务/报表三组 Form.List。
- * Form 实例由主页持有（预填在主页完成），函数选项来自当前资源的 functions。 */
+/** Edit-semantics modal: identity/collection/lifecycle bindings + three
+ * Form.List groups (actions/tasks/reports). The Form instance is held by the
+ * home page (prefill happens there); function options come from the current
+ * resource's functions. */
 const EditSemanticsModal: React.FC<{
   open: boolean;
   form: FormInstance<UpdateResourceSemanticsRequest>;

@@ -11,8 +11,9 @@ const { Text } = Typography;
 
 type JSONRecord = Record<string, unknown>;
 
-/** 编辑态底部数据面板：选中函数组件一键试跑，结果即席展示
- * （Appsmith 底部 Query 面板形态——编辑中随时看数据）。 */
+/** Bottom data panel (edit mode): one-click trial run of the selected function
+ * component with results shown inline (Appsmith bottom Query panel style --
+ * inspect data while editing). */
 export default function DataPanel({
   node,
   fn,

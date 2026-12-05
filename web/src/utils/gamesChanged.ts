@@ -1,6 +1,7 @@
 /**
- * 游戏资料变更广播：新增/编辑游戏后派发 games:changed，
- * GameSelector 监听该事件立即重拉授权列表，让变更即时可见。
+ * Game profile change broadcast: dispatches games:changed after a game is
+ * added/edited; GameSelector listens for it and refetches the authorized
+ * list immediately so the change is visible at once.
  */
 export const GAMES_CHANGED_EVENT = 'games:changed';
 

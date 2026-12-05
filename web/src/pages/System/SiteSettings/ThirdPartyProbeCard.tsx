@@ -1,12 +1,16 @@
 /**
- * 第三方服务健康探针卡（运维 Tab，OPEN-ISSUES #57）。
+ * Third-party service health probe card (ops tab, OPEN-ISSUES #57).
  *
- * 对已配置的第三方外呼目标做手动探活：通知 webhook 四渠道（HTTP GET
- * 只读探测，不真正发消息）、检查更新源（GET）、SMTP（TCP+EHLO，不发信
- * 不认证）。探测走出站守卫与 net.* 超时策略，结果展示延迟/状态/错误。
+ * Manual liveness probes against configured third-party egress targets:
+ * notification webhook four channels (HTTP GET read-only probe, no real
+ * message sent), update-check source (GET), SMTP (TCP+EHLO, no mail sent, no
+ * auth). Probes go through the egress guard and the net.* timeout policy;
+ * results show latency/status/error.
  *
- * 边界（诚实）：手动触发非周期监控（无后台探活/告警联动）；未配置目标
- * 显示「未配置」；LDAP/OIDC/GitHub 身份源不在本批探针范围。
+ * Boundaries (honest): manual trigger, not periodic monitoring (no
+ * background probing or alert integration); unconfigured targets show "not
+ * configured"; LDAP/OIDC/GitHub identity sources are out of scope for this
+ * probe batch.
  */
 import React, { useState } from 'react';
 import { Button, Card, Space, Tag, Typography } from 'antd';

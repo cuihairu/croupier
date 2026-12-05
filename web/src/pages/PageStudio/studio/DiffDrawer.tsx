@@ -5,8 +5,8 @@ import type { DiffResponse } from '@/services/api/versioning';
 
 const { Paragraph, Text } = Typography;
 
-/** 变更对比抽屉：可自动合并项 / 冲突项 / 全部变更明细；
- * 「合并变更」入口按钮由 onMerge 回调打开合并弹窗。 */
+/** Change diff drawer: auto-mergeable items / conflicts / full change details;
+ * the "merge changes" entry button opens the merge modal via onMerge. */
 export default function DiffDrawer({
   open,
   data,

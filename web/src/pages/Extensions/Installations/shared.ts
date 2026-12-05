@@ -1,4 +1,4 @@
-/** 扩展安装页共享工具。 */
+/** Shared helpers for the extension installations page. */
 export function formatUnix(ts?: number) {
   if (!ts) return '-';
   const ms = ts > 1e12 ? ts : ts * 1000;

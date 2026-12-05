@@ -1,6 +1,7 @@
 /**
- * 字段 key 人性化：camelCase/snake_case/kebab-case/点路径 → 空格分词 + 首字母大写。
- * 用于 schema title 缺失时的表单 label 兜底（todo.md F5）。
+ * Humanizes field keys: camelCase/snake_case/kebab-case/dot paths -> space
+ * separation + capitalized first letter. Used as the form label fallback
+ * when a schema title is missing (todo.md F5).
  */
 export function humanizeFieldKey(key: string): string {
   const words = key

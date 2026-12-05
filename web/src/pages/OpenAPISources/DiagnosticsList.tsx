@@ -5,7 +5,7 @@ import { diagnosticAlertType, diagnosticColor } from './shared';
 
 const { Text } = Typography;
 
-/** 诊断列表（详情抽屉形态）：severity Tag + code + field，description 展示信息。 */
+/** Diagnostics list (detail drawer form): severity Tag + code + field, description as the info line. */
 export default function DiagnosticsList({ items }: { items: Diagnostic[] }) {
   return (
     <Space orientation="vertical" size={8} style={{ width: '100%' }}>

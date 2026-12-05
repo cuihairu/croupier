@@ -86,7 +86,7 @@ export function openMessagesStream() {
   return createEventSource('/api/v1/messages/stream');
 }
 
-// F：管理员群发（audience: all | role | users；users 时需 usernames）
+// F: admin broadcast (audience: all | role | users; usernames required when users)
 export type BroadcastMessageRequest = {
   audience: 'all' | 'role' | 'users';
   role?: string;

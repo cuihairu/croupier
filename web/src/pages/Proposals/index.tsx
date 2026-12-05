@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { history, useLocation } from '@umijs/max';
 
-/** 兼容旧链接；页面提案只保留在“页面工作台”这一入口。 */
+/** Kept for legacy links; page proposals live only under the Page Studio workbench entry. */
 export default function ProposalsPage() {
   const location = useLocation();
 

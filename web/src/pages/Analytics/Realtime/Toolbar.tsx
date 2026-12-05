@@ -6,8 +6,9 @@ import { fetchRealtimeSeries } from '@/services/api/analytics';
 import { exportToCSV } from '@/utils/export';
 import type { ExportRow, RealtimeSeriesResponse, StreamStatus } from './types';
 
-/** 实时大屏工具栏：连接状态/最后更新/刷新/自动刷新/清空趋势/
- * 阈值输入/窗口 CSV 与近 10 分钟 CSV 导出。 */
+/** Realtime dashboard toolbar: connection state / last updated / refresh /
+ * auto refresh / clear trend / threshold inputs / window CSV and
+ * last-10-minutes CSV export. */
 export default function Toolbar({
   streamStatus,
   lastMessageAt,

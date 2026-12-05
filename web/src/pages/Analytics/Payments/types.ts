@@ -1,6 +1,6 @@
 import type { JSONValue } from '@/types/dashboard';
 
-/** 支付分析页共享类型。 */
+/** Shared types for the payment analytics page. */
 
 export interface ChannelData {
   channel: string;

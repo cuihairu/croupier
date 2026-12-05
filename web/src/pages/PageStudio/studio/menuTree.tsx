@@ -9,8 +9,9 @@ export interface MenuTreeDatum {
   children?: MenuTreeDatum[];
 }
 
-/** MenuItem 树 → TreeSelect treeData（title 用 labels 本地化 + menuKey 标识）。
- *  MenuMountModal 与 EditorModal 共用，勿在调用方再各自内联实现。 */
+/** MenuItem tree -> TreeSelect treeData (title localized via labels, menuKey as
+ *  the identifier). Shared by MenuMountModal and EditorModal; do not inline
+ *  another copy at call sites. */
 export function toMenuTreeData(items: MenuItem[], locale: string): MenuTreeDatum[] {
   return items.map((item) => {
     const label = localizedText(item.labels, locale, item.menuKey);

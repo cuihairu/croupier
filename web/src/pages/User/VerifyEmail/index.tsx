@@ -20,9 +20,11 @@ const useStyles = createStyles(() => {
 type VerifyState = 'verifying' | 'success' | 'invalid';
 
 /**
- * 邮箱验证结果页（OPEN-ISSUES #51c 第二批）：验证邮件里的链接指向
- * /user/verify-email?token=...，挂载后调 GET /auth/verify-email 消费令牌，
- * 展示成功/失败结果与回登录页入口。无 token 视同无效链接。
+ * Email verification result page (OPEN-ISSUES #51c second batch): the link
+ * in the verification email points at /user/verify-email?token=...; on mount
+ * it calls GET /auth/verify-email to consume the token and shows the
+ * success/failure result with an entry back to login. A missing token is
+ * treated as an invalid link.
  */
 const VerifyEmail: React.FC = () => {
   const { styles } = useStyles();

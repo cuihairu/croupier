@@ -9,7 +9,7 @@ export type AssignmentOption = {
   resource: string;
   operation?: string;
   displayName: string;
-  /** 函数目录总开关已禁用：不可勾选/不参与全选与批量启用 */
+  /** Disabled by the function catalog master switch: not checkable, excluded from select-all and batch enable */
   directoryDisabled?: boolean;
 };
 

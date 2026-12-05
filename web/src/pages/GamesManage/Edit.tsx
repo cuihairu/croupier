@@ -12,7 +12,7 @@ type EditFormValues = {
   icon?: string;
 };
 
-/** 编辑游戏独立页面（games:write）：显示名称与图标；标识只读，icon 留空即回默认。 */
+/** Standalone edit-game page (games:write): display name and icon; the identifier is read-only, and an empty icon falls back to the default. */
 export default function GameEditPage() {
   const { message } = App.useApp();
   const intl = useIntl();

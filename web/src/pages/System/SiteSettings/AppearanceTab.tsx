@@ -1,13 +1,17 @@
 /**
- * 主题偏好设置（主题套 × 明暗两维）。
+ * Theme preference settings (theme set x light/dark).
  *
- * - 主题套：默认蓝（出厂默认）/ 荷官墨粉（可选保留）；明暗档：
- *   亮色 / 暗色 / 跟随系统（在当前主题套内按系统深浅色自动切）；
- * - 偏好是本机浏览器级（localStorage），不落站点配置库——主题是个人
- *   显示偏好，不是站点级数据，换浏览器/设备需各自设置；
- * - 切换即时生效：data-preset/data-theme CSS 变量 + antd algorithm 同步
- *   换肤，无需刷新、无需保存按钮；
- * - 顶栏的主题菜单（ThemeToggle）与本页共享同一状态源（utils/themeMode）。
+ * - Theme sets: Default Blue (factory default) / Dealer Ink Pink (optional
+ *   retained); light/dark modes: light / dark / follow system (auto-switches
+ *   within the current theme set based on system color scheme);
+ * - The preference is browser-local (localStorage), not stored in the site
+ *   config database -- theme is a personal display preference, not
+ *   site-level data; each browser/device needs its own setting;
+ * - Switching takes effect immediately: data-preset/data-theme CSS
+ *   variables + the antd algorithm reskin together, no refresh and no save
+ *   button needed;
+ * - The header theme menu (ThemeToggle) shares the same state source with
+ *   this page (utils/themeMode).
  */
 import React from 'react';
 import { Card, Segmented, Space, Tag, Typography } from 'antd';

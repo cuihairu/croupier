@@ -7,7 +7,7 @@ export type InitialCurrentUser = {
   access?: string;
   roles?: string[];
   avatar?: string;
-  /** 展示名：首字母占位需要它，缺失时回退 name/userid */
+  /** Display name: needed for the initial-letter placeholder; falls back to name/userid when absent */
   nickname?: string;
 };
 

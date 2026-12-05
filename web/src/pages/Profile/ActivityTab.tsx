@@ -4,7 +4,7 @@ import { useIntl } from '@umijs/max';
 import type { AuditEvent } from '@/services/api/audit';
 import AuditList from './AuditList';
 
-/** 近期活动 Tab：审计事件卡 + 手动刷新。 */
+/** Recent activity tab: audit event cards + manual refresh. */
 export default function ActivityTab({
   activities,
   loading,

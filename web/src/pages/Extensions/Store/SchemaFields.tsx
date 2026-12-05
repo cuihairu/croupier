@@ -3,8 +3,9 @@ import { Card, Form, Input, InputNumber, Select, Space } from 'antd';
 import { useIntl } from '@umijs/max';
 import type { JSONValue } from '@/types/dashboard';
 
-/** manifest.configSchema 渲染器：enum/boolean/number/array/object/string
- * 按字段类型分派到对应表单控件，Form.Item name 挂在 ['config', key]。 */
+/** manifest.configSchema renderer: dispatches enum/boolean/number/array/
+ * object/string to the matching form control; Form.Item name is mounted at
+ * ['config', key]. */
 export default function SchemaFields({ schema }: { schema: Record<string, JSONValue> }) {
   const intl = useIntl();
   if (!schema?.properties || typeof schema.properties !== 'object') {

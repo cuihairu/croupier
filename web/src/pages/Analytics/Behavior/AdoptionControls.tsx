@@ -6,7 +6,7 @@ import { exportToXLSX } from '@/utils/export';
 import { fetchAnalyticsAdoption, fetchAnalyticsAdoptionBreakdown } from '@/services/api/analytics';
 import type { AdoptionBreakdownRow, AdoptionRow } from './types';
 
-/** 功能采用率控件：总体采用率 + 按渠道/平台/国家分层采用率。 */
+/** Feature adoption controls: overall adoption + adoption broken down by channel/platform/country. */
 const AdoptionControls: React.FC<{ range: [Dayjs | null, Dayjs | null] | null }> = ({ range }) => {
   const intl = useIntl();
   const [features, setFeatures] = useState<string[]>([]);

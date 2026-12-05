@@ -114,7 +114,7 @@ export default function AnalyticsOverviewPage() {
 
   // A retention card renders its number only when the backend actually
   // computed it (status ok, real zero included); an immature window shows
-  // 待成熟 and an absent source keeps the '-' placeholder (DATA-027).
+  // Not yet mature, and an absent source keeps the '-' placeholder (DATA-027).
   const retentionView = (
     metric?: AnalyticsRetentionMetric | null,
   ): { value: number | string; suffix: string } => {

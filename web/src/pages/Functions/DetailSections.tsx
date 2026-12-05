@@ -413,7 +413,7 @@ export function PermissionsTab({
           setRoleOptions((res.items || []).map((r) => ({ label: r.name, value: r.name })));
         }
       })
-      .catch(() => undefined) // 选项加载失败降级为 tags 自由输入，不阻塞权限编辑
+      .catch(() => undefined) // option loading failure falls back to free tags input, never blocking permission editing
       .finally(() => {
         if (!cancelled) setRolesLoading(false);
       });

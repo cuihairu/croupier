@@ -5,7 +5,7 @@ import { formatDateTime } from '@/utils/format';
 
 const { Text } = Typography;
 
-/** 审计事件列表（活动/会话两个 Tab 共用的展示组件）。 */
+/** Audit event list (display component shared by the activity and sessions tabs). */
 export default function AuditList({ data, emptyText }: { data: AuditEvent[]; emptyText: string }) {
   return (
     <SimpleList

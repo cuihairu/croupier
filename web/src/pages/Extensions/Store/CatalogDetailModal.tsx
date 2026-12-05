@@ -5,7 +5,7 @@ import type { ExtensionCatalogItem, ExtensionReleaseItem } from '@/services/api/
 
 const { Text } = Typography;
 
-/** 扩展目录详情弹窗：ID/描述/能力/可用版本。数据由页面拉取注入。 */
+/** Extension catalog detail modal: ID/description/capabilities/available versions. Data is fetched and injected by the page. */
 export default function CatalogDetailModal({
   open,
   loading,

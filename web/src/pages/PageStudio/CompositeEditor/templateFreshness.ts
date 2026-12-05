@@ -3,12 +3,16 @@ import type { ComponentTemplateUsage } from '@/types/dashboard';
 import type { ComponentTemplateDTO } from './ComponentLibrary';
 
 /**
- * 模板新鲜度比对（U11 更新提醒）：页面快照（key+digest，随保存提交）与
- * 模板库当前列表比对，产出「已更新」模板显示名列表。
+ * Template freshness comparison (U11 update reminder): compares the page
+ * snapshot (key+digest, submitted with each save) against the current
+ * template catalog list and produces the display-name list of "updated"
+ * templates.
  *
- * 门禁（缺一不算 stale，避免误报）：
- * - 双方都有 digest 且不一致才算（旧快照/未迁移模板无 digest 时无法判定，跳过）；
- * - 模板已删除（不在当前列表）不算 stale——删除不是「有新版本」。
+ * Gates (missing one means NOT stale, to avoid false positives):
+ * - stale only when both sides have a digest and they differ (old snapshots
+ *   or unmigrated templates without a digest are undecidable, skip);
+ * - a deleted template (absent from the current list) is not stale --
+ *   deletion is not "a new version exists".
  */
 export function computeStaleTemplateNames(
   usage: ComponentTemplateUsage[],

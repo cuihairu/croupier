@@ -7,8 +7,9 @@ import type { JSONValue } from '@/types/dashboard';
 import type { InstallFormValues } from './shared';
 import SchemaFields from './SchemaFields';
 
-/** 安装扩展弹窗：版本/scope/target/配置 JSON + manifest.configSchema 表单。
- * Form 实例由页面持有（预填时序不变），提交经 onOk 上抛。 */
+/** Install-extension modal: version/scope/target/config JSON + the
+ * manifest.configSchema form. The Form instance is held by the page (prefill
+ * timing unchanged); submission bubbles up via onOk. */
 export default function InstallModal({
   open,
   form,

@@ -1,14 +1,15 @@
 import type { LocalizedText } from '@/types/dashboard';
 
 /**
- * 本地化文本渲染的唯一入口。
+ * The single entry point for localized text rendering.
  *
- * 契约（见 types/dashboard.ts LocalizedText）：key 为 BCP47 locale，
- * 与后端 spec.LocalizedText 一致。历史遗留的 zh/en 短 key 仅在读取时
- * 兜底兼容，任何新数据出口（service normalize）不得产生短 key。
+ * Contract (see types/dashboard.ts LocalizedText): keys are BCP47 locales,
+ * matching the backend spec.LocalizedText. Legacy zh/en short keys are
+ * tolerated read-only for compatibility; new data outlets (service
+ * normalize) must never produce short keys.
  *
- * 选择顺序：当前 locale → 系统默认（zh-CN → en-US）→ 遗留短 key →
- * 任一非空值 → fallback。
+ * Selection order: current locale -> system defaults (zh-CN -> en-US) ->
+ * legacy short keys -> whichever value is non-empty -> fallback.
  */
 export function localizedText(
   value: LocalizedText | Record<string, string> | string | undefined | null,

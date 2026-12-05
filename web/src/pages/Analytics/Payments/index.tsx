@@ -47,7 +47,7 @@ const EMPTY_SUMMARY: PaymentSummary = {
   items: [],
 };
 
-/** 从维度数据提取去重后的筛选选项（label 可选定制，默认即维度值）。 */
+/** Extracts deduplicated filter options from dimension data (label optionally customized; defaults to the dimension value). */
 function buildUniqueOptions<T>(
   data: T[] | undefined,
   getValue: (item: T) => string | undefined,

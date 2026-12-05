@@ -16,7 +16,7 @@ export default function TracesPage() {
   const [loading, setLoading] = useState(false);
   const [config, setConfig] = useState<OpsConfig>({});
   const [traceId, setTraceId] = useState(() => {
-    // 支持从调用页等入口带 traceId 直接跳转
+    // supports jumping in with a traceId from entry points such as the invoke page
     const initial = new URLSearchParams(window.location.search).get('traceId');
     return initial ? initial.trim() : '';
   });

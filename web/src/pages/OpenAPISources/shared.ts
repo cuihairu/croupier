@@ -92,7 +92,7 @@ export function proposalInboxPath(proposalKey: string, resourceKey?: string): st
   return `/functions/pages?${params.toString()}`;
 }
 
-// 校验错误文案经 getIntl() 在调用时解析（模块级函数无组件上下文，先例 Ops/Terms）
+// validation error copy is resolved via getIntl() at call time (module-level functions have no component context; precedent Ops/Terms)
 export function parseOpenAPIDocument(text: string): OpenAPIDocument {
   const value: unknown = JSON.parse(text);
   if (!value || typeof value !== 'object' || Array.isArray(value)) {

@@ -29,7 +29,7 @@ export type AssignmentItem = {
   canary?: CanaryConfig;
   assignedAt?: string;
   updatedAt?: string;
-  /** 函数目录总开关已禁用（enabled=false）：本页不可勾选，行内标注 */
+  /** Disabled by the function catalog master switch (enabled=false): not checkable on this page, marked inline */
   directoryDisabled?: boolean;
 };
 
