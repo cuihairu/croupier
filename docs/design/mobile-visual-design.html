@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Croupier 移动端视觉设计稿 · 高保真原型</title>
+<style>
+  :root{
+    --doc-bg:#f4f5f9; --doc-card:#ffffff; --doc-ink:#1d2129; --doc-sub:#5a6070;
+    --doc-line:#dfe2ea; --doc-accent:#3f51b5; --doc-code-bg:#f0f1f6;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    font-family:-apple-system,"Segoe UI",Roboto,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif;
+    background:var(--doc-bg); color:var(--doc-ink); font-size:14px; line-height:1.7;
+  }
+  code,pre,.mono{font-family:"JetBrains Mono",Consolas,"Courier New",monospace;}
+  .wrap{max-width:1180px; margin:0 auto; padding:32px 20px 80px;}
+  h1{font-size:30px; letter-spacing:.5px;}
+  h2{font-size:22px; margin:0 0 14px; padding-left:12px; border-left:4px solid var(--doc-accent); line-height:1.4;}
+  h3{font-size:16px; margin:22px 0 10px;}
+  section{
+    background:var(--doc-card); border:1px solid var(--doc-line); border-radius:14px;
+    padding:26px 28px; margin-top:26px;
+  }
+  .meta{color:var(--doc-sub); font-size:13px; margin-top:6px;}
+  .banner{
+    margin-top:16px; padding:12px 16px; border-radius:10px; font-size:13px;
+    background:#fff8e6; border:1px solid #ecd9a0; color:#7a5a00;
+  }
+  .banner b{color:#5d4400;}
+  table{border-collapse:collapse; width:100%; font-size:13px; margin-top:10px;}
+  th,td{border:1px solid var(--doc-line); padding:7px 10px; text-align:left; vertical-align:top;}
+  th{background:var(--doc-code-bg); font-weight:600; white-space:nowrap;}
+  .toc{display:flex; flex-wrap:wrap; gap:8px; margin-top:18px;}
+  .toc a{
+    display:inline-block; padding:5px 12px; font-size:13px; text-decoration:none;
+    background:var(--doc-card); border:1px solid var(--doc-line); border-radius:999px; color:var(--doc-accent);
+  }
+  .toc a:hover{background:#eef0fb;}
+  .note{color:var(--doc-sub); font-size:12.5px; margin-top:8px;}
+  .grid2{display:grid; grid-template-columns:1fr 1fr; gap:22px;}
+  .grid3{display:grid; grid-template-columns:repeat(3,1fr); gap:18px;}
+  @media (max-width:900px){.grid2,.grid3{grid-template-columns:1fr;}}
+  .legend{display:flex; gap:10px; flex-wrap:wrap; margin-top:10px;}
+
+  /* ---------- M3 token swatches ---------- */
+  .sw{display:inline-block; width:64px; height:30px; border-radius:6px; border:1px solid rgba(0,0,0,.12); vertical-align:middle;}
+  .hex{font-size:12px; white-space:nowrap;}
+  .pair{white-space:nowrap;}
+
+  /* ---------- Phone frame & mockup tokens ---------- */
+  .stage{display:flex; flex-wrap:wrap; gap:34px; align-items:flex-start; margin-top:16px;}
+  .shot{width:340px;}
+  .shot-cap{margin-top:10px; font-size:12.5px; color:var(--doc-sub); text-align:center;}
+  .shot-cap b{color:var(--doc-ink);}
+  .phone{
+    --primary:#4a5bb5; --on-primary:#ffffff; --p-cont:#dbe1ff; --on-p-cont:#001159;
+    --secondary:#585e71; --on-secondary:#ffffff; --s-cont:#dce2f9; --on-s-cont:#151b2c;
+    --tertiary:#75546f; --on-tertiary:#ffffff; --t-cont:#ffd7f1; --on-t-cont:#2c1229;
+    --error:#ba1a1a; --on-error:#ffffff; --err-cont:#ffdad6; --on-err-cont:#410002;
+    --surface:#faf8ff; --on-surface:#191a20; --surf-var:#e1e2ec; --on-surf-var:#44464f;
+    --outline:#74777f; --outline-var:#c4c6d0;
+    --sc-lowest:#ffffff; --sc-low:#f2f0f8; --sc:#ecEBf4; --sc-high:#e6e4ef; --sc-highest:#e1e2ec;
+    --success:#1e6d3c; --suc-cont:#b6f2be; --on-suc-cont:#053414;
+    --warning:#8b5000; --warn-cont:#ffdcc4; --on-warn-cont:#2d1600;
+    --info:#26629e; --info-cont:#d3e3ff; --on-info-cont:#001c37;
+    width:340px; height:700px; border-radius:38px; padding:10px;
+    background:#1b1d24; border:1px solid #33363f; box-shadow:0 18px 40px rgba(25,30,60,.18);
+  }
+  .phone.dark{
+    --primary:#b9c3ff; --on-primary:#263a94; --p-cont:#3b4cb1; --on-p-cont:#dbe1ff;
+    --secondary:#c1c6dd; --on-secondary:#2b3042; --s-cont:#414759; --on-s-cont:#dce2f9;
+    --tertiary:#e6bad7; --on-tertiary:#44293d; --t-cont:#5d3f55; --on-t-cont:#ffd7f1;
+    --error:#ffb4ab; --on-error:#690005; --err-cont:#93000a; --on-err-cont:#ffdad6;
+    --surface:#111318; --on-surface:#e2e1ec; --surf-var:#45464f; --on-surf-var:#c6c5d0;
+    --outline:#90909a; --outline-var:#45464f;
+    --sc-lowest:#0c0e13; --sc-low:#191a20; --sc:#1d1e24; --sc-high:#282a2f; --sc-highest:#33353b;
+    --success:#92d59a; --suc-cont:#0f5326; --on-suc-cont:#b8f1bf;
+    --warning:#ffb78a; --warn-cont:#6b3e10; --on-warn-cont:#ffdcc4;
+    --info:#a3c9ff; --info-cont:#00497e; --on-info-cont:#d3e3ff;
+  }
+  .screen{
+    width:100%; height:100%; border-radius:30px; overflow:hidden;
+    background:var(--sc-low); color:var(--on-surface);
+    display:flex; flex-direction:column; font-size:14px; line-height:1.45;
+    text-align:left;
+  }
+  .p-status{
+    height:30px; flex:0 0 auto; display:flex; align-items:center; justify-content:space-between;
+    padding:0 20px 0 24px; font-size:11px; font-weight:600; color:var(--on-surface);
+  }
+  .p-status .sig{letter-spacing:1px;}
+  .appbar{
+    flex:0 0 auto; height:54px; display:flex; align-items:center; gap:6px; padding:0 8px 0 16px;
+    background:var(--surface); color:var(--on-surface); font-size:19px; font-weight:500;
+  }
+  .appbar .grow{flex:1;}
+  .iconbtn{
+    width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+    font-size:17px; color:var(--on-surf-var); background:transparent;
+  }
+  .back{font-size:20px; width:30px;}
+  .p-body{flex:1; overflow:hidden; padding:12px 12px 6px; display:flex; flex-direction:column; gap:10px;}
+  .p-body.scroll{overflow:hidden; position:relative;}
+  .p-body::after{
+    content:""; position:absolute; right:4px; top:16%; width:3px; height:52px;
+    border-radius:3px; background:var(--outline-var); opacity:.6;
+  }
+  .navbar{
+    flex:0 0 auto; height:76px; display:flex; border-top:1px solid var(--outline-var); background:var(--surface);
+    padding-bottom:8px;
+  }
+  .nav-item{flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; font-size:11.5px; color:var(--on-surf-var);}
+  .nav-pill{width:52px; height:28px; border-radius:14px; display:flex; align-items:center; justify-content:center; font-size:16px;}
+  .nav-item.active{color:var(--on-surface); font-weight:600;}
+  .nav-item.active .nav-pill{background:var(--s-cont);}
+
+  .card{
+    background:var(--surface); border:1px solid var(--outline-var); border-radius:12px; padding:12px 14px;
+  }
+  .card.tight{padding:8px 12px;}
+  .card .cap{font-size:12px; color:var(--on-surf-var); font-weight:500; margin-bottom:6px;}
+  .metric-grid{display:grid; grid-template-columns:1fr 1fr; gap:8px 14px;}
+  .metric .k{font-size:11px; color:var(--on-surf-var);}
+  .metric .v{font-size:16px; font-weight:600;}
+  .bar{height:6px; border-radius:3px; background:var(--surf-var); margin-top:5px; overflow:hidden;}
+  .bar i{display:block; height:100%; border-radius:3px;}
+  .overload{
+    display:flex; align-items:center; gap:8px; border:1px solid var(--err-cont);
+    background:var(--err-cont); color:var(--on-err-cont); border-radius:12px; padding:9px 12px; font-size:12.5px;
+  }
+  .entry{display:flex; align-items:center; gap:10px; padding:12px 14px; background:var(--surface); border-top:1px solid var(--outline-var); font-size:14px;}
+  .entry:first-child{border-top:1px solid var(--outline-var); border-radius:12px 12px 0 0;}
+  .entry:last-child{border-radius:0 0 12px 12px;}
+  .entry.solo{border-radius:12px; border-top:1px solid var(--outline-var);}
+  .entry .eic{width:34px; height:34px; border-radius:10px; background:var(--s-cont); color:var(--on-s-cont); display:flex; align-items:center; justify-content:center; font-size:15px;}
+  .entry .grow{flex:1;}
+  .entry .sub{font-size:11.5px; color:var(--on-surf-var);}
+  .entry .chev{color:var(--outline); font-size:16px;}
+  .entry.disabled{opacity:.45;}
+  .entry .tag{font-size:10px; border:1px solid var(--outline-var); color:var(--on-surf-var); border-radius:6px; padding:1px 5px;}
+
+  .seg{
+    display:flex; background:var(--surf-var); border-radius:999px; padding:3px; gap:2px; font-size:12.5px;
+  }
+  .seg span{flex:1; text-align:center; padding:5px 0; border-radius:999px; color:var(--on-surf-var);}
+  .seg .on{background:var(--surface); color:var(--on-surface); font-weight:600; box-shadow:0 1px 3px rgba(0,0,0,.14);}
+
+  .badge{
+    display:inline-flex; align-items:center; gap:5px; height:22px; padding:0 9px; border-radius:999px;
+    font-size:10.5px; font-weight:600; white-space:nowrap;
+  }
+  .badge i{width:6px; height:6px; border-radius:50%; background:currentColor;}
+  .b-ok{background:var(--suc-cont); color:var(--on-suc-cont);}
+  .b-drain{background:var(--surf-var); color:var(--on-surf-var);}
+  .b-warn{background:var(--warn-cont); color:var(--on-warn-cont);}
+  .b-off{background:var(--err-cont); color:var(--on-err-cont);}
+  .b-info{background:var(--info-cont); color:var(--on-info-cont);}
+  .b-neu{background:var(--surf-var); color:var(--on-surf-var);}
+  .b-crit{background:var(--err-cont); color:var(--on-err-cont);}
+
+  .chip{
+    display:inline-flex; align-items:center; gap:5px; height:26px; padding:0 11px; border-radius:9px;
+    border:1px solid var(--outline-var); font-size:12px; color:var(--on-surf-var); background:var(--surface);
+  }
+  .chip.on{background:var(--s-cont); border-color:transparent; color:var(--on-s-cont); font-weight:600;}
+
+  .apv-head{display:flex; align-items:center; gap:8px;}
+  .apv-fn{font-size:14.5px; font-weight:600; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .apv-meta{font-size:12px; color:var(--on-surf-var); margin-top:5px;}
+  .apv-badges{display:flex; gap:6px; margin-top:7px; flex-wrap:wrap;}
+
+  .scope-chip{
+    display:flex; align-items:center; gap:6px; height:32px; padding:0 10px; border-radius:9px;
+    background:var(--s-cont); color:var(--on-s-cont); font-size:12px; font-weight:600;
+  }
+  .scope-chip small{font-weight:400; opacity:.75;}
+
+  .field{margin-top:2px;}
+  .field label{display:block; font-size:12px; color:var(--on-surf-var); margin-bottom:5px; font-weight:500;}
+  .fbox{
+    height:44px; border:1px solid var(--outline); border-radius:8px; background:var(--surface);
+    display:flex; align-items:center; padding:0 12px; font-size:13.5px; gap:8px; color:var(--on-surface);
+  }
+  .fbox.focus{border:2px solid var(--primary); padding:0 11px;}
+  .fbox .hint{margin-left:auto; font-size:11px; color:var(--outline);}
+  .helper{font-size:11px; color:var(--on-surf-var); margin-top:4px;}
+  .helper.err{color:var(--error); font-weight:500;}
+  .taginput{display:flex; flex-wrap:wrap; gap:6px; padding:9px 11px; align-items:center;}
+  .tchip{background:var(--s-cont); color:var(--on-s-cont); border-radius:7px; padding:3px 8px; font-size:11.5px;}
+  .tchip b{opacity:.6; font-weight:400; margin-left:5px;}
+  .caret{color:var(--outline);}
+  .switchrow{display:flex; align-items:center; gap:10px; padding:6px 2px; font-size:13.5px;}
+  .switchrow .grow{flex:1;}
+  .sw{border:0;}
+  .toggle{width:44px; height:24px; border-radius:12px; background:var(--outline-var); position:relative; flex:0 0 auto;}
+  .toggle i{position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:var(--surface); box-shadow:0 1px 2px rgba(0,0,0,.3);}
+  .toggle.on{background:var(--primary);}
+  .toggle.on i{left:23px;}
+  .btn{
+    height:44px; border-radius:999px; display:flex; align-items:center; justify-content:center;
+    font-size:14.5px; font-weight:600; gap:8px;
+  }
+  .btn.filled{background:var(--primary); color:var(--on-primary);}
+  .btn.tonal{background:var(--s-cont); color:var(--on-s-cont);}
+  .btn.outline-btn{border:1px solid var(--outline); color:var(--primary);}
+  .btn.err-btn{background:var(--error); color:var(--on-error);}
+  .btn.danger-btn{background:var(--err-cont); color:var(--on-err-cont);}
+
+  .readonly-json{
+    background:var(--sc); border:1px solid var(--outline-var); border-radius:8px; padding:9px 11px;
+    font-family:Consolas,monospace; font-size:11px; line-height:1.5; color:var(--on-surf-var); white-space:pre;
+  }
+  .banner2{
+    display:flex; gap:8px; border-radius:10px; padding:9px 12px; font-size:12px; align-items:flex-start;
+  }
+  .banner2.err{background:var(--err-cont); color:var(--on-err-cont);}
+  .banner2.info{background:var(--info-cont); color:var(--on-info-cont);}
+  .banner2 .grow{flex:1;}
+
+  .al-row{background:var(--surface); border:1px solid var(--outline-var); border-radius:12px; padding:10px 12px;}
+  .al-top{display:flex; align-items:center; gap:7px;}
+  .al-type{font-weight:600; font-size:13.5px; flex:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;}
+  .al-msg{font-size:12px; color:var(--on-surf-var); margin-top:4px;}
+  .al-foot{display:flex; align-items:center; gap:8px; margin-top:7px; font-size:11px; color:var(--outline);}
+  .al-foot .sil{margin-left:auto; border:1px solid var(--outline-var); border-radius:999px; padding:2px 10px; font-size:11px; color:var(--primary); font-weight:600;}
+
+  .wordmark{display:flex; align-items:center; gap:9px; margin:26px 4px 20px;}
+  .wm-glyph{width:38px; height:38px; border-radius:11px; background:var(--primary); color:var(--on-primary); display:flex; align-items:center; justify-content:center; font-weight:700; font-size:17px;}
+  .wm-name{font-size:19px; font-weight:700; letter-spacing:.5px;}
+  .wm-sub{font-size:11px; color:var(--on-surf-var);}
+
+  .otp{
+    display:flex; gap:7px; justify-content:center; margin:10px 0 4px;
+  }
+  .otp b{
+    width:40px; height:50px; border:1.5px solid var(--primary); border-radius:9px; background:var(--surface);
+    display:flex; align-items:center; justify-content:center; font-size:20px; font-weight:700;
+  }
+
+  /* ---------- wireframe minis ---------- */
+  .mini{
+    width:230px; height:420px; border-radius:22px; border:8px solid #1b1d24; background:#faf8ff; overflow:hidden;
+    display:flex; flex-direction:column; font-size:11px; color:#191a20;
+  }
+  .mini .m-app{height:34px; background:#fff; border-bottom:1px solid #e1e2ec; display:flex; align-items:center; padding:0 10px; font-weight:600; font-size:12px;}
+  .mini .m-body{flex:1; padding:8px; display:flex; flex-direction:column; gap:6px;}
+  .mini .m-nav{height:44px; border-top:1px solid #e1e2ec; background:#fff; display:flex;}
+  .mini .m-nav i{flex:1; text-align:center; padding-top:9px; font-style:normal; font-size:9.5px; color:#44464f;}
+  .mini .m-nav i.on{color:#3f51b5; font-weight:700;}
+  .wblock{border:1.5px solid #c4c6d0; border-radius:8px; padding:6px 8px; background:#fff; line-height:1.5;}
+  .wblock.dim{background:#f0f0f5; color:#74777f; border-style:dashed;}
+  .wblock.err{background:#ffdad6; border-color:#ba1a1a; color:#410002;}
+  .wblock.okc{background:#b6f2be; border-color:#1e6d3c; color:#053414;}
+  .wrow{display:flex; gap:6px; align-items:center;}
+  .wrow .grow{flex:1;}
+  .wchip{border:1px solid #c4c6d0; border-radius:999px; padding:1px 8px; font-size:9.5px; color:#44464f; display:inline-block; margin:2px 2px 0 0;}
+  .wchip.on{background:#3f51b5; color:#fff; border-color:#3f51b5;}
+
+  /* ---------- flow diagrams ---------- */
+  .flow{display:flex; align-items:stretch; gap:14px; flex-wrap:wrap; margin-top:14px;}
+  .fnode{
+    border:1.5px solid var(--doc-line); border-radius:10px; background:var(--doc-card); padding:10px 14px; font-size:12.5px; min-width:130px;
+  }
+  .fnode b{display:block; font-size:13px;}
+  .fnode small{color:var(--doc-sub);}
+  .fnode.seed{border-color:var(--doc-accent); background:#eef0fb;}
+  .fnode.decision{border-style:dashed; border-color:#c98a00; background:#fffaf0;}
+  .farrow{align-self:center; color:#8a90a0; font-size:18px; font-weight:700;}
+  .fcol{display:flex; flex-direction:column; gap:10px;}
+
+  /* ---------- toggle ---------- */
+  .togglebar{display:flex; align-items:center; gap:12px; margin-top:14px;}
+  .tbtn{
+    padding:8px 18px; border-radius:999px; border:1px solid var(--doc-accent); background:#fff;
+    color:var(--doc-accent); font-size:13px; font-weight:600; cursor:pointer;
+  }
+  .tbtn:hover{background:#eef0fb;}
+  .tstate{font-size:12.5px; color:var(--doc-sub);}
+
+  .footer-note{margin-top:30px; color:var(--doc-sub); font-size:12.5px; border-top:1px solid var(--doc-line); padding-top:16px;}
+  .kbd{background:var(--doc-code-bg); border:1px solid var(--doc-line); border-radius:5px; padding:0 5px; font-size:12px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>Croupier 移动端视觉设计稿</h1>
+    <p class="meta">状态：设计稿（HTML 高保真原型，不含实现代码） · 日期：2026-12-05 · 目标：mobile/（Flutter 3.35.1 + Material 3）<br>
+    内容基线：docs/archive/legacy-en/design/mobile-companion-design.md §2.8 wireframes（3 Tab 骨架 / 冷启动三分支）+ 11 功能面（approvals / monitoring / devices / functions / analytics / audit / alerts / scope / settings / setup / login）</p>
+    <div class="banner">
+      <b>约束声明：</b>当前 app 主题为 <code>ThemeData(colorSchemeSeed: Colors.indigo, useMaterial3: true)</code> 单亮色（<code>mobile/lib/app/app.dart</code> 实测）——本稿给出完整升级方案（§2 色板 / §8 Flutter 映射），<b>本单不实现 Flutter</b>，Flutter 落地等用户过目原型后另派。logo 与品牌资产不动（用户资产红线）：稿内字标仅为文字排版示意，非品牌提案。
+    </div>
+    <div class="togglebar">
+      <button class="tbtn" id="themeToggle" onclick="flipTheme()">切换 Mockup 主题（亮 ⇄ 暗）</button>
+      <span class="tstate" id="themeState">当前演示：亮色 Light</span>
+    </div>
+    <nav class="toc">
+      <a href="#s1">§1 总览</a>
+      <a href="#s2">§2 色板</a>
+      <a href="#s3">§3 字号层级</a>
+      <a href="#s4">§4 形状与间距</a>
+      <a href="#s5">§5 组件规范</a>
+      <a href="#s6">§6 核心 6 屏 Mockup</a>
+      <a href="#s7">§7 全功能面覆盖</a>
+      <a href="#s8">§8 Flutter 升级方案</a>
+      <a href="#s9">§9 边界</a>
+    </nav>
+  </header>
+
+  <!-- ============================================================ -->
+  <section id="s1">
+    <h2>§1 总览</h2>
+    <p>移动端定位<b>伴侣端（companion）</b>：审批 / 看数 / 查询 / 简单调用四域做深，复杂编辑与治理动作归 Web。视觉体系遵循 Material 3 语义化 token：色彩全部落在 <code>ColorScheme</code> 槽位 + 两个 <code>ThemeExtension</code>（设备状态四档 / 告警级别四档），亮暗双主题同一套语义名。</p>
+    <h3>1.1 现状实测（2026-12-05）</h3>
+    <table>
+      <tr><th>项</th><th>现状</th><th>问题</th></tr>
+      <tr><td>主题</td><td><code>ThemeData(colorSchemeSeed: Colors.indigo, useMaterial3: true)</code></td><td>仅亮色；无 <code>darkTheme</code> / <code>themeMode</code>，夜间值班场景刺眼</td></tr>
+      <tr><td>状态色</td><td>组件内散落 <code>Colors.grey / red / orange / green / blue</code>（devices/alerts/monitoring 共 16 处）</td><td>无语义 token，暗色下原色对比度不可控，与 M3 色板脱节</td></tr>
+      <tr><td>字体/形状</td><td>M3 默认值</td><td>无统一映射约定（标题层级 / 徽标字号 / 圆角档位靠各页自选）</td></tr>
+    </table>
+    <h3>1.2 设计原则</h3>
+    <table>
+      <tr><th>原则</th><th>含义</th></tr>
+      <tr><td>语义优先</td><td>一切颜色引用语义 token（primary / error / success…），禁止硬编码原色；状态色经 ThemeExtension 收口</td></tr>
+      <tr><td>双主题对等</td><td>亮暗两套同名词表；对比度按 WCAG AA（正文 ≥4.5:1，大字号/图形 ≥3:1）逐对校验</td></tr>
+      <tr><td>信息密度克制</td><td>伴侣端小屏只读为主：一屏一主任务，行内最多两级信息，详细数据折叠或引导回 Web</td></tr>
+      <tr><td>状态即色</td><td>状态徽标 = 色点 + 容器底 + 语义字；颜色永远伴随文字，不只靠色传达（无障碍）</td></tr>
+    </table>
+  </section>
+
+  <!-- ============================================================ -->
+  <section id="s2">
+    <h2>§2 色板（Material 3 语义色 · 亮 / 暗双主题）</h2>
+    <p class="note">派生自 indigo seed（延续现有 <code>colorSchemeSeed: Colors.indigo</code> 的品牌延续性），按 M3 tonal 档位（40/80/90/10…）手工定值；命名为 Flutter <code>ColorScheme</code> 槽位名 + kebab-case，§8 给逐槽映射。</p>
+
+    <h3>2.1 主色系（Primary / Secondary / Tertiary）</h3>
+    <table>
+      <tr><th>Token</th><th>Light</th><th>Dark</th><th>用途</th></tr>
+      <tr><td class="pair">primary</td><td><span class="sw" style="background:#4a5bb5"></span> <span class="hex">#4A5BB5</span></td><td><span class="sw" style="background:#b9c3ff"></span> <span class="hex">#B9C3FF</span></td><td>主按钮 / 选中态 / 链接 / 进度</td></tr>
+      <tr><td class="pair">on-primary</td><td><span class="sw" style="background:#ffffff"></span> <span class="hex">#FFFFFF</span></td><td><span class="sw" style="background:#263a94"></span> <span class="hex">#263A94</span></td><td>primary 之上的文字与图标</td></tr>
+      <tr><td class="pair">primary-container</td><td><span class="sw" style="background:#dbe1ff"></span> <span class="hex">#DBE1FF</span></td><td><span class="sw" style="background:#3b4cb1"></span> <span class="hex">#3B4CB1</span></td><td>导航选中胶囊 / 高亮底</td></tr>
+      <tr><td class="pair">on-primary-container</td><td><span class="sw" style="background:#001159"></span> <span class="hex">#001159</span></td><td><span class="sw" style="background:#dbe1ff"></span> <span class="hex">#DBE1FF</span></td><td>container 之上文字</td></tr>
+      <tr><td class="pair">secondary</td><td><span class="sw" style="background:#585e71"></span> <span class="hex">#585E71</span></td><td><span class="sw" style="background:#c1c6dd"></span> <span class="hex">#C1C6DD</span></td><td>次级强调（scope 胶囊 / chip 选中）</td></tr>
+      <tr><td class="pair">secondary-container</td><td><span class="sw" style="background:#dce2f9"></span> <span class="hex">#DCE2F9</span></td><td><span class="sw" style="background:#414759"></span> <span class="hex">#414759</span></td><td>chip 选中底 / 图标胶囊底</td></tr>
+      <tr><td class="pair">on-secondary-container</td><td><span class="sw" style="background:#151b2c"></span> <span class="hex">#151B2C</span></td><td><span class="sw" style="background:#dce2f9"></span> <span class="hex">#DCE2F9</span></td><td>—</td></tr>
+      <tr><td class="pair">tertiary</td><td><span class="sw" style="background:#75546f"></span> <span class="hex">#75546F</span></td><td><span class="sw" style="background:#e6bad7"></span> <span class="hex">#E6BAD7</span></td><td>点缀色（预留：图表第二序列 / 任务态）</td></tr>
+      <tr><td class="pair">tertiary-container</td><td><span class="sw" style="background:#ffd7f1"></span> <span class="hex">#FFD7F1</span></td><td><span class="sw" style="background:#5d3f55"></span> <span class="hex">#5D3F55</span></td><td>—</td></tr>
+    </table>
+
+    <h3>2.2 语义状态色（ThemeExtension · 亮 / 暗）</h3>
+    <p class="note">M3 <code>ColorScheme</code> 无 success / warning 槽位——设备四档、告警四级、过载描红统一走 <code>ThemeExtension&lt;StatusColors&gt;</code>（§8.2），两主题各自给值：</p>
+    <table>
+      <tr><th>Token</th><th>Light</th><th>Dark</th><th>用途（业务映射）</th></tr>
+      <tr><td class="pair">success</td><td><span class="sw" style="background:#1e6d3c"></span> <span class="hex">#1E6D3C</span></td><td><span class="sw" style="background:#92d59a"></span> <span class="hex">#92D59A</span></td><td>设备在线（active/online）· 分析域 ok · 连接测试 ✓</td></tr>
+      <tr><td class="pair">success-container</td><td><span class="sw" style="background:#b6f2be"></span> <span class="hex">#B6F2BE</span></td><td><span class="sw" style="background:#0f5326"></span> <span class="hex">#0F5326</span></td><td>徽标容器底</td></tr>
+      <tr><td class="pair">on-success-container</td><td><span class="sw" style="background:#053414"></span> <span class="hex">#053414</span></td><td><span class="sw" style="background:#b8f1bf"></span> <span class="hex">#B8F1BF</span></td><td>徽标文字</td></tr>
+      <tr><td class="pair">warning</td><td><span class="sw" style="background:#8b5000"></span> <span class="hex">#8B5000</span></td><td><span class="sw" style="background:#ffb78a"></span> <span class="hex">#FFB78A</span></td><td>设备异常（stale）· 告警 warning 级</td></tr>
+      <tr><td class="pair">warning-container</td><td><span class="sw" style="background:#ffdcc4"></span> <span class="hex">#FFDCC4</span></td><td><span class="sw" style="background:#6b3e10"></span> <span class="hex">#6B3E10</span></td><td>徽标容器底</td></tr>
+      <tr><td class="pair">on-warning-container</td><td><span class="sw" style="background:#2d1600"></span> <span class="hex">#2D1600</span></td><td><span class="sw" style="background:#ffdcc4"></span> <span class="hex">#FFDCC4</span></td><td>徽标文字</td></tr>
+      <tr><td class="pair">info</td><td><span class="sw" style="background:#26629e"></span> <span class="hex">#26629E</span></td><td><span class="sw" style="background:#a3c9ff"></span> <span class="hex">#A3C9FF</span></td><td>告警 info 级 · 「两人复核」标签</td></tr>
+      <tr><td class="pair">info-container</td><td><span class="sw" style="background:#d3e3ff"></span> <span class="hex">#D3E3FF</span></td><td><span class="sw" style="background:#00497e"></span> <span class="hex">#00497E</span></td><td>徽标容器底</td></tr>
+      <tr><td class="pair">on-info-container</td><td><span class="sw" style="background:#001c37"></span> <span class="hex">#001C37</span></td><td><span class="sw" style="background:#d3e3ff"></span> <span class="hex">#D3E3FF</span></td><td>徽标文字</td></tr>
+      <tr><td class="pair">neutral-state</td><td><span class="sw" style="background:#585e71"></span> <span class="hex">#585E71</span></td><td><span class="sw" style="background:#c1c6dd"></span> <span class="hex">#C1C6DD</span></td><td>排空（drained）· 未知兜底（风险未知 / unknown 级）</td></tr>
+    </table>
+
+    <h3>2.3 错误与中性面（Error / Surface / Outline）</h3>
+    <table>
+      <tr><th>Token</th><th>Light</th><th>Dark</th><th>用途</th></tr>
+      <tr><td class="pair">error</td><td><span class="sw" style="background:#ba1a1a"></span> <span class="hex">#BA1A1A</span></td><td><span class="sw" style="background:#ffb4ab"></span> <span class="hex">#FFB4AB</span></td><td>设备离线（offline）· 告警 critical 级 · 表单错误 / 高危标签</td></tr>
+      <tr><td class="pair">error-container</td><td><span class="sw" style="background:#ffdad6"></span> <span class="hex">#FFDAD6</span></td><td><span class="sw" style="background:#93000a"></span> <span class="hex">#93000A</span></td><td>过载行 / 两人规则横幅 / 严重徽标底</td></tr>
+      <tr><td class="pair">on-error-container</td><td><span class="sw" style="background:#410002"></span> <span class="hex">#410002</span></td><td><span class="sw" style="background:#ffdad6"></span> <span class="hex">#FFDAD6</span></td><td>—</td></tr>
+      <tr><td class="pair">surface</td><td><span class="sw" style="background:#faf8ff"></span> <span class="hex">#FAF8FF</span></td><td><span class="sw" style="background:#111318"></span> <span class="hex">#111318</span></td><td>App Bar / 卡片 / 底部导航底</td></tr>
+      <tr><td class="pair">on-surface</td><td><span class="sw" style="background:#191a20"></span> <span class="hex">#191A20</span></td><td><span class="sw" style="background:#e2e1ec"></span> <span class="hex">#E2E1EC</span></td><td>正文文字</td></tr>
+      <tr><td class="pair">surface-container-low</td><td><span class="sw" style="background:#f2f0f8"></span> <span class="hex">#F2F0F8</span></td><td><span class="sw" style="background:#191a20"></span> <span class="hex">#191A20</span></td><td>页面底色（Scaffold）</td></tr>
+      <tr><td class="pair">surface-container-high</td><td><span class="sw" style="background:#e6e4ef"></span> <span class="hex">#E6E4EF</span></td><td><span class="sw" style="background:#282a2f"></span> <span class="hex">#282A2F</span></td><td>嵌套块 / 只读 JSON 底</td></tr>
+      <tr><td class="pair">surface-variant</td><td><span class="sw" style="background:#e1e2ec"></span> <span class="hex">#E1E2EC</span></td><td><span class="sw" style="background:#45464f"></span> <span class="hex">#45464F</span></td><td>segmented 底 / 未选中 chip 底</td></tr>
+      <tr><td class="pair">on-surface-variant</td><td><span class="sw" style="background:#44464f"></span> <span class="hex">#44464F</span></td><td><span class="sw" style="background:#c6c5d0"></span> <span class="hex">#C6C5D0</span></td><td>辅助文字 / 图标</td></tr>
+      <tr><td class="pair">outline</td><td><span class="sw" style="background:#74777f"></span> <span class="hex">#74777F</span></td><td><span class="sw" style="background:#90909a"></span> <span class="hex">#90909A</span></td><td>输入框边 / 图表轴线</td></tr>
+      <tr><td class="pair">outline-variant</td><td><span class="sw" style="background:#c4c6d0"></span> <span class="hex">#C4C6D0</span></td><td><span class="sw" style="background:#45464f"></span> <span class="hex">#45464F</span></td><td>卡片描边 / 分隔线</td></tr>
+    </table>
+    <p class="note">对比度：各 <code>on-*</code> 对其容器底均按 AA 校验（正文 ≥4.5:1，≥14px 粗体/徽标 ≥3:1）；暗色为手工定值非算法二次派生，所见即所得，不存在「暗色再处理变色」的隐式偏移。</p>
+  </section>
+
+  <!-- ============================================================ -->
+  <section id="s3">
+    <h2>§3 字号层级（M3 Type Scale · 移动映射）</h2>
+    <table>
+      <tr><th>层级</th><th>字号 / 行高</th><th>字重</th><th>App 用途</th><th>示例</th></tr>
+      <tr><td>display-small</td><td class="mono">36 / 44</td><td>400</td><td>大盘核心指标数字</td><td><span style="font-size:30px;font-weight:400">1,284</span></td></tr>
+      <tr><td>headline-small</td><td class="mono">24 / 32</td><td>400</td><td>登录 / 向导页标题</td><td><span style="font-size:24px">登录</span></td></tr>
+      <tr><td>title-large</td><td class="mono">22 / 28</td><td>500</td><td>AppBar 标题</td><td><span style="font-size:22px;font-weight:500">审批</span></td></tr>
+      <tr><td>title-medium</td><td class="mono">16 / 24</td><td>600</td><td>卡片标题 / 区块标题 / 函数名</td><td><span style="font-size:16px;font-weight:600">player.kick</span></td></tr>
+      <tr><td>title-small</td><td class="mono">14 / 20</td><td>600</td><td>列表行标题 / 按钮文字</td><td><span style="font-weight:600;font-size:14px">demo-agent-1</span></td></tr>
+      <tr><td>body-large</td><td class="mono">16 / 24</td><td>400</td><td>详情页正文（元数据键值对）</td><td><span style="font-size:15px">发起人　op1</span></td></tr>
+      <tr><td>body-medium</td><td class="mono">14 / 20</td><td>400</td><td>默认正文 / 表单输入</td><td style="font-size:14px">mail.batch.send 的摘要行</td></tr>
+      <tr><td>body-small</td><td class="mono">12 / 16</td><td>400</td><td>行内元信息（actor · game/env · 时间）</td><td><span style="font-size:12px;color:#5a6070">op1 · demo/dev · 3 分钟前</span></td></tr>
+      <tr><td>label-large</td><td class="mono">14 / 20</td><td>500</td><td>按钮 / Tab 文字</td><td><span style="font-weight:500">批准</span></td></tr>
+      <tr><td>label-medium</td><td class="mono">12 / 16</td><td>500</td><td>chip / 底部导航文字</td><td><span style="font-size:12px;font-weight:500">设备（Agent）</span></td></tr>
+      <tr><td>label-small</td><td class="mono">11 / 16</td><td>600</td><td>状态徽标文字（全大写可选）</td><td><span class="badge b-off"><i></i>离线</span></td></tr>
+    </table>
+    <p class="note">纪律：正文不小于 12px；数字指标用 tabular-nums 等宽变体（Flutter <code>FontFeature.tabularFigures()</code>）避免轮询刷新跳动；全部层级映射 <code>TextTheme</code>，页面不得自造字号。</p>
+  </section>
+
+  <!-- ============================================================ -->
+  <section id="s4">
+    <h2>§4 形状 · 间距 · 高度 · 触达</h2>
+    <div class="grid2">
+      <div>
+        <h3>4.1 圆角档位</h3>
+        <table>
+          <tr><th>Token</th><th>值</th><th>用途</th></tr>
+          <tr><td>radius-xs</td><td class="mono">4</td><td>进度条 / 迷你条形</td></tr>
+          <tr><td>radius-s</td><td class="mono">8</td><td>输入框 / chip / 只读 JSON 块</td></tr>
+          <tr><td>radius-m</td><td class="mono">12</td><td>卡片 / 列表容器 / 徽标容器外框</td></tr>
+          <tr><td>radius-l</td><td class="mono">16</td><td>底部 Sheet 顶部</td></tr>
+          <tr><td>radius-full</td><td class="mono">999</td><td>按钮 / segmented / 徽标胶囊 / 导航胶囊</td></tr>
+        </table>
+      </div>
+      <div>
+        <h3>4.2 间距（4dp 栅格）</h3>
+        <table>
+          <tr><th>Token</th><th>值</th><th>用途</th></tr>
+          <tr><td>space-1</td><td class="mono">4</td><td>图标-文字微调</td></tr>
+          <tr><td>space-2</td><td class="mono">8</td><td>徽标间距 / 组内行距</td></tr>
+          <tr><td>space-3</td><td class="mono">12</td><td>卡片内边距（紧凑卡）/ 屏幕左右留白 12</td></tr>
+          <tr><td>space-4</td><td class="mono">16</td><td>标准卡片内边距 / 卡片间距</td></tr>
+          <tr><td>space-5</td><td class="mono">24</td><td>区块之间</td></tr>
+          <tr><td>space-6</td><td class="mono">32</td><td>页首标题下 / 表单组间</td></tr>
+        </table>
+      </div>
+    </div>
+    <h3>4.3 高度与触达</h3>
+    <table>
+      <tr><th>组件</th><th>规格</th><th>说明</th></tr>
+      <tr><td>卡片（outlined）</td><td class="mono">边框 1px outline-variant + surface 底</td><td>伴侣端列表多、用描边卡不用阴影卡；仅弹窗 / Sheet 用 elevation</td></tr>
+      <tr><td>列表行（双行）</td><td class="mono">最小高 72dp；单行 56dp</td><td>leading 40dp 图标位 / trailing 徽标 + chevron</td></tr>
+      <tr><td>触达目标</td><td class="mono">≥ 48 × 48 dp</td><td>行尾「静默」等小按钮以 padding 撑满 48dp 命中区</td></tr>
+      <tr><td>底部导航</td><td class="mono">总高 80dp（含手势区）</td><td>3 Tab：审批 / 监控 / 设置；选中 = secondary-container 胶囊</td></tr>
+      <tr><td>App Bar</td><td class="mono">高 56dp</td><td>标题 title-large；右侧 scope 胶囊 + 登出，返回箭头 24dp</td></tr>
+      <tr><td>按钮</td><td class="mono">高 44dp（视觉）+ 命中区 48dp</td><td>主 filled / 次 tonal / 危险 error-container；全宽用于页面级主操作</td></tr>
+    </table>
+  </section>
+
+  <!-- ============================================================ -->
+  <section id="s5">
+    <h2>§5 组件规范</h2>
+    <h3>5.1 状态徽标（Status Badge）</h3>
+    <p class="note">结构 = 色点(6dp) + 文字(label-small 11/600)；容器底取对应 <code>*-container</code>，文字取 <code>on-*-container</code>；胶囊 radius-full、高 22dp、水平内距 9。颜色永远伴随文字。</p>
+    <div class="legend">
+      <span class="badge b-ok"><i></i>在线</span>
+      <span class="badge b-drain"><i></i>排空</span>
+      <span class="badge b-warn"><i></i>异常</span>
+      <span class="badge b-off"><i></i>离线</span>
+      <span style="width:16px"></span>
+      <span class="badge b-crit"><i></i>严重</span>
+      <span class="badge b-warn"><i></i>警告</span>
+      <span class="badge b-info"><i></i>信息</span>
+      <span class="badge b-neu"><i></i>未知</span>
+      <span style="width:16px"></span>
+      <span class="badge b-off"><i></i>高危</span>
+      <span class="badge b-info"><i></i>两人复核</span>
+      <span class="badge b-neu"><i></i>风险未知</span>
+    </div>
+    <table>
+      <tr><th>徽标族</th><th>取值映射</th></tr>
+      <tr><td>设备四档（§2.3 值域归并）</td><td>active/online → 在线(success) · drained → 排空(neutral) · stale → 异常(warning) · offline → 离线(error)</td></tr>
+      <tr><td>告警四级（词表对齐 Web）</td><td>critical → 严重(error) · warning → 警告(warning) · info → 信息(info) · 未知兜底 → neutral</td></tr>
+      <tr><td>审批风险标签</td><td>risk=high → 高危(error) · approvalRequired → 两人复核(info) · descriptors 缺失 → 风险未知(neutral)</td></tr>
+    </table>
+
+    <h3>5.2 审批卡（Approval Card）解剖</h3>
+    <div class="stage" style="margin-top:8px">
+      <div class="card" style="width:340px">
+        <div class="apv-head">
+          <span class="apv-fn mono">player.kick</span>
+          <span class="chev" style="color:var(--outline)">›</span>
+        </div>
+        <div class="apv-meta">op1 · demo/dev · invoke · 3 分钟前</div>
+        <div class="apv-badges">
+          <span class="badge b-off"><i></i>高危</span>
+          <span class="badge b-info"><i></i>两人复核</span>
+        </div>
+      </div>
+      <table style="flex:1; min-width:300px">
+        <tr><th>槽位</th><th>规范</th></tr>
+        <tr><td>函数 ID</td><td>title-medium 16/600 mono；单行截断，长 ID 省略号</td></tr>
+        <tr><td>元信息行</td><td>body-small 12 · actor · gameId/env · mode · 相对时间（「3 分钟前」）</td></tr>
+        <tr><td>标签行</td><td>徽标族见 §5.1；标签缺失降级「风险未知」，列表不因缺标签阻塞</td></tr>
+        <tr><td>容器</td><td>outlined 卡 radius-m；整卡可点 ≥48dp，chevron 24dp 触达</td></tr>
+        <tr><td>状态段切换</td><td>待批 / 已批 / 已拒 三段 segmented（pending 默认段）</td></tr>
+      </table>
+    </div>
+
+    <h3>5.3 卡片与列表行</h3>
+    <table>
+      <tr><th>组件</th><th>规范</th></tr>
+      <tr><td>信息卡（monitoring 三卡 / 设备详情三卡）</td><td>标题 cap（label-medium 12/500 on-surface-variant）+ 内容区；指标格 2 列栅格，key=body-small，value=title-medium/600；进度条 6dp radius-xs，槽底 surface-variant，值条语义色</td></tr>
+      <tr><td>入口行（dashboard 二级入口）</td><td>leading 34dp 圆角图标（secondary-container 底）+ 标题 title-small + 副行 body-small + chevron；禁用入口 opacity .45 + 「禁用占位」tag，不冒充可用</td></tr>
+      <tr><td>设备行</td><td>行标题 title-small=hostname（次行 id mono body-small）+ 状态徽标 + lastSeen 相对时间 + 版本/函数数 body-small；label 芯片可 AND 过滤</td></tr>
+      <tr><td>横幅（Banner）</td><td>容器底语义色（两人规则=info-container / 过载与高危提示=error-container），radius-s，12dp 内距，icon 20dp；错误类横幅才用 error 容器</td></tr>
+      <tr><td>折叠区（ExpansionTile）</td><td>payload / metadata JSON：底 surface-container-high、radius-s、mono 11px；标题行带展开箭头旋转态</td></tr>
+    </table>
+
+    <h3>5.4 OTP Step-up 弹窗（服务端驱动单段确认）</h3>
+    <div class="stage" style="margin-top:8px">
+      <div class="card" style="width:320px">
+        <div style="font-weight:600; font-size:15px">⚠ 高危审批 · 动态验证码</div>
+        <div class="helper" style="margin-bottom:2px">触发链：<b>403 otp_required</b> → 弹窗；400 otp_invalid → 重弹纠错；403 otp_not_enrolled → 引导回 Web 绑定</div>
+        <div class="otp"><b>4</b><b>8</b><b>2</b><b style="color:var(--outline)">·</b><b style="color:var(--outline)">·</b><b style="color:var(--outline)">·</b></div>
+        <div class="helper" style="text-align:center">6 位数字键盘 · <code>ValueKey('otp-input')</code></div>
+        <div style="display:flex; gap:10px; margin-top:12px">
+          <div class="btn outline-btn" style="flex:1">取消</div>
+          <div class="btn filled" style="flex:1.4">确认批准</div>
+        </div>
+      </div>
+      <table style="flex:1; min-width:300px">
+        <tr><th>规格</th><th>说明</th></tr>
+        <tr><td>触发</td><td>客户端不做本地风险判定，批准一律直发；后端 403 <code>otp_required</code> 才弹</td></tr>
+        <tr><td>输入</td><td>6 格分离式，自动聚焦 + 数字键盘；粘贴自动分位</td></tr>
+        <tr><td>失败</td><td><code>otp_invalid</code> 清格重弹；<code>otp_not_enrolled</code> 文案引导回 Web</td></tr>
+        <tr><td>动作按钮</td><td>确认批准=filled primary；取消=outline；弹窗半径 radius-l</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <section id="s6">
+    <h2>§6 核心 6 屏高保真 Mockup</h2>
+    <p class="note">使用右上角按钮整体切换亮 / 暗主题预览；数据均为演示值（审计链敏感数据不入稿）。状态徽标取值与真实值域一致（§5.1）。</p>
+
+    <div class="stage">
+      <!-- 6.1 审批中心 -->
+      <div class="shot">
+        <div class="phone" data-mock>
+          <div class="screen">
+            <div class="p-status"><span class="sig">9:41</span><span>●●● ⌁ ▮</span></div>
+            <div class="appbar">审批<span class="grow"></span><span class="scope-chip">demo <small>/</small> prod <small>▾</small></span><span class="iconbtn">⎋</span></div>
+            <div class="p-body scroll">
+              <div class="seg"><span class="on">待批 12</span><span>已批</span><span>已拒</span></div>
+              <div class="card">
+                <div class="apv-head"><span class="apv-fn mono">player.kick</span><span style="color:var(--outline)">›</span></div>
+                <div class="apv-meta">op1 · demo/dev · invoke · 3 分钟前</div>
+                <div class="apv-badges"><span class="badge b-off"><i></i>高危</span><span class="badge b-info"><i></i>两人复核</span></div>
+              </div>
+              <div class="card">
+                <div class="apv-head"><span class="apv-fn mono">mail.batch.send</span><span style="color:var(--outline)">›</span></div>
+                <div class="apv-meta">op2 · demo/dev · start_job · 18 分钟前</div>
+                <div class="apv-badges"><span class="badge b-info"><i></i>两人复核</span></div>
+              </div>
+              <div class="card">
+                <div class="apv-head"><span class="apv-fn mono">economy.grant.item</span><span style="color:var(--outline)">›</span></div>
+                <div class="apv-meta">op3 · demo/dev · invoke · 42 分钟前</div>
+                <div class="apv-badges"><span class="badge b-neu"><i></i>风险未知</span></div>
+              </div>
+              <div class="helper" style="text-align:center; margin-top:6px">下拉刷新 · 加载更多（pageSize 20 · 前台 60s 轮询）</div>
+            </div>
+            <div class="navbar">
+              <div class="nav-item active"><span class="nav-pill">✓</span>审批</div>
+              <div class="nav-item"><span class="nav-pill">▦</span>监控</div>
+              <div class="nav-item"><span class="nav-pill">⚙</span>设置</div>
+            </div>
+          </div>
+        </div>
+        <div class="shot-cap"><b>6.1 审批中心</b>（默认着陆 Tab）· scope 胶囊 + 三段筛选 + 风险标签 + 两人规则降级标签</div>
+      </div>
+
+      <!-- 6.2 监控大盘 -->
+      <div class="shot">
+        <div class="phone" data-mock>
+          <div class="screen">
+            <div class="p-status"><span class="sig">9:41</span><span>●●● ⌁ ▮</span></div>
+            <div class="appbar">监控<span class="grow"></span><span class="scope-chip">demo <small>/</small> prod <small>▾</small></span><span class="iconbtn">⎋</span></div>
+            <div class="p-body scroll">
+              <div class="card">
+                <div class="cap">服务运行时</div>
+                <div class="metric-grid">
+                  <div class="metric"><div class="k">Goroutines</div><div class="v mono" style="font-size:20px">1,284</div></div>
+                  <div class="metric"><div class="k">堆内存</div><div class="v mono" style="font-size:20px">512 MB</div></div>
+                  <div class="metric"><div class="k">GC 次数</div><div class="v">38</div></div>
+                  <div class="metric"><div class="k">在线时长</div><div class="v">4d 02h</div></div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="cap">宿主机</div>
+                <div class="metric" style="margin-bottom:7px"><div class="wrow"><span class="k" style="width:44px">CPU</span><span class="v">37%</span></div><div class="bar"><i style="width:37%; background:var(--primary)"></i></div></div>
+                <div class="metric" style="margin-bottom:7px"><div class="wrow"><span class="k" style="width:44px">内存</span><span class="v">61%</span></div><div class="bar"><i style="width:61%; background:var(--primary)"></i></div></div>
+                <div class="metric"><div class="wrow"><span class="k" style="width:44px">磁盘</span><span class="v">48%</span></div><div class="bar"><i style="width:48%; background:var(--primary)"></i></div></div>
+              </div>
+              <div class="overload">⚠ <b>io_load_overload = true</b><span style="margin-left:auto" class="badge b-crit"><i></i>过载</span></div>
+              <div style="border:1px solid var(--outline-var); border-radius:12px; overflow:hidden; background:var(--surface)">
+                <div class="entry"><span class="eic">▣</span><span class="grow">设备（Agent）<div class="sub">12 台 · 9 在线</div></span><span class="chev">›</span></div>
+                <div class="entry"><span class="eic">▲</span><span class="grow">告警<div class="sub">3 条未静默</div></span><span class="chev">›</span></div>
+                <div class="entry"><span class="eic">☰</span><span class="grow">审计查询</span><span class="chev">›</span></div>
+                <div class="entry"><span class="eic">ƒ</span><span class="grow">函数调用<div class="sub">descriptor 驱动动态表单</div></span><span class="chev">›</span></div>
+                <div class="entry disabled"><span class="eic">◫</span><span class="grow">LB 统计</span><span class="tag">禁用占位</span></div>
+              </div>
+            </div>
+            <div class="navbar">
+              <div class="nav-item"><span class="nav-pill">✓</span>审批</div>
+              <div class="nav-item active"><span class="nav-pill">▦</span>监控</div>
+              <div class="nav-item"><span class="nav-pill">⚙</span>设置</div>
+            </div>
+          </div>
+        </div>
+        <div class="shot-cap"><b>6.2 监控大盘</b>（只读）· 性能三卡 + 过载描红 + 二级入口；LB 统计禁用占位（POST PromQL 代理不接入）</div>
+      </div>
+
+      <!-- 6.3 设备列表 -->
+      <div class="shot">
+        <div class="phone" data-mock>
+          <div class="screen">
+            <div class="p-status"><span class="sig">9:41</span><span>●●● ⌁ ▮</span></div>
+            <div class="appbar"><span class="iconbtn back">‹</span>设备（Agent）</div>
+            <div class="p-body scroll">
+              <div style="display:flex; gap:6px; flex-wrap:wrap">
+                <span class="chip on">全部</span><span class="chip">group:edge</span><span class="chip">role:sidecar</span><span class="chip">+ 标签过滤</span>
+              </div>
+              <div class="al-row">
+                <div class="al-top"><span class="badge b-ok"><i></i>在线</span><span class="al-type mono">demo-agent-1</span></div>
+                <div class="al-msg mono" style="font-size:11px">id a-1f2e · 3 分钟前 · v1.4.2 · 函数 12</div>
+              </div>
+              <div class="al-row">
+                <div class="al-top"><span class="badge b-ok"><i></i>在线</span><span class="al-type mono">demo-sidecar-2</span></div>
+                <div class="al-msg mono" style="font-size:11px">id b-9c4d · 1 分钟前 · v1.4.2 · 函数 6</div>
+                <div style="margin-top:6px; display:flex; gap:5px"><span class="chip" style="height:20px; font-size:10px">role:sidecar</span><span class="chip" style="height:20px; font-size:10px">env:dev</span></div>
+              </div>
+              <div class="al-row">
+                <div class="al-top"><span class="badge b-warn"><i></i>异常</span><span class="al-type mono">edge-node-3</span></div>
+                <div class="al-msg mono" style="font-size:11px">id e-77a0 · 7 分钟前 · v1.3.9 · 函数 4 · 心跳超时</div>
+              </div>
+              <div class="al-row">
+                <div class="al-top"><span class="badge b-drain"><i></i>排空</span><span class="al-type mono">maintenance-1</span></div>
+                <div class="al-msg mono" style="font-size:11px">id m-20b8 · 5 分钟前 · v1.4.2 · 函数 0</div>
+              </div>
+              <div class="al-row" style="opacity:.72">
+                <div class="al-top"><span class="badge b-off"><i></i>离线</span><span class="al-type mono">legacy-node</span></div>
+                <div class="al-msg mono" style="font-size:11px">id l-0007 · 2 小时前 · —</div>
+              </div>
+              <div class="helper" style="text-align:center; margin-top:4px">下拉刷新 · 前台 60s 轮询（离线推送落地前的发现手段）</div>
+            </div>
+          </div>
+        </div>
+        <div class="shot-cap"><b>6.3 设备列表</b>· 四档徽标（在线/异常/排空/离线）+ label 芯片 AND 过滤 + 版本/函数数</div>
+      </div>
+
+      <!-- 6.4 函数调用 schema 表单 -->
+      <div class="shot">
+        <div class="phone" data-mock>
+          <div class="screen">
+            <div class="p-status"><span class="sig">9:41</span><span>●●● ⌁ ▮</span></div>
+            <div class="appbar"><span class="iconbtn back">‹</span><span class="mono" style="font-size:16px; overflow:hidden; text-overflow:ellipsis">mail.batch.send</span></div>
+            <div class="p-body scroll">
+              <div class="banner2 info"><span>ⓘ</span><span class="grow">该函数需审批：调用后将提交审批，等待第二审批人。</span></div>
+              <div class="field">
+                <label>收件人列表 · array&lt;string&gt;（TagInput）</label>
+                <div class="fbox taginput" style="height:auto"><span class="tchip">player-001<b>×</b></span><span class="tchip">player-014<b>×</b></span><span class="caret">|</span></div>
+                <div class="helper">回车追加，chips 可删；标量数组可编辑</div>
+              </div>
+              <div class="field">
+                <label>模板 · enum（&gt;4 项 → Dropdown）</label>
+                <div class="fbox">weekly_digest<span class="hint">▾</span></div>
+              </div>
+              <div class="field">
+                <label>优先级 · enum（≤4 项 → SegmentedButton）</label>
+                <div class="seg"><span>低</span><span class="on">普通</span><span>高</span><span>紧急</span></div>
+              </div>
+              <div class="field">
+                <label>重试次数 · integer</label>
+                <div class="fbox mono">3<span class="hint">数字键盘 · 取整校验</span></div>
+                <div class="helper err">必须为整数（minimum 0 · maximum 10）</div>
+              </div>
+              <div class="switchrow"><span class="grow">立即发送 · boolean</span><span class="toggle on"><i></i></span></div>
+              <div class="card tight">
+                <div class="cap">payload_meta · 嵌套 object → 只读（收敛：不逐项编辑）</div>
+                <div class="readonly-json">{
+  "locale": "zh-CN",
+  "dedupeKey": "w:2026-49",
+  "extra": { "src": "ops" }
+}</div>
+                <div class="helper" style="text-align:right; color:var(--primary); font-weight:600">编辑原始 JSON ▸</div>
+              </div>
+              <div class="card tight" style="display:flex; align-items:center; gap:8px">
+                <span style="color:var(--outline)">▸</span><b style="font-size:12.5px">高级</b>
+                <span class="helper" style="margin-left:auto">route · targetServiceId · hashKey</span>
+              </div>
+              <div class="switchrow"><span class="grow">异步任务<div class="helper">execution=task（默认开）→ 任务跟进轮询 5s</div></span><span class="toggle on"><i></i></span></div>
+              <div class="btn filled">调 用</div>
+            </div>
+          </div>
+        </div>
+        <div class="shot-cap"><b>6.4 函数调用 schema 表单</b>· §2.6 映射表全形态：TagInput / Dropdown / Segmented / number 校验 / 只读 JSON / 高级折叠 / 异步开关</div>
+      </div>
+
+      <!-- 6.5 告警 -->
+      <div class="shot">
+        <div class="phone" data-mock>
+          <div class="screen">
+            <div class="p-status"><span class="sig">9:41</span><span>●●● ⌁ ▮</span></div>
+            <div class="appbar"><span class="iconbtn back">‹</span>告警</div>
+            <div class="p-body scroll">
+              <div style="display:flex; gap:6px">
+                <div class="seg" style="flex:1.6"><span class="on">全部</span><span>警告</span><span>严重</span></div>
+                <span class="chip">状态 open ▾</span>
+              </div>
+              <div class="al-row" style="border-color:var(--err-cont)">
+                <div class="al-top"><span class="badge b-crit"><i></i>严重</span><span class="al-type mono">agent_offline</span></div>
+                <div class="al-msg">demo-agent-9 心跳超时 300s，会话已过期</div>
+                <div class="al-foot"><span>来源 registry</span><span>·</span><span>10-01 12:00</span><span>·</span><span>open</span><span class="sil">静默</span></div>
+              </div>
+              <div class="al-row">
+                <div class="al-top"><span class="badge b-warn"><i></i>警告</span><span class="al-type mono">economy.sync_failed</span></div>
+                <div class="al-msg">流水同步重试 3 次失败，等待下轮</div>
+                <div class="al-foot"><span>来源 economy</span><span>·</span><span>10-01 11:36</span><span>·</span><span>open</span><span class="sil">静默</span></div>
+              </div>
+              <div class="al-row">
+                <div class="al-top"><span class="badge b-info"><i></i>信息</span><span class="al-type mono">high_db_latency</span></div>
+                <div class="al-msg">查询 p99 812ms，超过阈值 500ms</div>
+                <div class="al-foot"><span>来源 db</span><span>·</span><span>10-01 10:02</span><span>·</span><span>silenced</span></div>
+              </div>
+              <div class="card tight">
+                <div class="cap">静默弹窗（设计内唯一写操作）</div>
+                <div class="wrow" style="font-size:12px"><span>时长</span><span class="fbox mono" style="height:32px; flex:0 0 56px">60</span><span>分钟</span><span style="flex:1"></span><span>原因<b style="color:var(--error)">必填</b>，空值不关窗</span></div>
+              </div>
+              <div class="helper" style="text-align:center">静默规则列表：只读底部弹层（GET /alerts/silences）</div>
+            </div>
+          </div>
+        </div>
+        <div class="shot-cap"><b>6.5 告警</b>· level 色阶徽标 + status 筛选 + 静默（duration 预填 60 / reason 必填）</div>
+      </div>
+
+      <!-- 6.6 登录 -->
+      <div class="shot">
+        <div class="phone" data-mock>
+          <div class="screen">
+            <div class="p-status"><span class="sig">9:41</span><span>●●● ⌁ ▮</span></div>
+            <div style="flex:1; padding:0 24px; display:flex; flex-direction:column; background:var(--surface)">
+              <div class="wordmark">
+                <span class="wm-glyph">C</span>
+                <span><span class="wm-name">Croupier</span><br><span class="wm-sub">移动伴侣端 · 内部工具</span></span>
+              </div>
+              <div class="banner2 err" style="margin-bottom:14px"><span>!</span><span class="grow">该账号需先在 Web 端修改密码 / 绑定 TOTP——App 内不写会话，直接引导回 Web。</span></div>
+              <div class="field"><label>服务器地址（已存地址预填）</label><div class="fbox mono" style="font-size:12px">https://demo.croupier.internal</div></div>
+              <div class="field"><label>用户名</label><div class="fbox focus">ops_admin<span class="caret">|</span></div></div>
+              <div class="field"><label>密码</label><div class="fbox">••••••••••<span class="hint">显示</span></div></div>
+              <div class="field">
+                <label>动态验证码（TOTP · mfa_required 按需出现）</label>
+                <div class="fbox mono" style="letter-spacing:6px">482 091</div>
+                <div class="helper">双步登录：401 + <code>error=mfa_required</code> → 补充输入重试；凭据仅驻内存表单态</div>
+              </div>
+              <div style="flex:1"></div>
+              <div class="btn filled" style="margin-bottom:6px">登 录</div>
+              <div class="helper" style="text-align:center; margin-bottom:16px">自签 TLS 首连弹指纹确认（SHA-256）· 401 过期自动回此页</div>
+            </div>
+          </div>
+        </div>
+        <div class="shot-cap"><b>6.6 登录</b>· 双步 TOTP + 引导回 Web 横幅；字标为文字排版示意（logo 资产不动）</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <section id="s7">
+    <h2>§7 全功能面覆盖（11 面）· 冷启动三分支 · Tab 骨架</h2>
+
+    <h3>7.1 冷启动三分支（§2.8 / §8.3 实况）</h3>
+    <div class="flow">
+      <div class="fnode decision"><b>存储块?</b><small>secure storage</small></div>
+      <span class="farrow">─</span>
+      <div class="fcol">
+        <div class="wrow"><span class="farrow">→</span><div class="fnode"><b>设置向导</b><small>从未配置 · 探测 /public/site 200+JSON</small></div></div>
+        <div class="wrow"><span class="farrow">→</span><div class="fnode"><b>登录页</b><small>已配置未登录 · 预填已存地址</small></div></div>
+        <div class="wrow"><span class="farrow">→</span><div class="fnode seed"><b>主壳（3 Tab）</b><small>已登录 · 审批/监控/设置</small></div></div>
+      </div>
+    </div>
+
+    <h3>7.2 主壳骨架（3 Tab + 二级页）</h3>
+    <div class="flow">
+      <div class="fnode seed"><b>NavigationBar</b></div>
+      <span class="farrow">→</span>
+      <div class="fcol">
+        <div class="wrow"><div class="fnode"><b>审批</b><small>→ 审批详情（横幅/OTP 弹窗）</small></div></div>
+        <div class="wrow"><div class="fnode"><b>监控</b><small>→ 设备 / 告警 / 审计 / 函数调用</small></div></div>
+        <div class="wrow"><div class="fnode"><b>设置</b><small>→ 主题切换（本稿新增项 §8）· 通知 · 安全</small></div></div>
+      </div>
+    </div>
+
+    <h3>7.3 剩余 5 面中保真稿（analytics / audit / scope / settings / setup）</h3>
+    <div class="stage" style="gap:22px">
+      <div class="shot" style="width:230px">
+        <div class="mini">
+          <div class="m-app">‹ 数据分析</div>
+          <div class="m-body">
+            <div class="wblock okc"><b>宏观大盘</b> · ok<br>DAU 12,048 · 收入 ¥86.2k</div>
+            <div class="wblock"><b>玩家行为</b> · ok<br>登录 8,901 · 付费 312</div>
+            <div class="wblock err"><b>经济系统</b> · unavailable<br>数据源错误，点击重试</div>
+            <div class="wblock dim"><b>数仓 DAU</b> · pending_data_source<br>数据源待接入（诚实占位，不造数）</div>
+            <div class="wrow"><span class="wchip">实时监控</span><span class="wchip">留存</span><span class="wchip">社交</span></div>
+          </div>
+          <div class="m-nav"><i>✓审批</i><i class="on">▦监控</i><i>⚙设置</i></div>
+        </div>
+        <div class="shot-cap"><b>analytics</b> · Facade 三态：ok 渲染指标 / unavailable 显错误 / pending 占位</div>
+      </div>
+      <div class="shot" style="width:230px">
+        <div class="mini">
+          <div class="m-app">‹ 审计查询（非 scoped）</div>
+          <div class="m-body">
+            <div class="wblock dim">
+              actor [____] kind [芯片▾] env [__]<br>
+              <span class="wchip on">login</span><span class="wchip on">approve</span><span class="wchip">invoke</span><span class="wchip">+自定义</span><br>
+              时间区间 [起 ~ 止] → RFC3339 · gameId [__]
+            </div>
+            <div class="wblock"><b>10-01 12:00</b> approve · op1 · ✓<br><span style="color:#74777f">target u-77 · ▸ metadata JSON</span></div>
+            <div class="wblock"><b>10-01 11:44</b> login · admin · ✓</div>
+            <div class="wblock"><b>10-01 10:31</b> invoke · op3 · ✗<br><span style="color:#74777f">▸ traceId · hash/prevHash（有值才显示）</span></div>
+            <div style="text-align:center; color:#74777f">分页 pageSize 20</div>
+          </div>
+          <div class="m-nav"><i>✓审批</i><i class="on">▦监控</i><i>⚙设置</i></div>
+        </div>
+        <div class="shot-cap"><b>audit</b> · 8 常用闭集芯片 + 自定义追加；行展开 metadata；gameId 走 query 非头</div>
+      </div>
+      <div class="shot" style="width:230px">
+        <div class="mini">
+          <div class="m-app">切换游戏 / 环境</div>
+          <div class="m-body">
+            <div style="text-align:center; font-weight:700; padding:2px 0">底部 Sheet · 两段选择</div>
+            <div class="wblock"><b>① 游戏</b><br><span class="wchip on">demo</span><span class="wchip">beta</span><span class="wchip">flag</span></div>
+            <div class="wblock"><b>② 环境</b><br><span class="wchip">dev</span><span class="wchip on">prod</span></div>
+            <div class="wblock dim">预选命中 lastGameId/lastEnv；<br>先 PUT /profile/scope 成功再改本地，失败不动现状</div>
+            <div class="wblock">顶栏 scope 胶囊全局生效<br>切后各页失效重查（scoped 域）</div>
+          </div>
+          <div class="m-nav"><i>✓审批</i><i>▦监控</i><i class="on">⚙设置</i></div>
+        </div>
+        <div class="shot-cap"><b>scope</b> · 顶栏胶囊唤起底部 Sheet（game → env 两段）</div>
+      </div>
+      <div class="shot" style="width:230px">
+        <div class="mini">
+          <div class="m-app">设置</div>
+          <div class="m-body">
+            <div class="wblock"><b>外观（本稿新增 §8）</b><br>主题：跟随系统 / 亮 / 暗</div>
+            <div class="wblock"><b>会话</b><br>admin · demo/prod · http://…<br>[ 更换服务器地址 ] [ 登出 ]</div>
+            <div class="wblock dim"><b>通知（ntfy）</b><br>推送设置 —— M3 占位禁用</div>
+            <div class="wblock dim"><b>安全</b><br>生物门禁 —— 占位禁用（local_auth M2）</div>
+            <div class="wblock dim">改地址须探测通过才放行；生效=落盘→清会话（留地址）→回登录</div>
+          </div>
+          <div class="m-nav"><i>✓审批</i><i>▦监控</i><i class="on">⚙设置</i></div>
+        </div>
+        <div class="shot-cap"><b>settings</b> · 「外观」为本稿新增提案；ntfy/生物门禁禁用占位不冒充可用</div>
+      </div>
+      <div class="shot" style="width:230px">
+        <div class="mini">
+          <div class="m-app">设置向导（首次启动）</div>
+          <div class="m-body">
+            <div class="wblock"><b>服务器地址</b><br>[ http://____________ ]<br><span style="color:#74777f">格式校验即时文案（空/无法解析/无 host/非 http(s)）</span></div>
+            <div class="wblock okc">连接测试 ✓ · 响应为 JSON 对象</div>
+            <div class="wblock dim">探测 GET /api/v1/public/site：<br>2xx 且 JSON 才算通——防 SPA HTML 兜底假阳性</div>
+            <div class="wblock">[ 保存并继续 ] → 落盘 → 进登录页</div>
+            <div class="wblock dim">存储块损坏按「从未配置」重新配置</div>
+          </div>
+          <div class="m-nav"><i style="color:#c4c6d0">—</i><i style="color:#c4c6d0">—</i><i style="color:#c4c6d0">—</i></div>
+        </div>
+        <div class="shot-cap"><b>setup</b> · 首启向导：地址 → 校验 → 探测 → 保存</div>
+      </div>
+    </div>
+
+    <h3>7.4 11 面覆盖索引</h3>
+    <table>
+      <tr><th>#</th><th>功能面</th><th>本稿位置</th><th>备注</th></tr>
+      <tr><td>1</td><td>approvals</td><td>§6.1 高保真 + §5.2 审批卡</td><td>P0 场景；详情页含两人规则横幅与 OTP 弹窗（§5.4）</td></tr>
+      <tr><td>2</td><td>monitoring</td><td>§6.2 高保真</td><td>只读；LB 统计禁用占位</td></tr>
+      <tr><td>3</td><td>devices</td><td>§6.3 高保真</td><td>四档徽标 §5.1；详情三卡 wireframe 见基线 §2.3</td></tr>
+      <tr><td>4</td><td>functions</td><td>§6.4 高保真 + 目录页并入监控入口</td><td>§2.6 映射全形态；复杂结构只读</td></tr>
+      <tr><td>5</td><td>analytics</td><td>§7.3 中保真</td><td>Facade 三态，不造数</td></tr>
+      <tr><td>6</td><td>audit</td><td>§7.3 中保真</td><td>非 scoped；gameId 走 query</td></tr>
+      <tr><td>7</td><td>alerts</td><td>§6.5 高保真</td><td>静默为设计内唯一写操作</td></tr>
+      <tr><td>8</td><td>scope</td><td>§7.3 中保真</td><td>底部 Sheet 两段</td></tr>
+      <tr><td>9</td><td>settings</td><td>§7.3 中保真</td><td>含本稿新增「外观」主题入口提案</td></tr>
+      <tr><td>10</td><td>setup</td><td>§7.3 中保真</td><td>首启向导；探测 200+JSON</td></tr>
+      <tr><td>11</td><td>login</td><td>§6.6 高保真</td><td>TOTP 双步 + 回 Web 横幅</td></tr>
+    </table>
+  </section>
+
+  <!-- ============================================================ -->
+  <section id="s8">
+    <h2>§8 Flutter 主题升级方案（提案 · 本单不实施）</h2>
+    <p class="note">等用户过目原型拍板后再派实现批；以下为落地路径与逐槽映射，供评审。</p>
+    <h3>8.1 ThemeData 装配（建议形态）</h3>
+    <pre style="background:var(--doc-code-bg); border:1px solid var(--doc-line); border-radius:10px; padding:14px 16px; font-size:12.5px; line-height:1.6; overflow-x:auto">final light = ColorScheme.light(
+  primary: Color(0xFF4A5BB5), onPrimary: Colors.white,
+  primaryContainer: Color(0xFFDBE1FF), onPrimaryContainer: Color(0xFF001159),
+  secondary: Color(0xFF585E71), secondaryContainer: Color(0xFFDCE2F9),
+  tertiary: Color(0xFF75546F),
+  error: Color(0xFFBA1A1A), errorContainer: Color(0xFFFFDAD6),
+  surface: Color(0xFFFAF8FF), onSurface: Color(0xFF191A20),
+  surfaceContainerHighest: Color(0xFFE1E2EC), onSurfaceVariant: Color(0xFF44464F),
+  outline: Color(0xFF74777F), outlineVariant: Color(0xFFC4C6D0),
+  /* …其余槽位按 §2 色板表逐槽对号… */
+);
+final dark = ColorScheme.dark( /* 同名槽位换 §2 Dark 列 */ );
+
+MaterialApp(
+  theme: ThemeData(colorScheme: light, useMaterial3: true,
+    cardTheme: const CardTheme(shape: RoundedRectangleBorder( /* radius-m 12 + outline-variant 描边 */ ))),
+  darkTheme: ThemeData(colorScheme: dark, useMaterial3: true),
+  themeMode: ref.watch(themeModeProvider), // system / light / dark，设置页「外观」入口（§7.3）
+  extensions: const [ StatusColors.light, StatusColors.dark ], // §8.2
+);</pre>
+    <h3>8.2 状态色 ThemeExtension</h3>
+    <pre style="background:var(--doc-code-bg); border:1px solid var(--doc-line); border-radius:10px; padding:14px 16px; font-size:12.5px; line-height:1.6; overflow-x:auto">@immutable
+class StatusColors extends ThemeExtension&lt;StatusColors&gt; {
+  final Color success, successCont, onSuccessCont;   // 设备在线 · ok · ✓
+  final Color warning, warningCont, onWarningCont;  // stale · warning 级
+  final Color info, infoCont, onInfoCont;           // info 级 · 两人复核
+  final Color neutralState;                         // drained · 未知兜底
+  // + light/dark 两常量（值=§2.2）+ lerp + copyWith
+}
+// 取用：Theme.of(context).extension&lt;StatusColors&gt()!.success
+// 替换点：devices/alerts/monitoring 内 16 处 Colors.* 散落引用（§1.1）全部收口到此</pre>
+    <h3>8.3 实施步骤（未来批次，估算 0.5~1 天）</h3>
+    <table>
+      <tr><th>#</th><th>步骤</th><th>验收</th></tr>
+      <tr><td>1</td><td>新增 <code>app/theme.dart</code>：§2 色板两套 <code>ColorScheme</code> + <code>StatusColors</code> ThemeExtension</td><td>常量与 §2 表逐值一致</td></tr>
+      <tr><td>2</td><td><code>app.dart</code> 换显式 scheme + <code>darkTheme</code> + <code>themeMode</code>（Riverpod themeModeProvider，持久化到 shared prefs）</td><td>三态切换即时生效</td></tr>
+      <tr><td>3</td><td>设置页增「外观」分组（跟随系统/亮/暗 三选）</td><td>widget 测试锁定三选语义</td></tr>
+      <tr><td>4</td><td>devices/alerts/monitoring 散落 <code>Colors.*</code> 16 处替换为语义 token / StatusColors</td><td><code>grep Colors\.(red|orange|green|blue|grey) mobile/lib</code> 归零（白名单除外）</td></tr>
+      <tr><td>5</td><td>TextTheme 映射 §3 层级（appBarTheme / cardTheme / navigationBarTheme / chipTheme 按档）</td><td>flutter analyze 0 告警 + 全量 test 绿</td></tr>
+    </table>
+    <p class="note">备选：若接受 seed 自动派生（省手调），可保 <code>colorSchemeSeed: Colors.indigo</code> + <code>Brightness.dark</code> 两行——但状态色（success/warning）仍必须走 §8.2 ThemeExtension，且暗色为算法派生、渲染值与灯下预期存在偏移（对比度需按渲染值逐对复验）。推荐显式定值（本稿 §2），所见即所得。</p>
+  </section>
+
+  <!-- ============================================================ -->
+  <section id="s9">
+    <h2>§9 已知边界与不做清单</h2>
+    <table>
+      <tr><th>项</th><th>边界</th></tr>
+      <tr><td>Flutter 实现</td><td>本单只交付 HTML 原型 + 方案；Flutter 落地（§8 步骤 1-5）等用户过目原型后另派</td></tr>
+      <tr><td>logo / 品牌资产</td><td>不动（用户资产红线）；§6.6 字标为文字排版示意非品牌提案</td></tr>
+      <tr><td>演示数据</td><td>稿内数字均为演示值；审计链敏感数据不入稿；analytics pending/unavailable 态按真实三态渲染（不造数）</td></tr>
+      <tr><td>LB 统计 / ntfy / 生物门禁</td><td>沿用基线负面范围：禁用占位明示，不冒充可用</td></tr>
+      <tr><td>色板定值</td><td>indigo seed 派生的设计定值；实现批如需微调以 §2 表为准更新而非散改</td></tr>
+      <tr><td>平板 / 横屏</td><td>不在本稿（基线 M4 打磨项）</td></tr>
+    </table>
+    <div class="footer-note">Croupier 移动端视觉设计稿 · 2026-12-05 · 单文件自包含（无外链依赖），浏览器直接打开评审。</div>
+  </section>
+
+</div>
+<script>
+function flipTheme(){
+  var phones=document.querySelectorAll('[data-mock]');
+  var dark=document.querySelectorAll('.phone.dark').length===0;
+  phones.forEach(function(p){p.classList.toggle('dark',dark);});
+  document.getElementById('themeState').textContent='当前演示：'+(dark?'暗色 Dark':'亮色 Light');
+}
+</script>
+</body>
+</html>
