@@ -255,7 +255,7 @@ const GameSelector: React.FC<GameSelectorProps> = ({
       value: game.name,
       label: (
         <div className={styles.gameOption}>
-          {/* 游戏图标：资料 icon 优先，空/加载失败兜底骰子（GameIcon 内处理） */}
+          {/* Game icon: the profile icon first, falling back to a dice placeholder when empty/failed to load (handled inside GameIcon) */}
           <GameIcon icon={game.icon} name={alias} size={GAME_ICON_SIZE.sm} />
           <div className={styles.gameTexts}>
             <span className={styles.gameAlias}>{alias}</span>
@@ -272,8 +272,8 @@ const GameSelector: React.FC<GameSelectorProps> = ({
     label: (
       <div className={styles.gameOption}>
         <span className={styles.colorDot} style={colorDot(env.color)} />
-        {/* 描述来自契约（GameEnvMeta.description，缺省用内置文案）：GUX-004
-            让环境选项展示契约提供的语义说明，缺描述时只渲染色点+名称 */}
+        {/* The description comes from the contract (GameEnvMeta.description, falling back to built-in copy): GUX-004
+            has env options show the semantic note the contract provides; without a description only the color dot + name render */}
         <span className={styles.gameTexts}>
           <span className={styles.gameAlias}>{env.label}</span>
           {env.description ? <span className={styles.envDesc}>{env.description}</span> : null}

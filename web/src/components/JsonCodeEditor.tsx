@@ -1,7 +1,7 @@
 import React from 'react';
 import { CodeEditor } from '@/components/MonacoDynamic';
 
-/** Sublime（Monokai）配色的共享主题名——CodeEditor 经 beforeMount 注册。 */
+/** The shared theme name for the Sublime (Monokai) color scheme -- registered by CodeEditor via beforeMount. */
 export const SUBLIME_THEME = 'croupier-sublime';
 
 interface MonacoEditorNs {
@@ -41,8 +41,8 @@ export function defineSublimeTheme(monaco: unknown): void {
   themeRegistered = true;
 }
 
-/** 参数/JSON 编辑统一入口：行号常显、Sublime(Monokai) 深色风格。
- * monaco 加载失败时 CodeEditor 内部降级为 textarea（行为不变）。 */
+/** The unified entry for parameter/JSON editing: always-on line numbers, Sublime(Monokai) dark styling.
+ * When monaco fails to load, CodeEditor internally falls back to a textarea (behavior unchanged). */
 export default function JsonCodeEditor({
   value,
   onChange,
