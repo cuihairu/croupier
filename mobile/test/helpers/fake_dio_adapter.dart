@@ -1,4 +1,4 @@
-/// 测试用 dio 假适配器：按请求回调返回预置响应，捕获请求供断言。
+/// Test fake dio adapter: returns preset responses per request callback and captures requests for assertions.
 library;
 
 import 'dart:async';
@@ -10,12 +10,12 @@ import 'package:dio/dio.dart';
 class FakeDioAdapter implements HttpClientAdapter {
   FakeDioAdapter(this.handler);
 
-  /// 可在用例中途替换（如先 200 后 401 的会话失效场景）；返回 FutureOr
-  /// 支持挂起响应（Completer 门控，测 loading 态竞态分支）。
+  /// Swappable mid-test (e.g. a session-expiry scenario returning 200 then 401); returning FutureOr
+  /// supports suspended responses (Completer-gated, to test loading-state race branches).
   FutureOr<ResponseBody> Function(RequestOptions options, List<int>? rawBody)
   handler;
 
-  /// 最近一次请求（简单场景断言用）。
+  /// The most recent request (for simple-scenario assertions).
   RequestOptions? lastRequest;
   String? lastBody;
 
@@ -30,7 +30,7 @@ class FakeDioAdapter implements HttpClientAdapter {
         ? const <Uint8List>[]
         : await requestStream.toList();
     final raw = chunks.expand((c) => c).toList();
-    // dio 出站 body 是 UTF-8 字节流；按 CharCodes 解读会打碎多字节中文。
+    // dio's outbound body is a UTF-8 byte stream; decoding via CharCodes would shred multibyte text.
     lastBody = raw.isEmpty ? null : utf8.decode(raw);
     return await handler(options, raw);
   }
@@ -39,7 +39,7 @@ class FakeDioAdapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
-/// JSON 响应体快捷构造。
+/// JSON response body shortcut constructor.
 ResponseBody jsonResponse(int status, Map<String, Object?> body) {
   return ResponseBody.fromString(
     jsonEncode(body),
