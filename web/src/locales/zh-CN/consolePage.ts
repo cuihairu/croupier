@@ -1,4 +1,4 @@
-// Console 工作台（避开保留字 console）
+// The Console workbench (avoids the reserved word console)
 export default {
   'pages.console.home.description':
     '运行控制台的导航由菜单管理驱动：菜单节点分组展示，挂载到菜单且已发布的页面才会出现在这里。',
@@ -47,7 +47,7 @@ export default {
   'pages.console.page.staleAlert.openInbox': '打开 Proposal Inbox',
   'pages.console.page.staleAlert.resolve': '前往处理（diff / 合并 / 重新发布）',
   'pages.console.page.staleAlert.syncSelectors': '一键同步 Selector',
-  // GUX-003 运营工作台
+  // GUX-003 operations workbench
   'pages.console.workbench.anomaly.alerts': '运维告警',
   'pages.console.workbench.anomaly.alertsEmpty': '暂无告警',
   'pages.console.workbench.anomaly.empty': '暂无异常',

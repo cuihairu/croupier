@@ -1,4 +1,4 @@
-// pages.assignments.* — Assignments 页面级与 pageSchema/表单 schema UI 文案（本文件无 LocalizedText spec 数据；pages.ts 既有业务键不重复定义）
+// pages.assignments.* -- Assignments page-level and pageSchema/form schema UI copy (this file holds no LocalizedText spec data; existing business keys in pages.ts are not redefined here)
 export default {
   'pages.assignments.clone.failed': '克隆失败: {reason}',
   'pages.assignments.clone.modalTitle': '克隆分配配置',
@@ -60,7 +60,7 @@ export default {
   'pages.assignments.schema.stat.resourceCount': '资源数',
   'pages.assignments.schema.stat.totalFunctions': '总函数数',
   'pages.assignments.schema.stat.unassigned': '未分配',
-  // labelTemplate 的 {active}/{total}/{selectedCount} 是 PageSchemaRenderer 模板占位符，按 ICU 字面量转义保留
+  // {active}/{total}/{selectedCount} in labelTemplate are PageSchemaRenderer template placeholders, kept escaped as ICU literals
   'pages.assignments.schema.tab.capabilityTemplate': "能力归属 ('{selectedCount}')",
   'pages.assignments.schema.tab.listTemplate': "列表视图 ('{active}'/'{total}')",
   'pages.assignments.schema.tab.resourceGroup': '资源分组',
