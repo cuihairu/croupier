@@ -3,7 +3,7 @@ import { getScope, isScopeReady, scopeReadyPromise } from '@/stores/scope';
 
 const SCOPED_API_PREFIXES = [
   '/api/v1/analytics',
-  // #45：公告按顶栏游戏过滤（用户侧 /announcements/active 取 X-Game-ID 头）
+  // #45: announcements filter by the topbar game (the user-side /announcements/active sends the X-Game-ID header)
   '/api/v1/announcements',
   '/api/v1/approvals',
   '/api/v1/assignments',
@@ -18,8 +18,8 @@ const SCOPED_API_PREFIXES = [
   '/api/v1/ops',
   '/api/v1/pages',
   '/api/v1/players',
-  // 后端挂在 scoped 组（GameDBMiddleware）但此前前端未注入头，靠中间件的
-  // 「持久化 scope 兜底」——与顶栏选择器存在竞态/漂移，统一显式带头（#38 审计）：
+  // The backend mounts these in the scoped group (GameDBMiddleware) but the frontend previously sent no header, relying on the middleware's
+  // "persisted scope fallback" -- which races/drifts against the topbar selector; all calls now send the header explicitly (the #38 audit):
   '/api/v1/proposals',
   '/api/v1/versioning',
   '/api/v1/execution-logs',
@@ -29,7 +29,7 @@ const SCOPED_API_PREFIXES = [
   '/api/v1/resource-catalog',
   '/api/v1/resources',
   '/api/v1/tasks',
-  // #21：工单迁入后端 scoped 组——页面去掉游戏/环境过滤，归属由顶栏 scope 决定
+  // #21: tickets moved into the backend scoped group -- pages drop their game/env filters; ownership follows the topbar scope
   '/api/v1/tickets',
 ];
 
