@@ -1,4 +1,4 @@
-// pages.functionsInstances.* — Functions/Instances 实例与详情抽屉
+// pages.functionsInstances.* - the Functions/Instances instances and detail drawer
 export default {
   'pages.functionsInstances.action.refresh': 'Refresh',
   'pages.functionsInstances.alert.transitionalDescription':
