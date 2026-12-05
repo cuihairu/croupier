@@ -120,7 +120,7 @@ function normalizeFunctionCallItem(item: RawFunctionCallItem): FunctionCallItem 
 }
 
 /**
- * 获取函数调用历史列表
+ * List the function call history
  */
 export async function listFunctionCalls(params: FunctionCallsListParams = {}) {
   const response = await request<RawFunctionCallsListResponse>('/api/v1/function-calls', {
@@ -146,7 +146,7 @@ export async function listFunctionCalls(params: FunctionCallsListParams = {}) {
 }
 
 /**
- * 获取单条调用历史详情
+ * Get the detail of a single call history entry
  */
 export async function getFunctionCallDetail(id: string) {
   const response = await request<RawFunctionCallItem>(
@@ -159,7 +159,7 @@ export async function getFunctionCallDetail(id: string) {
 }
 
 /**
- * 获取调用统计
+ * Get call statistics
  */
 export async function getFunctionCallStats(
   params: {

@@ -1,11 +1,11 @@
 /**
- * 性能参数子 Tab（OPEN-ISSUES #53）。
+ * The performance settings sub tab (OPEN-ISSUES #53).
  *
- * 性能参数卡：六键 L3 覆盖（阈值/上限 0 = 不启用），保存走 PUT /ops/performance；
- * 运行时快照卡：Go 进程统计 + 宿主机 CPU/内存/磁盘占用 + 阈值超限注记。
+ * Performance settings card: six L3 keys (threshold/limit 0 = disabled), saved via PUT /ops/performance;
+ * Runtime snapshot card: Go process stats + host CPU/memory/disk usage + threshold-breach annotations.
  *
- * 边界（诚实）：阈值本批仅注记不拦截请求；GOMAXPROCS 不随 maxThreadCount 热改；
- * cacheSize 仅存储回显（internal/cache 尚无容量上限语义可接）。
+ * Known boundaries (honest): thresholds in this batch only annotate and do not block requests; GOMAXPROCS is not hot-applied from maxThreadCount;
+ * cacheSize is stored and echoed only (internal/cache has no capacity-limit semantics to bind yet).
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -42,7 +42,7 @@ type PerfFormValues = {
   cacheSizeMb: number;
 };
 
-/** 字节 → MB 展示（cacheSize 表单以 MB 编辑，保存换回字节）。 */
+/** Bytes -> MB display (the cacheSize form edits in MB, converted back to bytes on save). */
 const MB = 1024 * 1024;
 
 function SourceTagInline({ source }: { source?: string }) {
@@ -80,7 +80,7 @@ function pctText(v?: number): string {
 export default function PerformanceTab() {
   const { message } = App.useApp();
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，经 ref 转发保持回调依赖稳定
+  // Under the test mock useIntl returns a new reference on every render; forwarding through a ref keeps the callback deps stable
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const [form] = Form.useForm<PerfFormValues>();
