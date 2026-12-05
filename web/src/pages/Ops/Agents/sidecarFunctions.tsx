@@ -5,21 +5,22 @@ import { getFunctionInstances, type FunctionInstance } from '@/services/api/func
 import { useScope } from '@/hooks/useScopeReload';
 import { StandardFilterBar, StandardListSection } from '@/components';
 
-/** 函数注册区块（sidecar 页职责面）：当前 scope 内 sidecar 实例实际注册的
- * 函数实例（agentId/serviceId/sdkName/sdkVersion），每行给出到既有函数
- * 目录页与调用页的跳转入口。
+/** The function registration section (the sidecar page's responsibility face): the function instances actually
+ * registered by sidecar instances in the current scope (agentId/serviceId/sdkName/sdkVersion), each row offering
+ * jumps to the existing function catalog and invoke pages.
  *
- * 边界（设计 §4.1）：外部函数适配插件的运行时管理动作尚未接线，本区块不
- * 提供启停/更新类写动作；来源列只能标 SDK 身份，插件声明的函数与其宿主
- * 进程同口径呈现 SDK 字段，无法区分时显式标「未上报」，不猜来源。 */
+ * Honest boundary (design section 4.1): runtime management actions for external-function adapter plugins are not
+ * wired yet, so this section offers no start/stop/update-style write actions; the source column can only badge an
+ * SDK identity -- functions declared by a plugin present the same SDK fields as their host process, and when they
+ * cannot be told apart it is explicitly marked "not reported" instead of guessed. */
 function SidecarFunctions() {
   const [rows, setRows] = useState<FunctionInstance[]>([]);
   const [loading, setLoading] = useState(false);
   const requestId = useRef(0);
   const { scope } = useScope();
 
-  // scope 变化 → load 引用变化 → 下面 effect 重拉；requestId 拒收旧 scope
-  // 的晚到响应（§5.2：B 页面不出现 A 的数据）。
+  // A scope change -> new load reference -> the effect below re-fetches; requestId rejects late responses from the old scope
+  // (design section 5.2: page B never shows page A's data).
   const load = useCallback(() => {
     const currentRequestId = ++requestId.current;
     setRows([]);

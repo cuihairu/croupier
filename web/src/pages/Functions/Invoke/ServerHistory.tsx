@@ -16,9 +16,9 @@ const PAGE_SIZE = 10;
 
 type LoadedDetail = { loading?: boolean; request?: unknown; response?: unknown };
 
-/** 服务端调用记录（R5）：我的执行留痕（保留期默认 7 天，脱敏+截断）。
- * functionId 传入时默认只看当前函数（可切换），并提供运维全量审计入口。
- * 展开行即自动加载参数（缓存），可点刷新重新拉取。 */
+/** The server-side invocation history (R5): my execution traces (default 7-day retention, masked + truncated).
+ * When functionId is passed, the default view is the current function only (switchable), with an ops full-audit entry.
+ * Expanding a row auto-loads its parameters (cached); click refresh to re-fetch. */
 export default function ServerHistoryPanel({ functionId }: { functionId?: string }) {
   const intl = useIntl();
   const actionRef = useRef<ActionType | undefined>(undefined);
@@ -181,8 +181,8 @@ export default function ServerHistoryPanel({ functionId }: { functionId?: string
             checked={onlyCurrent}
             onChange={(e) => {
               setOnlyCurrent(e.target.checked);
-              // 筛选变化回第 1 页：params 变化与 setPageInfo 的双触发由
-              // ProTable 内部 debounce + abort 合并，不会出现错序数据
+              // Filter changes return to page 1: the double trigger of params changes and setPageInfo is
+              // merged by ProTable's internal debounce + abort, so out-of-order data cannot appear
               actionRef.current?.setPageInfo?.({ current: 1 });
             }}
           />{' '}
