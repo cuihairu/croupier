@@ -1,4 +1,4 @@
-// pages.devBugs.* — Dev/Bugs 缺陷页
+// pages.devBugs.* - Dev/Bugs defect page
 export default {
   'pages.devBugs.action.create': 'Submit Bug',
   'pages.devBugs.action.delete': 'Delete',

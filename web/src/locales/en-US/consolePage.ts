@@ -1,4 +1,4 @@
-// Console 工作台（避开保留字 console）
+// The Console workbench (avoids the reserved word console)
 export default {
   'pages.console.home.description':
     'The Runtime Console navigation is driven by Menu Management: menu nodes group the view, and only pages mounted to a menu and published appear here.',
