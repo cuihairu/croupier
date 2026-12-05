@@ -1,10 +1,10 @@
 /**
- * SchemaFormRenderer 渲染错误边界（2.2）。
+ * The SchemaFormRenderer rendering error boundary (2.2).
  *
- * 既有降级链路只覆盖「schema 缺失」（formState.status:'unavailable'）；
- * 「schema 存在但畸形」（$ref 指向缺失 definitions、items 非 object 等）时
- * rjsf 内部抛错会击穿整页白屏。本边界把抛错降级为结构化告警，并提供重试；
- * spec 内容变化（调用方以 key 区分）时自动复位。
+ * The existing degradation chain only covers "missing schema" (formState.status:'unavailable');
+ * with "schema present but malformed" ($ref pointing at missing definitions, items not an object, and so on),
+ * an error thrown inside rjsf would break through to a whole-page blank screen. This boundary degrades thrown errors into structured alerts and offers a retry;
+ * it resets automatically when the spec content changes (the caller distinguishes by key).
  */
 import React from 'react';
 import { Alert, Button } from 'antd';

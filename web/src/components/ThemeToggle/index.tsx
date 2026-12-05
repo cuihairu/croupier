@@ -8,10 +8,10 @@ import { setThemePreset, setThemePref, type ThemePreset, type ThemePref } from '
 import styles from './index.module.less';
 
 /**
- * 顶栏主题菜单（月亮图标）。按「主题套 × 明暗」列出全部组合：
- * 默认蓝（亮/暗）、荷官墨粉（亮/暗）、跟随系统（在当前主题套内按系统
- * 深浅色自动切换）；当前选中态带勾。状态源在 utils/themeMode（双维偏好）。
- * 完整入口在 系统设置 → 主题（SiteSettings AppearanceTab）。
+ * The header theme menu (moon icon). Lists every combination along "theme suite × light/dark":
+ * Default Blue (light/dark), Dealer Ink Pink (light/dark), and Follow System (switches automatically by the system
+ * light/dark preference within the current theme suite); the current selection shows a check. The state source lives in utils/themeMode (two-dimensional preference).
+ * The full entry point is under System Settings -> Theme (SiteSettings AppearanceTab).
  */
 type ComboKey = `${ThemePreset}-${Exclude<ThemePref, 'system'>}` | 'system';
 
