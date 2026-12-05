@@ -9,11 +9,11 @@ import type { NotificationChannelState } from './shared';
 const { Text } = Typography;
 
 /**
- * 安全中心 Tab：密码修改入口 + 通知通道真实状态 + 审计可用性 + MFA 设置。
+ * Security center tab: password change entry + real notification-channel status + audit availability + MFA settings.
  *
- * 「登录通知」此前是一个假开关：只要用户填了手机号就显示「已开启」，而仓内
- * 根本没有短信服务商。现在改为完全由后端上报的通道状态驱动——未接入的通道
- * 明确标注「未接入」并禁用开关（docs/BUGS.md BUG-016）。
+ * "Login notification" used to be a fake toggle: it showed "enabled" whenever the user had a phone number filled in, while the repo
+ * had no SMS provider at all. It is now driven entirely by the channel status reported by the backend; channels that are not wired up
+ * are explicitly marked "not wired up" with the toggle disabled (docs/BUGS.md BUG-016).
  */
 export default function SecurityTab({
   hasSessions,
@@ -21,7 +21,7 @@ export default function SecurityTab({
   onShowPasswordModal,
 }: {
   hasSessions: boolean;
-  /** 后端 GET /api/v1/profile/notification-channels 的 channels；未加载时为空数组 */
+  /** The channels from the backend GET /api/v1/profile/notification-channels; an empty array before loading */
   notificationChannels: NotificationChannelState[];
   onShowPasswordModal: () => void;
 }) {

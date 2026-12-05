@@ -3,7 +3,7 @@ import { SecurityScanOutlined, SettingOutlined } from '@ant-design/icons';
 
 export interface PermissionDomain {
   domain: string;
-  /** 描述文案经 intl 解析（descriptionId/descriptionDefault，domain 为契约枚举） */
+  /** Description copy is resolved via intl (descriptionId/descriptionDefault; domain is a contract enum) */
   descriptionId: string;
   descriptionDefault: string;
   permissions: string[];
@@ -11,7 +11,7 @@ export interface PermissionDomain {
   icon: React.ReactNode;
 }
 
-// 权限域数据
+// Permission domain data
 export const permissionDomains: PermissionDomain[] = [
   {
     domain: 'system',
