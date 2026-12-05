@@ -49,7 +49,9 @@ export default function UsersPage() {
   // Access check
   const { initialState } = useModel('@@initialState');
   const roles = useMemo(() => {
-    const acc = (initialState as any)?.currentUser?.access as string | undefined;
+    // Structural view of the umi initial state, mirroring src/access.ts.
+    const state = initialState as { currentUser?: { access?: string } } | undefined;
+    const acc = state?.currentUser?.access;
     return (acc ? acc.split(',') : []).filter(Boolean);
   }, [initialState]);
 
@@ -62,8 +64,8 @@ export default function UsersPage() {
     try {
       const response = await request<{ users: User[] }>('/api/users');
       setData(response.users || []);
-    } catch (e: any) {
-      message.error(e?.message || 'Failed');
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : 'Failed');
     } finally {
       setLoading(false);
     }
