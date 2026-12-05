@@ -11,6 +11,7 @@ import '../../app/providers.dart';
 import '../../core/api/api_error.dart';
 import '../../core/server/server_probe.dart';
 import '../../core/server/server_url.dart';
+import '../pagespec/pages_list_page.dart';
 
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
@@ -154,6 +155,16 @@ class SettingsPage extends ConsumerWidget {
           ),
         ),
         const Divider(height: 32),
+        ListTile(
+          key: const ValueKey('settings-pagespec-entry'),
+          leading: const Icon(Icons.dashboard_customize_outlined),
+          title: const Text('动态页面'),
+          subtitle: const Text('消费已发布的 PageSpec（与 Web 控制台同协议）'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const PublishedPagesPage()),
+          ),
+        ),
         const ListTile(
           leading: Icon(Icons.notifications_outlined),
           title: Text('推送通知（ntfy）'),

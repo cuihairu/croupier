@@ -80,6 +80,18 @@ class SchemaField {
     return raw.map((e) => e?.toString() ?? '').toList(growable: false);
   }
 
+  /// Display label for an enum value: the pagespec form layer merges
+  /// localized labels under `x-enum-labels` (value -> label); absent map or
+  /// missing entry falls back to the raw value (plain schema-driven forms).
+  String enumLabelOf(String value) {
+    final raw = propertySchema['x-enum-labels'];
+    if (raw is Map) {
+      final label = raw[value];
+      if (label is String && label.isNotEmpty) return label;
+    }
+    return value;
+  }
+
   /// Sub-properties of a simpleObject (simple types, one level of recursion).
   Map<String, Object?> get properties {
     final raw = propertySchema['properties'];
