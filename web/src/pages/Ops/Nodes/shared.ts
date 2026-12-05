@@ -4,8 +4,8 @@ import type { RegistryAgent } from '@/services/api/registry';
 export type NodeRow = RegistryAgent & {
   type?: string;
   ip?: string;
-  /** agent 自报系统信息（注册 labels）：连接经 LB 时 ip 全为 LB 地址，
-   *  自报 ip/hostname 才是区分 agent 的真实标识 */
+  /** The agent's self-reported system info (registration labels): when the connection goes through an LB, every ip is
+   *  the LB address -- the self-reported ip/hostname is the real identifier that tells agents apart */
   hostname?: string;
   reportedIp?: string;
   version?: string;
@@ -43,11 +43,11 @@ export type NodeRow = RegistryAgent & {
     inodeTotal?: number;
     inodeUsed?: number;
   }>;
-  // Supervisor 监管聚合灯（无上报为 undefined，列内展示「-」）
+  // The Supervisor governance aggregate lamp (undefined when nothing was reported; the column shows "-")
   supervisor?: OpsSupervisorSummary;
 };
 
-// 从 "host:port" 提取 host 部分作为 IP 展示。
+// Extracts the host part from "host:port" for display as the IP.
 export function addrHost(addr?: string): string {
   if (!addr) return '';
   const idx = addr.lastIndexOf(':');

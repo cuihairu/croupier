@@ -13,8 +13,8 @@ const { Text } = Typography;
 export default function ClusterPage() {
   const { message } = App.useApp();
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，直接进 useCallback 依赖会让请求
-  // effect 无限重建；经 ref 转发后回调依赖稳定，执行时仍读取最新实例
+  // Under the test mock useIntl returns a new reference on every render; putting it straight into useCallback's deps
+  // would rebuild the request effect endlessly; forwarded through a ref the callback deps stay stable while still reading the latest instance
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const [loading, setLoading] = useState(false);
@@ -41,7 +41,7 @@ export default function ClusterPage() {
 
   useEffect(() => {
     load();
-    const t = setInterval(load, 10_000); // 10s 自动刷新在线状态
+    const t = setInterval(load, 10_000); // Auto-refresh online status every 10s
     return () => clearInterval(t);
   }, [load]);
 
