@@ -1,7 +1,7 @@
-/** U10 区块级条件显示编辑器：表达式（页面变量路径，复用 ExpressionInput
- * 补全/校验）+ 运算符（等于/不等于/有值）+ 比较值。
- * 编辑态 prop visibleWhen: { expr, op, value }；编译期 parseExpression 拆
- * key/path 组装 wire 条件（compile.ts compileVisibleWhen）。 */
+/** The U10 block-level conditional-display editor: an expression (page variable paths, reusing ExpressionInput
+ * completion/validation) + an operator (equals/not-equals/has-value) + a comparison value.
+ * The editing-state prop visibleWhen: { expr, op, value }; at compile time parseExpression splits
+ * key/path and assembles the wire condition (compile.ts compileVisibleWhen). */
 import React, { useCallback, useMemo } from 'react';
 import { Button, Input, Select, Space, Typography } from 'antd';
 import { DeleteOutlined } from '@ant-design/icons';
@@ -23,12 +23,12 @@ const ConditionEditor: React.FC<{
   value: VisibleWhenProp | undefined;
   onChange: (v: VisibleWhenProp | undefined) => void;
   nodes: PageNode[];
-  /** 排除自身防自引用（显示条件依赖自身状态无意义）。 */
+  /** Self is excluded to prevent self-reference (a display condition depending on its own state is meaningless). */
   selfId: string;
   fnById: Map<string, FunctionDescriptor>;
 }> = ({ value, onChange, nodes, selfId, fnById }) => {
   const intl = useIntl();
-  // 表达式补全上下文（页面变量 + 路径树；排除自身）
+  // The expression completion context (page variables + the path tree; self excluded)
   const exprVariables = useMemo(
     () => buildExprVariables(nodes.filter((n) => n.id !== selfId)),
     [nodes, selfId],
