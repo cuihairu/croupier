@@ -9,7 +9,7 @@ export default {
   'menu.AccessControl.LoginLogs': '登录日志',
   'menu.AccessControl.OperationLogs': '操作日志',
 
-  // 安全设置
+  // Security settings
   'menu.Security': '安全管理',
   'menu.Security.Roles': '角色管理',
   'menu.Security.Users': '用户管理',
@@ -82,7 +82,7 @@ export default {
   'menu.Ops.Certificates': '证书监控',
   'menu.Ops.Notifications': '事件通知',
   'menu.Ops.Backups': '数据备份',
-  // 数据分析
+  // Data analytics
   'menu.Analytics': '分析中心',
   'menu.Analytics.Overview': '概览 KPI',
   'menu.Analytics.Retention': '留存分析',
@@ -93,7 +93,7 @@ export default {
   'menu.Analytics.Invocations': '调用分析',
   'menu.Analytics.Warehouse': '数据仓库',
 
-  // 客服系统
+  // Customer service system
   'menu.Dev': '研发',
   'menu.Dev.Cicd': 'CI/CD 集成',
   'menu.Dev.DevTools': '工具箱',

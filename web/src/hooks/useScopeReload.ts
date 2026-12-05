@@ -2,25 +2,25 @@ import { useEffect, useRef, useState } from 'react';
 import { getScope, getScopeVersion, subscribeScope, type Scope } from '@/stores/scope';
 
 /**
- * 顶栏游戏/环境切换联动（#32/#35/#38 一族「选了没刷新」问题的统一入口）。
+ * Topbar game/env switch linkage (the unified entry for the #32/#35/#38 family of "picked but nothing refreshed").
  *
- * 背景：scoped 接口的请求头注入（services/core/scope 的拦截器）保证服务端
- * 按当前 scope 过滤数据，但页面自己持有的列表只在挂载时拉一次——切游戏后
- * 展示的还是旧游戏数据。本 hook 订阅全局 scope store，scopeKey 变化时调用
- * reload 重拉。
+ * Background: request-header injection for scoped endpoints (the services/core/scope interceptor) guarantees the
+ * server filters data by the current scope, but a page's own list is fetched only once at mount -- after switching
+ * games it still shows the old game's data. This hook subscribes to the global scope store and calls reload to
+ * re-fetch whenever scopeKey changes.
  *
- * 语义约定：
- * - 挂载时不触发（页面自身的 mount effect 负责首拉，避免重复请求）；
- * - GameSelector 初始化完成的第一次 setScope 也算一次「变化」→ 会重拉，
- *   保证深链进入（挂载时 scope 尚未就绪、用空 scope/兜底 scope 首拉）的
- *   页面最终以正确 scope 展示；
- * - reload 用 ref 透传，调用方无需给它套 useCallback 稳定引用。
+ * Semantic contract:
+ * - No trigger at mount (the page's own mount effect does the first fetch, avoiding duplicate requests);
+ * - The first setScope emitted while GameSelector initializes counts as a "change" too -> it re-fetches, so pages
+ *   entered via deep links (where the scope was not ready at mount and the first fetch used an empty/fallback
+ *   scope) end up displayed with the correct scope;
+ * - reload is passed through by ref, so callers need not wrap it in useCallback for a stable reference.
  *
- * 返回 scope/scopeKey：scopeKey 可直接塞进 ProTable 的 params（ProTable 在
- * params 变化时自动重发 request），fetch 型页面用 reload 回调。
+ * Returns scope/scopeKey: scopeKey can go straight into ProTable's params (ProTable re-sends the request
+ * automatically when params change); fetch-style pages use the reload callback.
  */
-/** 只订阅、不触发回调：适用于把 scope 字段用作数据加载依赖（useCallback
- *  deps 含 gameId → 切换自然重建并重拉）或需要渲染 scope 文案的页面。 */
+/** Subscribe only, no callback: for pages that use a scope field as a data-loading dependency (useCallback
+ *  deps include gameId -> switching naturally rebuilds and re-fetches) or that render scope copy. */
 export function useScope(): { scope: Scope; scopeKey: string } {
   const [scope, setScope] = useState<Scope>(() => getScope());
   useEffect(() => subscribeScope((next) => setScope(next)), []);
@@ -46,13 +46,13 @@ export function useScopeReload(reload: () => void | Promise<unknown>): {
 }
 
 /**
- * 作用域在途结果防护（GUX-004）：自定义 fetch 型 loader 用它丢弃「发起时
- * 的 scope 与落地时的 scope 不同」的响应——切游戏/环境后旧 scope 请求晚到
- * 不能覆盖新 scope 数据。ProTable 族（params 带 scopeKey）由 pro-table 内部
- * debounce + abort 保证错序防护，不需要本守卫。
+ * In-flight scope-result protection (GUX-004): custom fetch-style loaders use it to drop responses whose
+ * scope at issue time differs from the scope at landing time -- after a game/env switch, a late old-scope
+ * response must not overwrite new-scope data. The ProTable family (params carrying scopeKey) is protected
+ * against out-of-order responses by pro-table's internal debounce + abort and needs no such guard.
  *
- * 用法：请求发起前 `fresh.begin()`，响应落地 setState 前判
- * `fresh.isStale()` 为 true 即丢弃（配合 mounted 守卫一起用）。
+ * Usage: call `fresh.begin()` before issuing the request; before setState on landing, drop the response
+ * when `fresh.isStale()` is true (use together with the mounted guard).
  */
 export function useScopeFreshGuard(): { begin: () => void; isStale: () => boolean } {
   const capturedRef = useRef(0);
