@@ -15,7 +15,7 @@ import { extractErrorMessage } from '@/utils/errors';
 
 const { Text } = Typography;
 
-// key 是 L3 设置键（行为契约）；label/description 展示文案经 textId/textDefault 走 intl
+// key is the L3 setting key (a behavioral contract); label/description display copy goes through intl via textId/textDefault
 const DOMAIN_META: Record<
   FeatureDomain,
   {
@@ -73,8 +73,8 @@ type FeatureRow = {
 export default function FeatureFlagsTab() {
   const { message } = App.useApp();
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，直接进 useCallback 依赖会让请求
-  // effect 无限重建；经 ref 转发后回调依赖稳定，执行时仍读取最新实例
+  // Under the test mock useIntl returns a new reference on every render; putting it straight into useCallback's deps
+  // would rebuild the request effect endlessly; forwarded through a ref the callback deps stay stable while still reading the latest instance
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const { setInitialState } = useModel('@@initialState');
@@ -105,7 +105,7 @@ export default function FeatureFlagsTab() {
     load();
   }, [load]);
 
-  // 刷新全局 features 缓存（菜单/路由显隐跟随合成值）。
+  // Refreshes the global features cache (menu/route visibility follows the synthesized values).
   const syncGlobalFeatures = useCallback(async () => {
     const features = await fetchServerFeatures();
     await setInitialState((prev) => ({ ...prev, features }));
