@@ -4,7 +4,7 @@ import type { PageProposal } from '@/types/dashboard';
 import PageRenderer from '@/components/PageRenderer';
 import { useIntl } from '@umijs/max';
 
-/** 默认页面预览弹窗：只读渲染 PageSpec，函数执行被显式拒绝。 */
+/** The default page preview modal: renders the PageSpec read-only, with function execution explicitly refused. */
 export default function ProposalPreviewModal({
   open,
   proposal,

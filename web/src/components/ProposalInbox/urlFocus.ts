@@ -1,4 +1,4 @@
-/** ProposalInbox URL focus 参数工具：resourceKey 过滤与 proposalKey 直达预览。 */
+/** The ProposalInbox URL focus parameter helpers: resourceKey filtering and proposalKey direct-to-preview. */
 
 export function currentResourceKey(): string {
   if (typeof window === 'undefined') {
