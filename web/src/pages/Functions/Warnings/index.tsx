@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-// App.useApp 在组件内取
+// Taken via App.useApp inside the component
 import { PageContainer } from '@ant-design/pro-components';
 import {
   Alert,
@@ -81,8 +81,8 @@ export default function FunctionWarningsPage() {
     };
     form.setFieldsValue(initial);
     loadData(initial).catch(() => setRows([]));
-    // #34 族：warnings 按全局 scope（X-Game-ID/X-Env）过滤，切游戏后以当前
-    // 表单条件重拉。scopeKey 进依赖即可（初值 URL 参数不变）。
+    // The #34 family: warnings filter by the global scope (X-Game-ID/X-Env); after switching games, re-pull with the current
+    // form conditions. Adding scopeKey to the deps is enough (the URL-parameter initial value stays unchanged).
   }, [form, location.search, loadData, scopeKey]);
 
   return (
@@ -126,7 +126,7 @@ export default function FunctionWarningsPage() {
               defaultMessage: '函数ID',
             })}
           >
-            {/* #34：函数 ID / Agent 选项由服务端聚合（警告全集 distinct + 条数） */}
+            {/* #34: function ID / Agent options are aggregated server-side (distinct over the warning set + counts) */}
             <ServerOptionsSelect
               showSearch
               allowClear

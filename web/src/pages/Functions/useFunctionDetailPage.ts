@@ -42,7 +42,7 @@ type OpenAPIOperationPreview = {
   requestBody?: JSONValue;
 };
 
-// 契约：GET /api/v1/functions/descriptors -> { functions: [...] }；兼容裸数组。
+// Contract: GET /api/v1/functions/descriptors -> { functions: [...] }; a bare array is tolerated too.
 type DescriptorListResponse =
   | FunctionDescriptor[]
   | { functions?: FunctionDescriptor[] }
@@ -85,8 +85,8 @@ function toDescriptorArray(input: DescriptorListResponse): FunctionDescriptor[] 
 export default function useFunctionDetailPage(functionId?: string) {
   const { message, modal } = App.useApp();
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，直接进 loadDetail 依赖会让
-  // 请求 effect 无限重建；经 ref 转发后依赖稳定，执行时仍读取最新实例
+  // Under the test mock useIntl returns a new reference on every render; putting it straight into loadDetail's deps
+  // would rebuild the request effect endlessly; forwarded through a ref the deps stay stable while still reading the latest instance
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const [loading, setLoading] = useState(false);
@@ -467,7 +467,7 @@ export default function useFunctionDetailPage(functionId?: string) {
     }
   };
 
-  // F13：契约诊断（schema_breaking_change 等），来自 FunctionContract
+  // F13: contract diagnostics (schema_breaking_change and kin), sourced from FunctionContract
   const contractDiagnostics = useMemo(
     () => descriptorIndexItem?.diagnostics ?? [],
     [descriptorIndexItem],
