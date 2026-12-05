@@ -1,12 +1,12 @@
 /**
- * 日志维护子 Tab（OPEN-ISSUES #54）。
+ * Log maintenance sub-tab (OPEN-ISSUES #54).
  *
- * 保留策略卡：log.retentionDays L3 覆盖（0 = 跟随配置文件），保存走 PUT /ops/logs，
- * 热生效到周期清理（ResolveDays 每轮读取）；手动清理卡：按时间（24 小时/7 天/30 天前
- * 或自定义小时数）清理留痕日志，audit_records 不参与；服务器日志卡：轮转参数只读
- * （配置文件级，改动需重启）；留痕表体量：三表行数 + 最老记录。
+ * Retention policy card: log.retentionDays L3 override (0 = follow the config file), saving goes through PUT /ops/logs,
+ * taking hot effect on the periodic cleanup (ResolveDays reads it every round); manual cleanup card: purge trace logs by time (24 hours / 7 days / 30 days ago
+ * or a custom hour count); audit_records is not included; server logs card: rotation parameters are read-only
+ * (config-file level; changes require a restart); trace table sizes: row counts of the three tables + the oldest record.
  *
- * 边界（诚实）：log.cleanupCron / log.copierDir / log.copierKeep 为占位键未接线。
+ * Boundary (honest): log.cleanupCron / log.copierDir / log.copierKeep are placeholder keys and are not wired up.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -96,7 +96,7 @@ const HOUR_PRESETS = [
 export default function LogsTab() {
   const { message } = App.useApp();
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，经 ref 转发保持回调依赖稳定
+  // Under the test mock useIntl returns a new reference on every render; forwarding through a ref keeps the callback deps stable
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const [form] = Form.useForm<LogsFormValues>();

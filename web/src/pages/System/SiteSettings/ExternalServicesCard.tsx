@@ -1,18 +1,18 @@
 /**
- * 外部服务清单卡（运维 Tab，server-status-provider 批 S3）。
+ * The external services inventory card (ops tab, server-status-provider batch S3).
  *
- * 只读呈现文件侧平台接口位外部服务的启用态（GET /site/external-services，
- * L2 配置文件真值，L3 数据库覆盖不适用）：herald 告警出口 / alertInbound
- * 告警入站（alertmanager/generic）/ serverStatus 维护状态源。状态三态：
- * active=启用态且必填项全齐（与 svc 装配判定同口径）；configured=配置文件
- * 有该段但缺项（缺项点名配置键或环境变量名）；未配置。
+ * Read-only display of the enabled state of the file-side platform-interface external services (GET /site/external-services;
+ * the L2 config file is the source of truth, the L3 database override does not apply): the herald alert egress, alertInbound
+ * alert inbound (alertmanager/generic), and the serverStatus maintenance-status source. Three states:
+ * active = enabled with all required items present (the same criteria as the svc assembly check); configured = the config file
+ * has the section but items are missing (the missing items name the config keys or env var names); not configured.
  *
- * 脱敏：只显示环境变量名与「已设置/未设置」，永不回显值（与 notification
- * 快照 smtpPasswordSet 口径一致）。
+ * Masking: only env var names and "set / not set" are shown; values are never echoed back (aligned with the notification
+ * snapshot smtpPasswordSet criteria).
  *
- * 边界（诚实）：页面侧配置编辑属「配置整理」单（docs/design/
- * config-organization.md，待用户过目）；本卡不可编辑，变更需编辑
- * server.yaml 后重启。
+ * Boundary (honest): page-side config editing belongs to the config-organization ticket (docs/design/
+ * config-organization.md, pending user review); this card is not editable; changes require editing
+ * server.yaml and a restart.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Card, Space, Tag, Typography } from 'antd';
@@ -26,7 +26,7 @@ import { extractErrorMessage } from '@/utils/errors';
 
 const { Text } = Typography;
 
-/** 服务名→展示文案：动态 provider 名（serverStatus.<provider>）走前缀匹配 */
+/** Service name to display copy: dynamic provider names (serverStatus.<provider>) are matched by prefix */
 function serviceLabel(
   format: (id: string, def: string, values?: Record<string, string>) => string,
   name: string,
