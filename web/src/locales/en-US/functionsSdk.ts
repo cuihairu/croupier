@@ -1,4 +1,4 @@
-// Functions/SdkDistribution SDK 分发页
+// The Functions/SdkDistribution SDK distribution page
 export default {
   'pages.functionsSdk.button.refresh': 'Refresh',
   'pages.functionsSdk.column.firstSeen': 'Registered at',

@@ -1,4 +1,4 @@
-// pages.functionsInvoke.* — Functions/Invoke 函数调用页
+// pages.functionsInvoke.* - the Functions/Invoke function invoke page
 export default {
   'pages.functionsInvoke.alert.selectFirst':
     'Select a registered function before sending the request',
