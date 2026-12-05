@@ -15,7 +15,7 @@ import ProbeSummarySection from './ProbeSummarySection';
 export default function OpsNodesPage() {
   const { message, modal } = App.useApp();
   const intl = useIntl();
-  // #27④：支持 ?agentId= 深链（OpenAPI Sources 运行时导入跳转），预填关键字过滤
+  // #27-4: supports ?agentId= deep links (the OpenAPI Sources runtime import jump), pre-filling the keyword filter
   const location = useLocation();
   const [loading, setLoading] = useState(false);
   const [rows, setRows] = useState<NodeRow[]>([]);
@@ -71,7 +71,7 @@ export default function OpsNodesPage() {
     return { total, healthyCount, unhealthyCount, gameCount, envCount };
   }, [rows]);
 
-  // 下线/恢复/重启共用一段 confirm 包装：执行动作 → 成功提示 →（需要时）刷新列表
+  // take-down/resume/restart share one confirm wrapper: execute the action -> success hint -> (when needed) refresh the list
   const confirmNodeAction = (options: {
     title: string;
     content: string;
