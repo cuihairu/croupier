@@ -14,8 +14,8 @@ using Xunit;
 namespace Croupier.Sdk.Tests;
 
 /// <summary>
-/// 中小缺口补测：FunctionHandlerBase 同步入口 / RetryConfig 抖动与上限 /
-/// MainThreadDispatcher 泛型入队 / DI 扩展空参守卫 / InvokeOptions 回退链。
+/// Small-to-medium gap tests: FunctionHandlerBase sync entry / RetryConfig jitter and cap /
+/// MainThreadDispatcher generic enqueue / DI extension null guards / InvokeOptions fallback chain.
 /// </summary>
 public class CoverageBoost4Tests
 {
@@ -48,17 +48,17 @@ public class CoverageBoost4Tests
         {
             InitialDelayMs = 10,
             BackoffMultiplier = 2,
-            MaxDelayMs = 15, // 触发上限截断
+            MaxDelayMs = 15, // Trigger the cap clamp
             JitterFactor = 0.0,
         };
-        // attempt 5：10*2^5=320 → 截到 15
+        // attempt 5: 10*2^5=320 -> clamped to 15
         cfg.DelayMs(5).Should().Be(15);
 
         var jitter = new RetryConfig
         {
             InitialDelayMs = 100,
             BackoffMultiplier = 1,
-            MaxDelayMs = 0, // 不设上限
+            MaxDelayMs = 0, // No cap
             JitterFactor = 0.5,
         };
         var d = jitter.DelayMs(1);
@@ -69,7 +69,7 @@ public class CoverageBoost4Tests
     public void MainThreadDispatcher_EnqueueGeneric_NullIgnored()
     {
         var dispatcher = MainThreadDispatcher.Instance;
-        dispatcher.Enqueue<int>(null!, 5); // null action 必须被忽略
+        dispatcher.Enqueue<int>(null!, 5); // null action must be ignored
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public class CoverageBoost4Tests
 
     private static class CroupierServiceCollectionExtensionsForTest
     {
-        // 直接调用公开扩展方法并断言空守卫（不绕私有访问器）。
+        // Call the public extension directly and assert the null guard (no private accessor bypass).
         public static void AddCroupierNullCheck(IServiceCollection services)
         {
             ServiceCollectionExtensionsTestShim.AddCroupier(services, (Action<ClientConfig>?)null);
@@ -138,7 +138,7 @@ internal static class MainThreadDispatcherTestExtensions
 {
     public static void ProcessQueueAllForTest(this MainThreadDispatcher dispatcher)
     {
-        // 处理全部已入队回调（队列容量内）。
+        // Process all queued callbacks (within queue capacity).
         for (var i = 0; i < 128; i++)
         {
             if (dispatcher.ProcessQueue(1) == 0)

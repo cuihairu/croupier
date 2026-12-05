@@ -18,7 +18,7 @@ using Xunit;
 namespace Croupier.Sdk.Tests;
 
 /// <summary>
-/// F：Provider 侧入站 payload 校验（ValidateInputPayloads）。
+/// F: provider-side inbound payload validation (ValidateInputPayloads).
 /// </summary>
 public class InboundValidationTests
 {

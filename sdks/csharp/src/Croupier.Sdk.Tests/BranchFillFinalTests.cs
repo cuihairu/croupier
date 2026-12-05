@@ -8,15 +8,15 @@ using Xunit;
 namespace Croupier.Sdk.Tests;
 
 /// <summary>
-/// 覆盖率补测（末轮）：EnvironmentConfigProvider 布尔/整数解析的剩余分支
-/// （解析失败回退默认值、大小写不敏感真值、非 0/1 数字串回退假值）。
+/// Coverage boost tests (final round): remaining branches of EnvironmentConfigProvider bool/int parsing
+/// (parse failure falls back to the default, case-insensitive truthy values, non-0/1 digit strings fall back to false).
 /// </summary>
 public sealed class BranchFillFinalTests
 {
     [Fact]
     public void EnvironmentConfigProvider_BoolAndIntParsingEdges()
     {
-        // 独占前缀，避免与其他测试类的环境变量读写竞态。
+        // Exclusive prefix to avoid env var read/write races with other test classes.
         const string prefix = "BRANCHFILL_";
         Environment.SetEnvironmentVariable(prefix + "TIMEOUT_SECONDS", "not-a-number");
         Environment.SetEnvironmentVariable(prefix + "HEARTBEAT_INTERVAL_SECONDS", "12.5");
@@ -28,11 +28,11 @@ public sealed class BranchFillFinalTests
         {
             var config = new EnvironmentConfigProvider(prefix).GetConfig();
 
-            // 整数解析失败（非数字 / 带小数点）回退默认值
+            // Int parse failure (non-numeric / decimal point) falls back to the default
             config.TimeoutSeconds.Should().Be(30);
             config.HeartbeatIntervalSeconds.Should().Be(60);
 
-            // 布尔解析：大小写不敏感 true；非 true/1 的一律视为 false
+            // Bool parse: case-insensitive true; values other than true/1 all count as false
             config.Insecure.Should().BeTrue();
             config.AutoReconnect.Should().BeFalse();
             config.DisableLogging.Should().BeFalse();

@@ -79,8 +79,8 @@ public sealed class CroupierClientLifecycleTests : IDisposable
     [Fact]
     public async Task ConnectAsync_SendsAuthTokenInHandshakeMetadata()
     {
-        // CR-FIX-11：authToken 注入握手 metadata["authToken"]（平台保留键，
-        // agent 校验后丢弃，绝不入会话元数据）。
+        // CR-FIX-11: authToken goes into handshake metadata["authToken"] (a platform-reserved key;
+        // the agent validates then drops it, never stored in session metadata).
         using var client = new CroupierClient(CreateConfig(c => c.AuthToken = "secret-token"));
         client.RegisterFunction(Descriptor("fn.auth"), (ctx, payload) => Task.FromResult("{}"));
 
@@ -196,7 +196,7 @@ public sealed class CroupierClientLifecycleTests : IDisposable
         await client.ConnectAsync();
 
         client.IsConnected.Should().BeTrue();
-        // capabilities 上传是 fire-and-forget，等待其到达（有界轮询避免竞态偶发）。
+        // The capabilities upload is fire-and-forget; wait for it to arrive (bounded polling to avoid race flake).
         var capabilityDeadline = DateTime.UtcNow.AddSeconds(5);
         while (control.CapabilityRequests.Count == 0 && DateTime.UtcNow < capabilityDeadline)
         {
@@ -245,8 +245,8 @@ public sealed class CroupierClientLifecycleTests : IDisposable
     [Fact]
     public async Task ConnectAsync_WithDeadControlAddr_IsFailOpen()
     {
-        // 审查发现 #2 修复后：manifest 上传 fire-and-forget 且整体 fail-open
-        // （原实现在 try 外 Connect，死控制面会中止整个 provider connect）。
+        // After review finding #2 fix: the manifest upload is fire-and-forget and overall fail-open
+        // (the original code called Connect outside try, so a dead control plane aborted the whole provider connect).
         var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
         probe.Start();
         var deadPort = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
@@ -275,7 +275,7 @@ public sealed class CroupierClientLifecycleTests : IDisposable
         await client.ConnectAsync();
 
         client.IsConnected.Should().BeTrue();
-        // fire-and-forget：能力帧异步到达，轮询等待
+        // fire-and-forget: the capability frame arrives async, wait by polling
         var deadline = DateTime.UtcNow.AddSeconds(5);
         while (control.CapabilityRequests.Count == 0 && DateTime.UtcNow < deadline)
         {

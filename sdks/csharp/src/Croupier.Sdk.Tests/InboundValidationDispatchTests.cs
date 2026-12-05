@@ -22,7 +22,7 @@ using Xunit;
 namespace Croupier.Sdk.Tests;
 
 /// <summary>
-/// F：Provider 侧入站校验的派发接线（HandleInboundRequestAsync 路径）。
+/// F: provider-side inbound validation dispatch wiring (the HandleInboundRequestAsync path).
 /// </summary>
 public class InboundValidationDispatchTests
 {

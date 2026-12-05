@@ -11,9 +11,9 @@ using Xunit;
 namespace Croupier.Sdk.Tests;
 
 /// <summary>
-/// 覆盖率补测（第六轮，Invoker 与 OpenAPIImporter）：自定义 Headers 配置、
-/// 空 payload 校验、事件流 done 缺省、低于 200 的状态码分支、导入容错
-/// （ContinueOnError × 注册失败）、派生命名与 schema 简化边界。
+/// Coverage boost tests (round 6, Invoker and OpenAPIImporter): custom Headers config,
+/// empty payload validation, missing done in event streams, status codes below 200, import fault tolerance
+/// (ContinueOnError x registration failure), derived naming and schema slimming edges.
 /// </summary>
 public sealed class CoverageBoost6InvokerImporterTests
 {
@@ -55,7 +55,7 @@ public sealed class CoverageBoost6InvokerImporterTests
     }
 
     // -----------------------------------------------------------------------
-    // InvokerConfig.Headers 自定义 + 空 payload 校验
+    // InvokerConfig.Headers customization + empty payload validation
     // -----------------------------------------------------------------------
 
     [Fact]
@@ -79,7 +79,7 @@ public sealed class CoverageBoost6InvokerImporterTests
         using var invoker = CreateInvoker(handler);
         invoker.SetSchema("fn.empty", "{\"type\":\"object\",\"required\":[\"id\"]}");
 
-        // 空 payload 按 {} 参与校验：缺 required 字段直接拒绝（不发起请求）。
+        // Empty payload is validated as {}: missing required fields reject immediately (no request sent).
         var action = () => invoker.InvokeAsync("fn.empty", "");
         await action.Should().ThrowAsync<ArgumentException>()
             .WithMessage("*payload validation failed*id*");
@@ -94,13 +94,13 @@ public sealed class CoverageBoost6InvokerImporterTests
 
         var result = await invoker.InvokeAsync("fn.empty-ok", "");
 
-        // 校验阶段空 payload 按 {} 通过；随后的请求体编码对空串报错。
+        // Validation passes the empty payload as {}; the later body encoding errors on the empty string.
         result.Success.Should().BeFalse();
         result.Error.Should().NotBeNullOrEmpty();
     }
 
     // -----------------------------------------------------------------------
-    // StreamTaskAsync：响应缺少 done 字段时继续轮询
+    // StreamTaskAsync: keep polling when the response lacks the done field
     // -----------------------------------------------------------------------
 
     [Fact]
@@ -108,7 +108,7 @@ public sealed class CoverageBoost6InvokerImporterTests
     {
         var handler = new SequenceHandler(n => n switch
         {
-            1 => Json("{\"items\":[{\"seq\":1,\"type\":\"log\"}]}"), // 无 done 字段
+            1 => Json("{\"items\":[{\"seq\":1,\"type\":\"log\"}]}"), // No done field
             2 => Json("{\"items\":[],\"done\":true}"),
             _ => Json("{\"items\":[],\"done\":true}"),
         });
@@ -124,7 +124,7 @@ public sealed class CoverageBoost6InvokerImporterTests
     }
 
     // -----------------------------------------------------------------------
-    // 非 2xx 且 < 200 的状态码分支
+    // Status code branch: non-2xx and below 200
     // -----------------------------------------------------------------------
 
     [Fact]
@@ -143,7 +143,7 @@ public sealed class CoverageBoost6InvokerImporterTests
     }
 
     // -----------------------------------------------------------------------
-    // OpenAPIImporter：注册失败（client 已释放）× ContinueOnError
+    // OpenAPIImporter: registration failure (client disposed) x ContinueOnError
     // -----------------------------------------------------------------------
 
     private const string Spec = """
@@ -202,7 +202,7 @@ public sealed class CoverageBoost6InvokerImporterTests
     }
 
     // -----------------------------------------------------------------------
-    // OpenAPIImporter：派生命名与扩展解析边界（internal 直测）
+    // OpenAPIImporter: derived naming and extension parsing edges (internal direct test)
     // -----------------------------------------------------------------------
 
     [Fact]

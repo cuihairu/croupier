@@ -24,9 +24,9 @@ using Xunit;
 namespace Croupier.Sdk.Tests;
 
 /// <summary>
-/// CroupierClient 低覆盖分支补测：BuildInvocationMetadata 回退、Disconnect 对
-/// heartbeat 任务异常的吞并、入站校验边界、drain 恢复状态机、调用通道处理循环、
-/// 心跳前置检查与 manifest 元数据序列化。
+/// Low-coverage branch tests for CroupierClient: BuildInvocationMetadata fallback, Disconnect
+/// swallowing heartbeat task faults, inbound validation edges, drain recovery state machine,
+/// the call-channel processing loop, heartbeat prechecks and manifest metadata serialization.
 /// </summary>
 public sealed class CoverageBoost5ClientTests : IDisposable
 {
@@ -258,7 +258,7 @@ public sealed class CoverageBoost5ClientTests : IDisposable
 
         var second = await DispatchInboundAsync(client, Protocol.MsgProviderDrainRequest,
             DrainBody("session-1", "deploy", 500));
-        // 幂等：重复 drain 同样返回空 ProviderDrainResponse 确认。
+        // Idempotent: a repeated drain also returns an empty ProviderDrainResponse ack.
         second.Should().Equal(first);
 
         var deadline = DateTime.UtcNow.AddSeconds(5);
@@ -293,7 +293,7 @@ public sealed class CoverageBoost5ClientTests : IDisposable
             DrainBody("session-2", "deploy", 100));
         client.IsDraining.Should().BeTrue();
 
-        // drain 恢复循环在等待在途调用（100ms 轮询）。
+        // Drain recovery loop waiting on in-flight calls (100ms polling).
         await Task.Delay(250);
         client.IsDraining.Should().BeTrue("in-flight call keeps the drain loop waiting");
 
@@ -372,8 +372,8 @@ public sealed class CoverageBoost5ClientTests : IDisposable
         {
             config.AgentAddr = $"127.0.0.1:{deadPort}";
             config.AutoReconnect = true;
-            config.ReconnectMaxAttempts = 0; // 无限重试
-            config.ReconnectIntervalSeconds = 5; // 长延迟，等待期间取消
+            config.ReconnectMaxAttempts = 0; // Unlimited retries
+            config.ReconnectIntervalSeconds = 5; // Long delay, cancelled while waiting
             config.ConnectTimeoutSeconds = 1;
         }));
         client.RegisterFunction(new FunctionDescriptor { Id = "fn.dead2", Version = "1.0.0" },
@@ -478,7 +478,7 @@ public sealed class CoverageBoost5ClientTests : IDisposable
 
         var meta = InvokePrivateBytes(client, "BuildProviderMetaData");
 
-        // 字段4 tag（0x22）不应出现；字段1-3 仍存在。
+        // Field 4 tag (0x22) must be absent; fields 1-3 still present.
         meta.Should().NotContain((byte)0x22);
         var input = new Google.Protobuf.CodedInputStream(meta);
         var fields = new List<int>();

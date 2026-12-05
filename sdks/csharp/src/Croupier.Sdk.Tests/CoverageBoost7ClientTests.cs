@@ -24,10 +24,10 @@ using Xunit;
 namespace Croupier.Sdk.Tests;
 
 /// <summary>
-/// 覆盖率补测（第七批）：
-/// - DrainAndRecoverAsync 的 30 秒 deadline 超时仍存在在途调用的告警分支；
-/// - OpenAPIImporter.RegisterFromOpenAPI 中 RegisterFunction 抛异常时的
-///   ContinueOnError 跳过与默认抛出（包装为 InvalidOperationException）分支。
+/// Coverage boost tests (round 7):
+/// - DrainAndRecoverAsync's 30s deadline branch that warns when in-flight calls remain;
+/// - OpenAPIImporter.RegisterFromOpenAPI: when RegisterFunction throws, the
+///   ContinueOnError skip and default throw (wrapped as InvalidOperationException) branches.
 /// </summary>
 public sealed class CoverageBoost7ClientTests : IDisposable
 {
@@ -84,8 +84,8 @@ public sealed class CoverageBoost7ClientTests : IDisposable
     [Fact]
     public async Task Drain_InFlightCallExceedsDeadline_CompletesWithTimeoutWarning()
     {
-        // 在途调用一直不释放：drain 等待循环在 30 秒 deadline 后退出，
-        // 记录 "Drain timeout ... still running" 告警并结束 drain（不重连）。
+        // In-flight calls never released: the drain wait loop exits after the 30s deadline,
+        // logs the "Drain timeout ... still running" warning and finishes the drain (no reconnect).
         using var client = new CroupierClient(NewConfig());
         var handlerEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var handlerRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -105,7 +105,7 @@ public sealed class CoverageBoost7ClientTests : IDisposable
         await DispatchInboundAsync(client, Protocol.MsgProviderDrainRequest, DrainBody("session-timeout"));
         client.IsDraining.Should().BeTrue();
 
-        // deadline 为硬编码 30 秒：等待其耗尽后 drain 仍应正常收尾。
+        // The deadline is hardcoded at 30s: after it elapses the drain should still wrap up cleanly.
         var deadline = DateTime.UtcNow.AddSeconds(40);
         while (client.IsDraining && DateTime.UtcNow < deadline)
         {
@@ -139,8 +139,8 @@ public sealed class CoverageBoost7ClientTests : IDisposable
     [Fact]
     public void OpenAPIImporter_RegisterFailure_ThrowsWrappedError()
     {
-        // disposed client 使 RegisterFunction 抛 ObjectDisposedException，
-        // importer 未启用 ContinueOnError 时应包装为 InvalidOperationException 抛出。
+        // A disposed client makes RegisterFunction throw ObjectDisposedException;
+        // without ContinueOnError the importer wraps it as InvalidOperationException and rethrows.
         using var client = NewDisposedClient(_agent.Address);
         var action = () => OpenAPIImporter.RegisterFromOpenAPI(
             client, Spec, null, id => (ctx, payload) => Task.FromResult("{}"));
@@ -153,7 +153,7 @@ public sealed class CoverageBoost7ClientTests : IDisposable
     [Fact]
     public void OpenAPIImporter_RegisterFailure_ContinueOnErrorSkips()
     {
-        // ContinueOnError=true 时注册失败仅跳过，返回已注册列表（此处为空）。
+        // With ContinueOnError=true a registration failure only skips; the registered list comes back (empty here).
         using var client = NewDisposedClient(_agent.Address);
         var registered = OpenAPIImporter.RegisterFromOpenAPI(
             client, Spec,

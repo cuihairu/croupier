@@ -19,7 +19,7 @@ using Xunit;
 namespace Croupier.Sdk.Tests;
 
 /// <summary>
-/// F：x-ui 呈现 hints 便捷层测试。
+/// F: tests for the x-ui rendering hints convenience layer.
 /// </summary>
 public class FieldHintsTests
 {
@@ -45,7 +45,7 @@ public class FieldHintsTests
             InputSchema = "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\",\"title\":\"玩家 ID\",\"x-widget\":\"Input\"}}}",
         };
         var updated = Validation.FieldHints.SetFieldWidget(descriptor, "id", "TreeSelect");
-        Assert.Contains("Input", descriptor.InputSchema); // 不可变：原描述符不变
+        Assert.Contains("Input", descriptor.InputSchema); // Immutable: the original descriptor stays untouched
         var prop = JsonDocument.Parse(updated.InputSchema!)
             .RootElement.GetProperty("properties").GetProperty("id");
         Assert.Equal("TreeSelect", prop.GetProperty("x-widget").GetString());

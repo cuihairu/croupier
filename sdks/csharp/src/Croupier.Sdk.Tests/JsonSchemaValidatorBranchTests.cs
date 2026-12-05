@@ -9,8 +9,8 @@ using Xunit;
 namespace Croupier.Sdk.Tests;
 
 /// <summary>
-/// JsonSchemaValidator 字符串入口与各约束分支的缺口补测
-/// （numeric/string/array/object 约束、$ref 解析失败、错误消息文案）。
+/// Gap tests for the JsonSchemaValidator string entry and per-constraint branches
+/// (numeric/string/array/object constraints, $ref resolution failure, error message wording).
 /// </summary>
 public class JsonSchemaValidatorBranchTests
 {
@@ -65,7 +65,7 @@ public class JsonSchemaValidatorBranchTests
     [Fact]
     public void String_InvalidPattern_IsIgnored()
     {
-        // 非法正则（未闭合括号）——校验器必须忽略而不是抛出。
+        // Invalid regex (unclosed bracket) -> the validator must ignore it, not throw.
         var schema = """{"type":"string","pattern":"[unclosed"}""";
         var act = () => JsonSchemaValidator.Validate("\"anything\"", schema);
         act.Should().NotThrow();
@@ -116,7 +116,7 @@ public class JsonSchemaValidatorBranchTests
     [Fact]
     public void Ref_EscapedPointerSegments_Resolve()
     {
-        // ~1 = /，~0 = ~ 的 JSON Pointer 转义。
+        // JSON Pointer escapes: ~1 = / and ~0 = ~.
         var schema = """
             {
                 "$ref": "#/definitions/a~1b",

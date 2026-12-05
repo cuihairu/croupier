@@ -121,7 +121,7 @@ public class JsonFileConfigProviderAud104Tests
     [Fact]
     public void CamelCaseNamesAreAccepted()
     {
-        // 超集兼容：PascalCase 依旧支持，camelCase 也不拒绝。
+        // Superset compat: PascalCase still works and camelCase is not rejected either.
         var path = WriteTempConfig(
             """{"agentAddr": "camel-host:2000", "serviceId": "camel-svc", "timeoutSeconds": 45}""");
         try
@@ -141,7 +141,7 @@ public class JsonFileConfigProviderAud104Tests
     [Fact]
     public void SyntaxErrorsPointAtTheOffendingLine()
     {
-        // STJ 的行号从 0 计数，这里不断言具体行数，只断言消息带文件路径与行列定位。
+        // STJ line numbers start at 0; do not assert the exact line here, only that the message carries file path and line/column info.
         var path = WriteTempConfig("""
             {"ServiceId": "svc",
              "AgentAddr": "broken

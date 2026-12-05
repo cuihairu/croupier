@@ -227,9 +227,9 @@ public class CroupierClientTests
     [Fact]
     public async Task CroupierClient_ConnectAsync_SecureModeRejectsTlsNotImplemented()
     {
-        // AUD-014：Insecure=false（请求 secure 模式，注册时向 Agent 声明 tls）
-        // 时 C# TCP transport 未实现 TLS——必须显式拒绝连接而非静默降级明文
-        // （矩阵已同步标注）。guard 在任何网络 I/O 前触发，无需可达 Agent。
+        // AUD-014: Insecure=false (secure mode requested; tls declared to the agent at registration)
+        // but the C# TCP transport has no TLS -> it must reject the connection outright instead of silently downgrading to plaintext
+        // (matrix annotated accordingly). The guard fires before all network I/O, so no reachable agent is needed.
         var config = CreateTestConfig();
         config.Insecure = false;
         using var client = new CroupierClient(config);

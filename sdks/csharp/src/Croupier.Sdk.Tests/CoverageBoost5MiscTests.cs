@@ -26,9 +26,9 @@ using Xunit;
 namespace Croupier.Sdk.Tests;
 
 /// <summary>
-/// 杂项低覆盖分支补测：JsonSchemaValidator 边界、FieldHints 归一化、
-/// MainThreadDispatcher 异常回调、CroupierClientExtensions 成功路径、
-/// ServiceCollectionExtensions 参数校验与 JsonFileConfigProvider 类型转换。
+/// Misc low-coverage branch tests: JsonSchemaValidator edges, FieldHints normalization,
+/// MainThreadDispatcher faulted callbacks, CroupierClientExtensions happy paths,
+/// ServiceCollectionExtensions argument checks and JsonFileConfigProvider type conversion.
 /// </summary>
 public sealed class CoverageBoost5MiscTests
 {
@@ -67,7 +67,7 @@ public sealed class CoverageBoost5MiscTests
     [Fact]
     public void Validator_RefPointerWithEmptySegment_ResolvesTarget()
     {
-        // 指针 "#/definitions//name" 的空段应被跳过并解析到 definitions/name。
+        // The empty segment in pointer "#/definitions//name" should be skipped and resolve to definitions/name.
         const string schemaJson =
             "{\"definitions\":{\"name\":{\"type\":\"string\"}},\"properties\":{\"who\":{\"$ref\":\"#/definitions//name\"}}}";
 
@@ -168,7 +168,7 @@ public sealed class CoverageBoost5MiscTests
     #endregion
 }
 
-/// <summary>CroupierClientExtensions 与 DI/配置补测（需要 MockAgent 或文件系统）。</summary>
+/// <summary>CroupierClientExtensions and DI/config tests (needs MockAgent or the filesystem).</summary>
 public sealed class CoverageBoost5ExtensionsAndConfigTests : IDisposable
 {
     private readonly MockAgentServer _agent = new();
@@ -248,10 +248,10 @@ public sealed class CoverageBoost5ExtensionsAndConfigTests : IDisposable
     {
         using var client = new CroupierClient(new ClientConfig
         {
-            AgentAddr = "127.0.0.1:1", // 无监听
+            AgentAddr = "127.0.0.1:1", // No listener
             ServiceId = "ext-service",
         });
-        // 未注册函数：ConnectAsync 必然失败。
+        // Function not registered: ConnectAsync is expected to fail.
 
         Exception? captured = null;
         await client.ConnectOnMainThreadAsync(
@@ -328,8 +328,8 @@ public sealed class CoverageBoost5ExtensionsAndConfigTests : IDisposable
     [Fact]
     public void JsonFileConfigProvider_UnconvertibleProperty_Throws()
     {
-        // AUD-104: Headers 是 Dictionary<string,string>；字符串值属于类型错误，
-        // 由标准 JSON 解析器带行列定位抛出，而不是旧正则路径的 ArgumentException。
+        // AUD-104: Headers is Dictionary<string,string>; a string value is a type error,
+        // raised by the standard JSON parser with line/column info, not the legacy regex path's ArgumentException.
         var path = WriteTempConfig("{\"Headers\": \"not-a-dictionary\"}");
         try
         {

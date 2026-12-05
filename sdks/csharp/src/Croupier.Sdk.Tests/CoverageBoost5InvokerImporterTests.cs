@@ -22,8 +22,8 @@ using Xunit;
 namespace Croupier.Sdk.Tests;
 
 /// <summary>
-/// CroupierInvoker 与 OpenAPIImporter 低覆盖分支补测：SetSchema 参数校验、
-/// 非法 JSON payload、operationId 兜底、扩展值类型转换与 schema 精简序列化边界。
+/// Low-coverage branch tests for CroupierInvoker and OpenAPIImporter: SetSchema validation,
+/// invalid JSON payload, operationId fallback, extension value coercion and slim schema serialization edges.
 /// </summary>
 public sealed class CoverageBoost5InvokerImporterTests
 {

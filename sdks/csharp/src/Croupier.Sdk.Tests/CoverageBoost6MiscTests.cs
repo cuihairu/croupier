@@ -17,20 +17,20 @@ using Xunit;
 namespace Croupier.Sdk.Tests;
 
 /// <summary>
-/// 覆盖率补测（第六轮，非 Client 部分）：环境/JSON 配置提供者、日志适配、
-/// 协议命名、主线程调度、schema 校验器与 field hints、OpenAPI 导入边界、
-/// TCP 传输端口解析与 Invoker 契约细节。
+/// Coverage boost tests (round 6, non-Client): env/JSON config providers, log adapter,
+/// protocol naming, main-thread dispatch, schema validator and field hints, OpenAPI import edges,
+/// TCP transport port parsing and Invoker contract details.
 /// </summary>
 public sealed class CoverageBoost6MiscTests
 {
     // -----------------------------------------------------------------------
-    // EnvironmentConfigProvider：全量环境变量与布尔/整数解析分支
+    // EnvironmentConfigProvider: full env vars plus bool/int parsing branches
     // -----------------------------------------------------------------------
 
     [Fact]
     public void EnvironmentConfigProvider_ReadsAllVariables()
     {
-        // 使用独占前缀，避免与其他并行测试类对 CROUPIER_* 变量的读写竞态。
+        // Use an exclusive prefix to avoid read/write races on CROUPIER_* vars with other parallel test classes.
         const string prefix = "BOOST6_";
         var variables = new Dictionary<string, string>
         {
@@ -113,7 +113,7 @@ public sealed class CoverageBoost6MiscTests
     [InlineData("1", true)]
     [InlineData("0", false)]
     [InlineData("no", false)]
-    [InlineData("", true)] // 空值回退默认（INSECURE 默认 true）
+    [InlineData("", true)] // Empty value falls back to the default (INSECURE defaults to true)
     public void EnvironmentConfigProvider_InsecureBoolParsing(string value, bool expected)
     {
         const string prefix = "BOOST6B_";
@@ -148,7 +148,7 @@ public sealed class CoverageBoost6MiscTests
     }
 
     // -----------------------------------------------------------------------
-    // JsonFileConfigProvider：缺失字段 / 非法数值分支
+    // JsonFileConfigProvider: missing field / invalid number branches
     // -----------------------------------------------------------------------
 
     [Fact]
@@ -193,8 +193,8 @@ public sealed class CoverageBoost6MiscTests
     [Fact]
     public void JsonFileConfigProvider_TypeErrorsGiveLocatableDiagnostics()
     {
-        // AUD-104: 类型错误不再是静默归一（旧正则路径把 "not-a-number" 归一成 0），
-        // 而是带文件路径与行列定位的 FormatException（STJ 行号从 0 计数）。
+        // AUD-104: type errors no longer normalize silently (the legacy regex path coerced "not-a-number" to 0),
+        // instead raising FormatException with file path and line/column info (STJ line numbers start at 0).
         var path = Path.GetTempFileName();
         File.WriteAllText(path, """
             {"AgentAddr": "file-host:2000",
@@ -221,7 +221,7 @@ public sealed class CoverageBoost6MiscTests
     }
 
     // -----------------------------------------------------------------------
-    // CroupierLogger 构造守卫
+    // CroupierLogger constructor guards
     // -----------------------------------------------------------------------
 
     [Fact]
@@ -248,7 +248,7 @@ public sealed class CoverageBoost6MiscTests
     }
 
     // -----------------------------------------------------------------------
-    // Protocol.MsgIdString：全量命名与未知回退
+    // Protocol.MsgIdString: full naming map and unknown fallback
     // -----------------------------------------------------------------------
 
     [Theory]
@@ -285,7 +285,7 @@ public sealed class CoverageBoost6MiscTests
     }
 
     // -----------------------------------------------------------------------
-    // MainThreadDispatcher.IsMainThread 非主线程分支
+    // MainThreadDispatcher.IsMainThread off-main-thread branch
     // -----------------------------------------------------------------------
 
     [Fact]
@@ -311,7 +311,7 @@ public sealed class CoverageBoost6MiscTests
     }
 
     // -----------------------------------------------------------------------
-    // JsonSchemaValidator 边界分支
+    // JsonSchemaValidator edge branches
     // -----------------------------------------------------------------------
 
     private static (JsonElement Schema, JsonElement Value) ParsePair(string schema, string value)
@@ -386,7 +386,7 @@ public sealed class CoverageBoost6MiscTests
     }
 
     // -----------------------------------------------------------------------
-    // FieldHints.NormalizeHintKey 边界
+    // FieldHints.NormalizeHintKey edges
     // -----------------------------------------------------------------------
 
     private static FunctionDescriptor NewDescriptor() => new()
@@ -402,9 +402,9 @@ public sealed class CoverageBoost6MiscTests
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
-    [InlineData("ab")] // trim 后长度 < 3
-    [InlineData("y-foo")] // 非 x 前缀
-    [InlineData("xfoo")] // x 后无 -/_
+    [InlineData("ab")] // Length under 3 after trim
+    [InlineData("y-foo")] // No x prefix
+    [InlineData("xfoo")] // No -/_ after the x prefix
     public void SetFieldHint_InvalidHint_Throws(string hint)
     {
         var action = () => Hint(hint);
@@ -435,7 +435,7 @@ public sealed class CoverageBoost6MiscTests
     }
 
     // -----------------------------------------------------------------------
-    // TCPTransport：端口越界与未连接即释放
+    // TCPTransport: out-of-range port and dispose while disconnected
     // -----------------------------------------------------------------------
 
     [Fact]

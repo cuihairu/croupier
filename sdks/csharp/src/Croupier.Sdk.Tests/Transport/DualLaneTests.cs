@@ -13,12 +13,12 @@ using Xunit.Abstractions;
 namespace Croupier.Sdk.Tests.Transport;
 
 /// <summary>
-/// 双车道派发（CR-FIX-08，控制优先级）：业务洪峰下心跳依然可达。
+/// Dual-lane dispatch (CR-FIX-08, control priority): heartbeats stay reachable under a business traffic flood.
 ///
-/// 回归背景：业务/控制共队列时，业务 handler 洪峰打满队列 → 心跳被
-/// fail-fast 拒绝 → Agent 判定会话死亡 → 过载升级为连接雪崩。双车道后
-/// 控制消息（心跳/注册/drain）走独立单 worker 车道，永不拒绝。
-/// 与 Go/JS/Java/Python 同一 golden 场景（业务饱和下心跳延迟上界）。
+/// Regression background: with business and control sharing one queue, a handler flood fills the queue -> heartbeats get
+/// fail-fast rejected -> the agent declares the session dead -> overload escalates into a connection meltdown. With dual lanes,
+/// control messages (heartbeat/register/drain) run on a dedicated single-worker lane and are never rejected.
+/// Same golden scenario as Go/JS/Java/Python (heartbeat latency ceiling under business saturation).
 /// </summary>
 public class DualLaneTests
 {
@@ -65,7 +65,7 @@ public class DualLaneTests
         return Protocol.ParseMessage(payload);
     }
 
-    /// <summary>在 deadline 内读到目标 req_id 的响应（乱序帧跳过）。</summary>
+    /// <summary>Reads the response for the target req_id within the deadline (out-of-order frames skipped).</summary>
     private static async Task<Protocol.ParsedMessage?> TryReadResponseForAsync(
         NetworkStream stream, int reqId, TimeSpan deadline)
     {
@@ -131,7 +131,7 @@ public class DualLaneTests
             {
                 var client = await server.AcceptTcpClientAsync();
                 serverReady.SetResult(client.GetStream());
-                // 保持流打开直到测试结束；帧收发由主测试驱动。
+                // Keep the stream open until the test ends; frame I/O is driven by the main test.
                 await Task.Delay(TimeSpan.FromSeconds(30), serverCts.Token);
             }
             catch (OperationCanceledException)
@@ -143,7 +143,7 @@ public class DualLaneTests
         using var transport = new TCPTransport($"127.0.0.1:{port}", connectTimeoutMs: 3000);
         transport.Connect();
 
-        // 业务 handler：占住业务车道直到放行；控制帧立即回 pong。
+        // Business handler: holds the business lane until released; control frames get an immediate pong.
         var businessGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var businessEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         transport.SetInboundRequestHandler(async (msgId, reqId, body) =>
@@ -159,7 +159,7 @@ public class DualLaneTests
 
         var stream = await serverReady.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
-        // 打满业务车道：连发 2 倍容量（in-flight + 队列计数必然越界）。
+        // Saturate the business lane: send 2x capacity back to back (in-flight + queue counts must overflow).
         int capacity = Math.Max(2, Environment.ProcessorCount) * 4;
         for (int i = 0; i < capacity * 2; i++)
         {
@@ -168,7 +168,7 @@ public class DualLaneTests
         var entered = await Task.WhenAny(businessEntered.Task, Task.Delay(TimeSpan.FromSeconds(5)));
         entered.Should().Be(businessEntered.Task, "business handler should have started");
 
-        // 洪峰中的心跳：控制车道必须即时应答（延迟上界 2s）。
+        // Heartbeat during the flood: the control lane must answer immediately (latency ceiling 2s).
         var start = Stopwatch.StartNew();
         await WriteFrameAsync(stream, Protocol.MsgProviderHeartbeatRequest, 900, Array.Empty<byte>());
         var hb = await TryReadResponseForAsync(stream, 900, TimeSpan.FromSeconds(2));
@@ -180,13 +180,13 @@ public class DualLaneTests
         _output.WriteLine($"heartbeat answered in {start.ElapsedMilliseconds}ms under saturation");
         start.ElapsedMilliseconds.Should().BeLessThan(2000, "control lane too slow under load");
 
-        // 对照：业务队列满 → 新业务请求被 fail-fast 回空响应。
+        // Control: business queue full -> new business requests fail-fast with an empty response.
         await WriteFrameAsync(stream, Protocol.MsgInvokeRequest, 9001, Array.Empty<byte>());
         var ff = await TryReadResponseForAsync(stream, 9001, TimeSpan.FromSeconds(2));
         ff.Should().NotBeNull("saturated business lane must fast-fail with a frame");
         ff!.Value.Body.Should().BeEmpty("fast-fail must carry an empty body");
 
-        // 放行被门住的业务 handler，收尾（serverTask 由 CTS 收编，不 await）。
+        // Release the gated business handler and wrap up (serverTask is reaped by the CTS, not awaited).
         businessGate.TrySetResult();
         transport.Dispose();
         serverCts.Cancel();

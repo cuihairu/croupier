@@ -19,9 +19,9 @@ using Xunit;
 namespace Croupier.Sdk.Tests;
 
 /// <summary>
-/// 覆盖率补测（第六轮）：针对 cobertura 报告中低于阈值的分支与行，
-/// 覆盖配置提供者、协议命名、入站元数据、schema 校验器、OpenAPI 导入
-/// 边界与传输层端口解析等剩余路径。
+/// Coverage boost tests (round 6): targeting branches and lines under threshold in the cobertura report,
+/// covering config providers, protocol naming, inbound metadata, schema validator,
+/// OpenAPI import edges and transport port parsing among the remaining paths.
 /// </summary>
 public sealed class CoverageBoost6ClientTests : IDisposable
 {
@@ -71,7 +71,7 @@ public sealed class CoverageBoost6ClientTests : IDisposable
         Google.Protobuf.MessageExtensions.ToByteArray(request);
 
     // -----------------------------------------------------------------------
-    // BuildInvocationMetadata：config 侧作用域为空白时不注入 scope 头
+    // BuildInvocationMetadata: blank config-side scope does not inject the scope header
     // -----------------------------------------------------------------------
 
     [Fact]
@@ -95,7 +95,7 @@ public sealed class CoverageBoost6ClientTests : IDisposable
     }
 
     // -----------------------------------------------------------------------
-    // 入站调用元数据：完整 metadata + 空 IdempotencyKey
+    // Inbound call metadata: full metadata + empty IdempotencyKey
     // -----------------------------------------------------------------------
 
     [Fact]
@@ -170,7 +170,7 @@ public sealed class CoverageBoost6ClientTests : IDisposable
     }
 
     // -----------------------------------------------------------------------
-    // ValidateInboundPayload：空白 payload 与非法 schema 边界
+    // ValidateInboundPayload: blank payload and invalid schema edges
     // -----------------------------------------------------------------------
 
     [Fact]
@@ -223,13 +223,13 @@ public sealed class CoverageBoost6ClientTests : IDisposable
                 Payload = ByteString.CopyFromUtf8("   "),
             }));
 
-        // schema 非法 + payload 空白：按契约缺陷跳过校验。
+        // Invalid schema + blank payload: skip validation as a contract defect.
         InvokeResponse.Parser.ParseFrom(response).Payload.ToStringUtf8().Should().Be("ok");
         called.Should().BeTrue();
     }
 
     // -----------------------------------------------------------------------
-    // ReconnectAsync / StartHeartbeatLoop 分支
+    // ReconnectAsync / StartHeartbeatLoop branches
     // -----------------------------------------------------------------------
 
     [Fact]
@@ -261,7 +261,7 @@ public sealed class CoverageBoost6ClientTests : IDisposable
         var mi = typeof(CroupierClient).GetMethod("StartHeartbeatLoop", BindingFlags.NonPublic | BindingFlags.Instance)!;
         mi.Invoke(client, null);
 
-        // 第二次启动会取消并替换旧的 CTS（?. 非空分支）。
+        // A second start cancels and replaces the old CTS (the ?. non-null branch).
         GetField(client, "_heartbeatTask").Should().NotBeNull();
     }
 
@@ -276,7 +276,7 @@ public sealed class CoverageBoost6ClientTests : IDisposable
         var firstTransport = GetField(client, "_transport");
         firstTransport.Should().NotBeNull();
 
-        // 二次注册路径：旧 transport 非空时先释放（?. 非空分支）。
+        // Re-registration path: dispose the old transport first when non-null (the ?. non-null branch).
         await InvokePrivate(client, "ConnectAndRegisterAsync", CancellationToken.None);
 
         GetField(client, "_transport").Should().NotBeSameAs(firstTransport);
@@ -296,7 +296,7 @@ public sealed class CoverageBoost6ClientTests : IDisposable
 
         await client.ConnectAsync();
 
-        // 模拟 transport 已被释放：心跳前置检查发现 null 即抛出并走重连分支。
+        // Simulated transport already disposed: the heartbeat precheck sees null, throws and enters the reconnect branch.
         SetField(client, "_transport", null);
 
         await Task.Delay(2500);

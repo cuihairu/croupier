@@ -12,8 +12,8 @@ using Xunit.Abstractions;
 namespace Croupier.Sdk.Tests.Transport;
 
 /// <summary>
-/// 入站派发与读循环边界路径测试（覆盖 HandleInboundRequest / ReadLoop /
-/// DispatchInbound 饱和分支 / HandleInboundRequestAsync）。
+/// Inbound dispatch and read-loop edge path tests (covering HandleInboundRequest / ReadLoop /
+/// DispatchInbound saturation branches / HandleInboundRequestAsync).
 /// </summary>
 public class TcpTransportInboundTests
 {
@@ -81,7 +81,7 @@ public class TcpTransportInboundTests
 
         using var transport = new TCPTransport($"127.0.0.1:{port}", connectTimeoutMs: 3000);
         transport.Connect();
-        // 注意：不注册 InboundRequestHandler —— 走 no-handler 分支。
+        // Note: no InboundRequestHandler registered -> the no-handler branch.
 
         var resp = await serverTask.WaitAsync(TimeSpan.FromSeconds(5));
         resp.Should().Contain("no handler registered");
@@ -123,7 +123,7 @@ public class TcpTransportInboundTests
         {
             using var client = await server.AcceptTcpClientAsync();
             using var stream = client.GetStream();
-            // 声明超大帧长度（> MaxFrameBytes 32MB）——读循环必须断开。
+            // Declare an oversized frame length (> MaxFrameBytes 32MB) -> the read loop must disconnect.
             var header = new byte[4];
             var len = 33 * 1024 * 1024 + 1;
             header[0] = (byte)(len >> 24);
@@ -132,7 +132,7 @@ public class TcpTransportInboundTests
             header[3] = (byte)len;
             await stream.WriteAsync(header);
             await stream.FlushAsync();
-            // 等对端断开。
+            // Wait for the peer to disconnect.
             var buf = new byte[16];
             await stream.ReadAsync(buf.AsMemory());
             return 0;
@@ -142,8 +142,8 @@ public class TcpTransportInboundTests
         transport.Connect();
         transport.IsConnected.Should().BeTrue();
 
-        // 读循环看到超大帧后 break 并置 _connected=false（不主动关 socket，
-        // Dispose 时才关——这里轮询状态翻转即可）。
+        // After seeing the oversized frame the read loop breaks and sets _connected=false (it does not close the socket itself;
+        // only Dispose closes it -> just poll for the flag flip here).
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
         while (transport.IsConnected && DateTime.UtcNow < deadline)
         {
@@ -164,11 +164,11 @@ public class TcpTransportInboundTests
         {
             using var client = await server.AcceptTcpClientAsync();
             using var stream = client.GetStream();
-            // 零长帧：读循环 continue（跳过），连接保持。
+            // Zero-length frame: the read loop continues (skips) and the connection stays up.
             await stream.WriteAsync(new byte[4]);
             await stream.FlushAsync();
             await Task.Delay(100);
-            // 随后正常请求仍被处理。
+            // A later normal request is still processed.
             await WriteFrameAsync(stream, Protocol.MsgInvokeRequest, 79, Encoding.UTF8.GetBytes("{}"));
             await ReadFrameBodyAsync(stream);
             responded.TrySetResult();
@@ -194,7 +194,7 @@ public class TcpTransportInboundTests
         {
             using var client = await server.AcceptTcpClientAsync();
             using var stream = client.GetStream();
-            // 未匹配的响应帧：TryRemove 失败分支（无 pending 等待者）。
+            // Unmatched response frame: the TryRemove failure branch (no pending waiter).
             await WriteFrameAsync(stream, Protocol.MsgInvokeRequest + 1, 4242, new byte[0]);
             await Task.Delay(100);
             await WriteFrameAsync(stream, Protocol.MsgInvokeRequest, 80, Encoding.UTF8.GetBytes("{}"));

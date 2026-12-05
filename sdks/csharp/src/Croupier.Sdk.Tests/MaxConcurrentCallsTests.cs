@@ -4,7 +4,7 @@ using Xunit;
 namespace Croupier.Sdk.Tests;
 
 /// <summary>
-/// 单线程游戏服兼容：MaxConcurrentCalls=1（串行模式）配置面校验。
+/// Single-threaded game server compat: config surface checks for MaxConcurrentCalls=1 (serial mode).
 /// </summary>
 public class MaxConcurrentCallsTests
 {
