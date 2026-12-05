@@ -1,4 +1,4 @@
-// pages.devTools.* — Dev/Tools 开发者工具页
+// pages.devTools.* - Dev/Tools developer tools page
 export default {
   'pages.devTools.action.delete': 'Delete',
   'pages.devTools.action.refresh': 'Refresh',

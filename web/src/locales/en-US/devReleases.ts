@@ -1,4 +1,4 @@
-// pages.devReleases.* — Dev/Releases 版本发布页
+// pages.devReleases.* - Dev/Releases release page
 export default {
   'pages.devReleases.action.archive': 'Archive',
   'pages.devReleases.action.create': 'Create Release',
