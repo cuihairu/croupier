@@ -1,4 +1,4 @@
-// pages.functionsExecutionLogs.* — Functions/ExecutionLogs 执行日志
+// pages.functionsExecutionLogs.* - the Functions/ExecutionLogs execution logs
 export default {
   'pages.functionsExecutionLogs.action.refresh': 'Refresh',
   'pages.functionsExecutionLogs.action.retry': 'Retry',

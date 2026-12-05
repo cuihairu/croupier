@@ -1,4 +1,4 @@
-// pages.functionsDirectory.* — Functions/Directory 函数目录
+// pages.functionsDirectory.* - the Functions/Directory function catalog
 export default {
   'pages.functionsDirectory.action.detailPage': 'Detail Page',
   'pages.functionsDirectory.action.contractVersions': 'Change History',
