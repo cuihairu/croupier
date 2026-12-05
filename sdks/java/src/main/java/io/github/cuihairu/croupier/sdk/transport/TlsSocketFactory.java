@@ -48,10 +48,10 @@ public final class TlsSocketFactory {
      * be provided and readable; mutual TLS is enabled only when both
      * {@code certFile} and {@code keyFile} are present.
      *
-     * <p>C-011：keystore 口令不再硬编码。{@code keyStorePassword} 用于保护
-     * mTLS 客户端私钥条目，必须由调用方从配置/环境提供（无默认口令）；
-     * 当 {@code certFile} 与 {@code keyFile} 均配置而口令缺失时 fail-closed
-     * 抛 {@link IOException}，不静默回退到任何字面量。</p>
+     * <p>C-011: the keystore password is no longer hardcoded. {@code keyStorePassword} protects
+     * the mTLS client private-key entry and must be supplied by the caller from config/env (no
+     * default password); when {@code certFile} and {@code keyFile} are both set but the password
+     * is missing, fail closed by throwing {@link IOException} -- never silently fall back to a literal.</p>
      */
     public static SSLSocketFactory create(String caFile, String certFile, String keyFile,
                                           char[] keyStorePassword)
@@ -62,7 +62,7 @@ public final class TlsSocketFactory {
 
         CertificateFactory certFactory = CertificateFactory.getInstance("X.509");
 
-        // Trust store：CA 链
+        // Trust store: the CA chain
         KeyStore trustStore = KeyStore.getInstance(KeyStore.getDefaultType());
         trustStore.load(null, null);
         List<Certificate> cas = readCertificates(caFile, certFactory);
@@ -76,7 +76,7 @@ public final class TlsSocketFactory {
         TrustManagerFactory tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
         tmf.init(trustStore);
 
-        // Key store：mTLS 客户端证书（可选）
+        // Key store: the mTLS client certificate (optional)
         boolean mtls = certFile != null && !certFile.isBlank()
                 && keyFile != null && !keyFile.isBlank();
         KeyManager[] keyManagers = null;

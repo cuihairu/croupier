@@ -3,9 +3,9 @@ package io.github.cuihairu.croupier.sdk;
 import io.github.cuihairu.croupier.sdk.invoker.Json;
 
 /**
- * F：x-ui 呈现 hints 便捷层（契约见 docs/architecture/presentation-hints.md）。
+ * The x-ui presentation-hints convenience layer (contract: docs/architecture/presentation-hints.md).
  *
- * 向函数描述符的 input schema 合并 x-* 呈现意图，供 Dashboard 生成更友好的表单。
+ * Merges x-* presentation intent into a function descriptor's input schema so the Dashboard can render friendlier forms.
  */
 public final class FieldHints {
 
@@ -13,10 +13,10 @@ public final class FieldHints {
     }
 
     /**
-     * 向 input_schema 的 properties[field] 合并单个 x-* hint。
+     * Merges a single x-* hint into properties[field] of the input schema.
      *
-     * @return 合并后的新描述符（不可变风格，原描述符不变）
-     * @throws IllegalArgumentException field 为空或 hint 不是 x-/x_ 扩展键
+     * @return the merged new descriptor (immutable style; the original descriptor is untouched)
+     * @throws IllegalArgumentException when field is empty or hint is not an x-/x_ extension key
      */
     public static FunctionDescriptor setFieldHint(FunctionDescriptor descriptor, String field,
                                                   String hint, Object value) {
@@ -54,7 +54,7 @@ public final class FieldHints {
         return updated;
     }
 
-    /** 等价于 {@code setFieldHint(descriptor, field, "x-widget", widget)}。 */
+    /** Equivalent to {@code setFieldHint(descriptor, field, "x-widget", widget)}. */
     public static FunctionDescriptor setFieldWidget(FunctionDescriptor descriptor, String field,
                                                     String widget) {
         if (widget == null || widget.trim().isEmpty()) {
