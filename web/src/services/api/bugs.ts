@@ -122,10 +122,10 @@ export async function deleteBug(id: number | string): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// Bug ↔ Ticket 关联（#25 多对多；缺陷侧）
+// Bug <-> Ticket links (the #25 many-to-many; bug side)
 // ---------------------------------------------------------------------------
 
-/** 缺陷侧展示的关联工单摘要（来源：internal/model/bug.go TicketBrief）。 */
+/** The linked-ticket summary shown on the bug side (source: internal/model/bug.go TicketBrief). */
 export type BugLinkedTicket = {
   id: number;
   title: string;
@@ -159,8 +159,8 @@ export async function unlinkBugTicket(id: number | string, ticketId: number): Pr
 export const BUG_STATUS_FLOW = ['triage', 'confirmed', 'fixing', 'verify', 'released'] as const;
 export const BUG_STATUS_TERMINALS = ['wontfix', 'rejected'] as const;
 
-// 展示 label 经 getIntl 解析（SelectLang 切换语言会整页刷新重新求值）；
-// Map key / options value 为后端枚举契约，保持不动
+// Display labels are resolved via getIntl (switching language in SelectLang reloads the whole page and re-evaluates);
+// the Map keys / options values are backend enum contracts and stay untouched
 const intl = getIntl();
 
 export const bugStatusLabels: Record<string, string> = {

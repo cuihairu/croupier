@@ -102,7 +102,7 @@ export async function upsertGame(
   game: Pick<Game, 'name' | 'aliasName' | 'description'> & {
     config?: string;
     icon?: string;
-    /** 显式业务标识（X-Game-ID 口径）；缺省由后端从 name 派生（连字符归一为下划线）。 */
+    /** The explicit business identifier (the X-Game-ID convention); by default the backend derives it from name (hyphens normalize to underscores). */
     gameId?: string;
   },
 ) {
@@ -135,7 +135,7 @@ export async function updateGame(
     method: 'PUT',
     data: {
       aliasName: game.aliasName,
-      // icon 显式提交：空串 = 清空（渲染回落默认骰子），后端指针语义
+      // The icon is submitted explicitly: an empty string = clear (rendering falls back to the default dice), backend pointer semantics
       icon: game.icon,
     },
   });
@@ -147,15 +147,15 @@ export type GameIconUploadResult = {
   url: string;
 };
 
-/** 游戏图标上传大小上限；与后端 IconMaxBytes 保持一致。 */
+/** The game-icon upload size cap; kept consistent with the backend IconMaxBytes. */
 export const GAME_ICON_MAX_BYTES = 2 * 1024 * 1024;
 
 /**
- * 上传游戏图标（multipart 字段 file，POST /api/v1/games/icons）。
+ * Uploads a game icon (multipart field file, POST /api/v1/games/icons).
  *
- * 走原生 XHR 而非 request 封装：需要 upload.onprogress 汇报进度百分比
- * （同 storage.uploadObjectMultipart 先例）。成功返回内容寻址 key 与可
- * 直接回填 icon 字段的 URL。
+ * Uses a native XHR instead of the request wrapper: upload.onprogress is needed to report the progress
+ * percentage (the same precedent as storage.uploadObjectMultipart). Success returns the content-addressed
+ * key and a URL that can fill the icon field directly.
  */
 export function uploadGameIcon(
   file: File,
