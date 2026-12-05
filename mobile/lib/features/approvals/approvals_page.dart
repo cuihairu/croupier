@@ -1,5 +1,5 @@
-/// 审批待办列表页（设计稿 §2.1）：状态过滤 + 下拉刷新 + 加载更多 +
-/// 高危/两人复核标签 + scope 切换联动重查。
+/// The approval to-do list page (design doc section 2.1): status filter + pull-to-refresh + load-more +
+/// high-risk/two-person review badges + a linked re-query when the scope switches.
 library;
 
 import 'package:flutter/material.dart';
@@ -121,7 +121,7 @@ class ApprovalListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // high/danger 均算高危（risk 值域 safe/warning/high/danger）。
+    // Both high and danger count as high-risk (the risk value range is safe/warning/high/danger).
     final showHighRisk = desc?.isHighRisk ?? false;
     final showTwoPerson = desc?.approvalRequired ?? false;
     return ListTile(
