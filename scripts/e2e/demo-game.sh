@@ -12,7 +12,10 @@
 #      TSX templates, DGR-007) → publish → published snapshots serve the
 #      console; each page's list binding executes against the demo store.
 #   4. Binding execution over the published page: list / create / detail
-#      against the demo store with authoritative re-reads.
+#      against the demo store with authoritative re-reads; the
+#      mail-compensation page adds the GAME-003 chain (send → per-recipient
+#      credential read-back → partial failure → retry → duplicate no-resend →
+#      idempotent replay → approval receipt → cancel).
 #   5. Exactly-once across restart: kill demo-game, restart on the same DSN,
 #      replay the SAME recharge payload + operationId → identical receipt,
 #      balance unchanged; same operationId with a different payload →
@@ -246,6 +249,177 @@ curl -s -X POST "${AUTH[@]}" \
   -d "{\"context\":{\"row\":{\"id\":\"$NEW_ID\"}}}" > "$WORK/exe-detail.json"
 jq -e '.result.data.nickname == "e2e-binding-player"' "$WORK/exe-detail.json" > /dev/null \
   && ok "binding detail.execute (authoritative re-read)" || { fail "binding detail.execute"; cat "$WORK/exe-detail.json"; }
+
+# --- 8b. GAME-003 mail & compensation chain (demo-game acceptance) ---
+# Template/approval/task reuse, per-recipient credential verification,
+# partial-failure retry and duplicate-no-resend, all through the published
+# mail-compensation page bindings and the platform invoke chain.
+MAIL_KEY="template--mail-compensation"
+invoke_fn() { # $1 = function id, $2 = params JSON
+  curl -s -X POST "${AUTH[@]}" "$SERVER_URL/api/v1/functions/$1/invoke" \
+    -H "Content-Type: application/json" \
+    -d "{\"params\":$2,\"mode\":\"sync\"}"
+}
+
+# Template reuse: create a mail task through the published page binding.
+curl -s -X POST "${AUTH[@]}" \
+  "$SERVER_URL/api/v1/console/pages/$MAIL_KEY/bindings/create/execute" \
+  -H "Content-Type: application/json" \
+  -d '{"context":{"form":{"type":"mail","title":"e2e mail chain","detail":"GAME-003 full chain","receiverRange":"all"}}}' > "$WORK/mail-create.json"
+MAIL_TASK=$(jq -r '.result.data.id // empty' "$WORK/mail-create.json")
+[ -n "$MAIL_TASK" ] && ok "GAME-003 mail task via published binding ($MAIL_TASK)" \
+  || { fail "GAME-003 mail task via published binding"; cat "$WORK/mail-create.json"; }
+
+# Authoritative re-read: the task exists game-side with the created shape.
+STATUS1=$(invoke_fn mail_task.get "{\"id\":\"$MAIL_TASK\"}" | jq -r '.result.status // empty')
+[ "$STATUS1" = "sent" ] && ok "GAME-003 mail task re-read (status=$STATUS1)" \
+  || fail "GAME-003 mail task re-read (got '$STATUS1')"
+
+# Per-recipient credential verification: one send pass, then read back every
+# credential row and match it against the receipt (GAME-010 operationId).
+MAIL_OP="e2e-mail-op-1"
+curl -s -X POST "${AUTH[@]}" "$SERVER_URL/api/v1/functions/mail_task.send/invoke" \
+  -H "Content-Type: application/json" \
+  -d "{\"params\":{\"id\":\"$MAIL_TASK\",\"operationId\":\"$MAIL_OP\"},\"mode\":\"sync\"}" > "$WORK/mail-send.json"
+ATTEMPTED=$(jq -r '.result.attempted // 0' "$WORK/mail-send.json")
+DELIVERED=$(jq -r '.result.delivered // 0' "$WORK/mail-send.json")
+FAILED=$(jq -r '.result.failed // 0' "$WORK/mail-send.json")
+if [ "$ATTEMPTED" -gt 0 ] && [ "$DELIVERED" -eq "$ATTEMPTED" ] && [ "$FAILED" -eq 0 ]; then
+  ok "GAME-003 mail send receipt (attempted=$ATTEMPTED delivered=$DELIVERED)"
+else
+  fail "GAME-003 mail send receipt"; cat "$WORK/mail-send.json"
+fi
+
+invoke_fn mail_task.recipients "{\"taskId\":\"$MAIL_TASK\",\"pageSize\":200}" > "$WORK/mail-recipients.json"
+REC_TOTAL=$(jq -r '.result.total // 0' "$WORK/mail-recipients.json")
+REC_BAD=$(jq --arg op "$MAIL_OP" '[.result.items[] | select(.status != "delivered" or .operationId != $op)] | length' "$WORK/mail-recipients.json")
+if [ "$REC_TOTAL" -eq "$ATTEMPTED" ] && [ "$REC_BAD" -eq 0 ]; then
+  ok "GAME-003 per-recipient credentials verified ($REC_TOTAL rows delivered, operationId matches)"
+else
+  fail "GAME-003 per-recipient credentials (total=$REC_TOTAL mismatched=$REC_BAD)"; cat "$WORK/mail-recipients.json"
+fi
+
+# Duplicate operations never re-send, two shapes:
+#   a) same operationId + same payload → the exactly-once row replays the
+#      committed receipt verbatim (no second delivery pass runs);
+#   b) a fresh operationId finds no undelivered recipient → rejected, and
+#      the credential set is untouched by both.
+curl -s -X POST "${AUTH[@]}" "$SERVER_URL/api/v1/functions/mail_task.send/invoke" \
+  -H "Content-Type: application/json" \
+  -d "{\"params\":{\"id\":\"$MAIL_TASK\",\"operationId\":\"$MAIL_OP\"},\"mode\":\"sync\"}" > "$WORK/mail-send-replay.json"
+REC_TOTAL_AFTER=$(invoke_fn mail_task.recipients "{\"taskId\":\"$MAIL_TASK\",\"pageSize\":200}" | jq -r '.result.total // 0')
+if [ "$(jq -cS '.result' "$WORK/mail-send-replay.json")" = "$(jq -cS '.result' "$WORK/mail-send.json")" ] \
+   && [ "$REC_TOTAL_AFTER" -eq "$REC_TOTAL" ]; then
+  ok "GAME-003 same-operation send replays the committed receipt verbatim ($REC_TOTAL_AFTER rows unchanged)"
+else
+  fail "GAME-003 same-operation send diverged from the committed receipt"; cat "$WORK/mail-send-replay.json"
+fi
+
+curl -s -X POST "${AUTH[@]}" "$SERVER_URL/api/v1/functions/mail_task.send/invoke" \
+  -H "Content-Type: application/json" \
+  -d "{\"params\":{\"id\":\"$MAIL_TASK\",\"operationId\":\"${MAIL_OP}-fresh\"},\"mode\":\"sync\"}" > "$WORK/mail-send-fresh.json"
+REC_TOTAL_FRESH=$(invoke_fn mail_task.recipients "{\"taskId\":\"$MAIL_TASK\",\"pageSize\":200}" | jq -r '.result.total // 0')
+if [ "$(jq -r '.result.success // "false"' "$WORK/mail-send-fresh.json")" != "true" ] \
+   && [ "$REC_TOTAL_FRESH" -eq "$REC_TOTAL" ]; then
+  ok "GAME-003 fresh-operation send rejected, credentials untouched ($REC_TOTAL_FRESH rows)"
+else
+  fail "GAME-003 fresh-operation send re-sent or succeeded"; cat "$WORK/mail-send-fresh.json"
+fi
+
+# Partial failure then retry: an item-level fault rule fails every 2nd
+# recipient of a second task; retry after clearing the rules touches only
+# the failed rows — delivered rows are never re-sent and keep their row
+# identity (same id/createdAt, operationId switches to the retry's).
+curl -s -X PUT "http://127.0.0.1:$DEMO_HTTP_PORT/fault/rules" \
+  -H "Content-Type: application/json" \
+  -d '{"rules":[{"id":"e2e-mail-partial","functionId":"mail_task.send","mode":"partial_success","itemEveryN":2,"errorCode":"e2e_injected"}]}' > /dev/null
+curl -s -X POST "${AUTH[@]}" \
+  "$SERVER_URL/api/v1/console/pages/$MAIL_KEY/bindings/create/execute" \
+  -H "Content-Type: application/json" \
+  -d '{"context":{"form":{"type":"mail","title":"e2e mail partial","detail":"GAME-003 partial","receiverRange":"all"}}}' > "$WORK/mail-create2.json"
+MAIL_TASK2=$(jq -r '.result.data.id // empty' "$WORK/mail-create2.json")
+curl -s -X POST "${AUTH[@]}" "$SERVER_URL/api/v1/functions/mail_task.send/invoke" \
+  -H "Content-Type: application/json" \
+  -d "{\"params\":{\"id\":\"$MAIL_TASK2\",\"operationId\":\"e2e-mail-op-2\"},\"mode\":\"sync\"}" > "$WORK/mail-send2.json"
+ATTEMPTED2=$(jq -r '.result.attempted // 0' "$WORK/mail-send2.json")
+DELIVERED2=$(jq -r '.result.delivered // 0' "$WORK/mail-send2.json")
+FAILED2=$(jq -r '.result.failed // 0' "$WORK/mail-send2.json")
+STATUS2=$(invoke_fn mail_task.get "{\"id\":\"$MAIL_TASK2\"}" | jq -r '.result.status // empty')
+invoke_fn mail_task.recipients "{\"taskId\":\"$MAIL_TASK2\",\"status\":\"failed\",\"pageSize\":200}" > "$WORK/mail2-failed.json"
+FAILED_ROWS=$(jq -c '[.result.items[] | {id, createdAt}]' "$WORK/mail2-failed.json")
+if [ "$FAILED2" -gt 0 ] && [ "$((FAILED2 + DELIVERED2))" -eq "$ATTEMPTED2" ] && [ "$STATUS2" = "partial_failed" ] \
+   && [ "$(jq '.result.items | length' "$WORK/mail2-failed.json")" -eq "$FAILED2" ]; then
+  ok "GAME-003 partial failure injected (failed=$FAILED2 of $ATTEMPTED2, status=$STATUS2)"
+else
+  fail "GAME-003 partial failure injection"; cat "$WORK/mail-send2.json"
+fi
+
+curl -s -X DELETE "http://127.0.0.1:$DEMO_HTTP_PORT/fault/rules" > /dev/null
+curl -s -X POST "${AUTH[@]}" "$SERVER_URL/api/v1/functions/mail_task.retry_failed/invoke" \
+  -H "Content-Type: application/json" \
+  -d "{\"params\":{\"id\":\"$MAIL_TASK2\",\"operationId\":\"e2e-mail-op-retry\"},\"mode\":\"sync\"}" > "$WORK/mail-retry.json"
+RETRIED=$(jq -r '.result.retried // 0' "$WORK/mail-retry.json")
+invoke_fn mail_task.recipients "{\"taskId\":\"$MAIL_TASK2\",\"pageSize\":200}" > "$WORK/mail2-after.json"
+AFTER_TOTAL=$(jq -r '.result.total // 0' "$WORK/mail2-after.json")
+AFTER_FAILED=$(jq '[.result.items[] | select(.status != "delivered")] | length' "$WORK/mail2-after.json")
+REPAIRED=$(jq --argjson before "$FAILED_ROWS" '
+  [ $before[] as $b | ([.result.items[] | select(.id == $b.id)] | first) as $r
+    | select($r != null and $r.status == "delivered" and $r.createdAt == $b.createdAt) | $b.id ] | length
+' "$WORK/mail2-after.json")
+if [ "$RETRIED" -eq "$FAILED2" ] && [ "$AFTER_TOTAL" -eq "$ATTEMPTED2" ] && [ "$AFTER_FAILED" -eq 0 ] \
+   && [ "$REPAIRED" -eq "$FAILED2" ]; then
+  ok "GAME-003 retry repairs exactly the failed rows (retried=$RETRIED, rows=$AFTER_TOTAL, identity preserved)"
+else
+  fail "GAME-003 retry mismatch (retried=$RETRIED total=$AFTER_TOTAL failed=$AFTER_FAILED repaired=$REPAIRED want=$FAILED2)"
+  cat "$WORK/mail-retry.json"
+fi
+
+# Platform-side idempotency (D4): the same Idempotency-Key on the page
+# binding replays the stored result and creates the task only once.
+IDEM_BODY='{"context":{"form":{"type":"mail","title":"e2e idem mail","detail":"GAME-003 idem","receiverRange":"all"}}}'
+curl -s -X POST "${AUTH[@]}" \
+  "$SERVER_URL/api/v1/console/pages/$MAIL_KEY/bindings/create/execute" \
+  -H "Content-Type: application/json" -H "Idempotency-Key: e2e-mail-idem-1" \
+  -d "$IDEM_BODY" > "$WORK/mail-idem-1.json"
+curl -s -X POST "${AUTH[@]}" \
+  "$SERVER_URL/api/v1/console/pages/$MAIL_KEY/bindings/create/execute" \
+  -H "Content-Type: application/json" -H "Idempotency-Key: e2e-mail-idem-1" \
+  -d "$IDEM_BODY" > "$WORK/mail-idem-2.json"
+IDEM_TASKS=$(invoke_fn mail_task.list "{\"type\":\"mail\",\"pageSize\":200}" \
+  | jq '[.result.items[] | select(.title == "e2e idem mail")] | length')
+if [ "$(jq -r '.replayed // false' "$WORK/mail-idem-2.json")" = "true" ] && [ "$IDEM_TASKS" -eq 1 ]; then
+  ok "GAME-003 binding idempotent replay (replayed=true, tasks=$IDEM_TASKS)"
+else
+  fail "GAME-003 binding idempotency (replayed=$(jq -r '.replayed // false' "$WORK/mail-idem-2.json") tasks=$IDEM_TASKS)"
+fi
+
+# Approval receipt: compensation tasks surface the game-side approval
+# reference through the same published binding (approval reuse).
+curl -s -X POST "${AUTH[@]}" \
+  "$SERVER_URL/api/v1/console/pages/$MAIL_KEY/bindings/create/execute" \
+  -H "Content-Type: application/json" \
+  -d '{"context":{"form":{"type":"compensation","title":"e2e comp approval","detail":"GAME-003 approval","perAmount":100}}}' > "$WORK/mail-comp.json"
+COMP_TASK=$(jq -r '.result.data.id // empty' "$WORK/mail-comp.json")
+COMP_APPROVAL=$(jq -r '.result.data.approvalId // empty' "$WORK/mail-comp.json")
+COMP_STATUS=$(invoke_fn mail_task.get "{\"id\":\"$COMP_TASK\"}" | jq -r '.result.status // empty')
+if [ -n "$COMP_APPROVAL" ] && [ "$COMP_STATUS" = "pending_approval" ]; then
+  ok "GAME-003 compensation approval receipt ($COMP_TASK / $COMP_APPROVAL pending_approval)"
+else
+  fail "GAME-003 compensation approval receipt"; cat "$WORK/mail-comp.json"
+fi
+
+# Cancel through the page binding while the compensation task is pending.
+curl -s -X POST "${AUTH[@]}" \
+  "$SERVER_URL/api/v1/console/pages/$MAIL_KEY/bindings/action.cancelTask/execute" \
+  -H "Content-Type: application/json" \
+  -d "{\"context\":{\"row\":{\"id\":\"$COMP_TASK\"}}}" > "$WORK/mail-cancel.json"
+CANCEL_STATUS=$(invoke_fn mail_task.get "{\"id\":\"$COMP_TASK\"}" | jq -r '.result.status // empty')
+if [ "$(jq -r '.result.data.success // .result.success // "false"' "$WORK/mail-cancel.json")" = "true" ] \
+   && [ "$CANCEL_STATUS" = "cancelled" ]; then
+  ok "GAME-003 cancel binding (status=$CANCEL_STATUS)"
+else
+  fail "GAME-003 cancel binding"; cat "$WORK/mail-cancel.json"
+fi
 
 # --- 9. Exactly-once across restart (same DSN, replayed operationId) ---
 OP_ID="e2e-replay-op-1"

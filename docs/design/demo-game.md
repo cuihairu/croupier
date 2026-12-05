@@ -225,6 +225,18 @@ demo-game) and asserts the chain end to end:
    order-review 3, activity-config 7) → publish → published console snapshots serve each page;
    each page's `list` binding then executes against the demo store (player-manage additionally
    runs create/detail with authoritative re-reads);
+2b. GAME-003 mail & compensation chain over the published mail-compensation page: create via
+   the page binding → authoritative re-read; one `mail_task.send` pass with an operationId →
+   receipt cross-checked row by row against `mail_task.recipients` (every credential row
+   delivered, operationId matches); duplicate sends never re-send — the same operationId
+   replays the committed receipt verbatim (exactly-once row) and a fresh operationId is
+   rejected with the credential set untouched; an item-level fault rule injects a partial
+   failure (`partial_failed`), then `retry_failed` after clearing the rules repairs exactly
+   the failed rows (delivered rows keep their row identity: same id/createdAt, the
+   operationId switches to the retry's); platform D4 idempotency replays the binding result
+   for a repeated `Idempotency-Key` and creates the task only once; the compensation create
+   surfaces the game-side approval reference (`pending_approval` + `approvalId`), and
+   `action.cancelTask` cancels it through the page binding;
 3. exactly-once across restart: kill demo-game, restart on the same DSN, replay the same
    recharge payload + operationId → identical receipt, balance unchanged; same operationId with a
    different payload → fingerprint conflict rejected.

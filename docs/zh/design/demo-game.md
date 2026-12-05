@@ -190,6 +190,14 @@ docker restart docker-demo-game-1   # 重放演练：余额必须纹丝不动
    11 个 binding、mail-compensation 6、ban-management 6、order-review 3、activity-config 7）→
    发布 → 已发布 console 快照逐页可读；每页的 `list` binding 随后对 demo 存储执行
    （player-manage 额外跑 create/detail 权威回读）；
+2b. 已发布 mail-compensation 页上的 GAME-003 邮件与补偿链：页面 binding create → 权威回读；
+   一次带 operationId 的 `mail_task.send` → 回执与 `mail_task.recipients` 逐行对账（每行凭据
+   delivered、operationId 一致）；重复操作不重发——同 operationId 原样重放已提交回执
+   （exactly-once 行），换新 operationId 则被拒且凭据集不动；item 级故障规则注入部分失败
+   （`partial_failed`），清规则后 `retry_failed` 恰好修复失败行（已送达行保行身份：id/createdAt
+   不变，operationId 切到重试的）；平台 D4 幂等对重复 `Idempotency-Key` 重放 binding 结果且任务
+   只建一次；compensation create 透出游戏侧审批回执（`pending_approval` + `approvalId`），
+   `action.cancelTask` 经页面 binding 取消；
 3. 跨重启 exactly-once：杀掉 demo-game，同 DSN 重启，重放同充值 payload + operationId →
    回执逐字节一致、余额不变；同 operationId 换 payload → 指纹冲突拒绝。
 
