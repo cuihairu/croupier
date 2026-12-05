@@ -45,6 +45,21 @@ gameops-demo set == demo-game set == template set (33 binding IDs) + report.gene
   `already_credited` (order.recredit) and `no_failed_targets` (mail_task.retry_failed) are kept.
 - The wire-facing JSON keys are lowerCamelCase; the drift test is the review gate for schema edits.
 
+Beyond the locked base, demo-game serves a small extension surface in `contracts_dgr.go`
+(demo acceptance machinery, DGR series; templates never bind these IDs; the drift lock parses
+`contracts.go` only, extensions are locked by `TestDGRExtensionSurface`):
+
+- `order.refund` (DGR-002): refund a credited order — full by default, partial by `amount`
+  (order parks in `partial_refund`, the remainder stays refundable; over/negative amounts are
+  rejected). Each execution appends one exactly-once refund credential
+  (`refund-<orderNo>-<seq>`), keyed on the `operationId` input — replaying the same
+  operationId returns the committed receipt verbatim; a fully refunded order refuses further
+  refunds (`order_not_refundable`).
+- `order.reconcile` (DGR-002): authoritative read-back — order row, credit receipt
+  (`gameCreditRef`/`creditedAt`), refund credential list and a summary
+  (orderAmount/refundedTotal/remaining/refundCount/reconciliation/refundable). The GAME-010
+  audit chain compares platform credentials against this view.
+
 ## 3. Exactly-Once Store
 
 Tables (all prefixed `demo_`, gorm AutoMigrate — this is a demo-owned database, not

@@ -73,20 +73,33 @@ type Ban struct {
 }
 
 // Order mirrors gameOpsOrder (order.* contract; keyed by OrderNo).
+// Refunds carries the exactly-once refund credentials (DGR-002): one entry
+// per successful order.refund execution, keyed by the write chain's
+// operationId — retries with the same operationId replay the receipt instead
+// of appending a second credential.
 type Order struct {
-	OrderNo        string  `json:"orderNo"`
-	PlayerID       string  `json:"playerId"`
-	Nickname       string  `json:"nickname"`
-	Amount         int64   `json:"amount"`
-	Currency       string  `json:"currency"`
-	Channel        string  `json:"channel"`
-	Status         string  `json:"status"`
-	GameCredit     string  `json:"gameCredit"`
-	Reconciliation string  `json:"reconciliation"`
-	PayTransaction string  `json:"payTransactionId"`
-	GameCreditRef  *string `json:"gameCreditRef"`
-	PaidAt         string  `json:"paidAt"`
-	CreditedAt     *string `json:"creditedAt"`
+	OrderNo        string             `json:"orderNo"`
+	PlayerID       string             `json:"playerId"`
+	Nickname       string             `json:"nickname"`
+	Amount         int64              `json:"amount"`
+	Currency       string             `json:"currency"`
+	Channel        string             `json:"channel"`
+	Status         string             `json:"status"`
+	GameCredit     string             `json:"gameCredit"`
+	Reconciliation string             `json:"reconciliation"`
+	PayTransaction string             `json:"payTransactionId"`
+	GameCreditRef  *string            `json:"gameCreditRef"`
+	PaidAt         string             `json:"paidAt"`
+	CreditedAt     *string            `json:"creditedAt"`
+	Refunds        []RefundCredential `json:"refundCredentials,omitempty"`
+}
+
+// RefundCredential is one completed refund execution on an order.
+type RefundCredential struct {
+	RefundID   string `json:"refundId"`
+	Amount     int64  `json:"amount"`
+	Reason     string `json:"reason,omitempty"`
+	RefundedAt string `json:"refundedAt"`
 }
 
 // ActivityVersion is one published config revision of an activity. Version

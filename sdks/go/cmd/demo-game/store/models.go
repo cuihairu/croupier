@@ -150,6 +150,10 @@ type demoOrderRow struct {
 	GameCreditRef  *string `gorm:"column:game_credit_ref;size:128"`
 	PaidAt         string  `gorm:"column:paid_at;size:40"`
 	CreditedAt     *string `gorm:"column:credited_at;size:40"`
+	// RefundCredentials is the JSON array of refund credentials (DGR-002);
+	// empty string = no refunds. json.Marshal/Unmarshal of this plain
+	// struct cannot fail, so the mapping helpers ignore the error.
+	RefundCredentials string `gorm:"column:refund_credentials"`
 }
 
 func (demoOrderRow) TableName() string { return "demo_orders" }
@@ -161,6 +165,7 @@ func orderToRow(o Order) demoOrderRow {
 		Status: o.Status, GameCredit: o.GameCredit, Reconciliation: o.Reconciliation,
 		PayTransaction: o.PayTransaction, GameCreditRef: o.GameCreditRef,
 		PaidAt: o.PaidAt, CreditedAt: o.CreditedAt,
+		RefundCredentials: refundsToJSON(o.Refunds),
 	}
 }
 
@@ -171,7 +176,34 @@ func (r demoOrderRow) record() Order {
 		Status: r.Status, GameCredit: r.GameCredit, Reconciliation: r.Reconciliation,
 		PayTransaction: r.PayTransaction, GameCreditRef: r.GameCreditRef,
 		PaidAt: r.PaidAt, CreditedAt: r.CreditedAt,
+		Refunds: jsonToRefunds(r.RefundCredentials),
 	}
+}
+
+// refundsToJSON serializes the refund credential list for the demo_orders
+// column (nil/empty → "").
+func refundsToJSON(refunds []RefundCredential) string {
+	if len(refunds) == 0 {
+		return ""
+	}
+	b, err := json.Marshal(refunds)
+	if err != nil {
+		// Unreachable for a plain struct; keep the row writable anyway.
+		return ""
+	}
+	return string(b)
+}
+
+// jsonToRefunds deserializes the refund credential column (""/"null" → nil).
+func jsonToRefunds(raw string) []RefundCredential {
+	if raw == "" {
+		return nil
+	}
+	var refunds []RefundCredential
+	if err := json.Unmarshal([]byte(raw), &refunds); err != nil {
+		return nil
+	}
+	return refunds
 }
 
 type demoActivityRow struct {

@@ -125,7 +125,7 @@ func gameFunctionDefinitions(st *store.Store) []gameDefinition {
 // error/slow/timeout modes; partial_success rides inside the batch
 // handlers themselves).
 func registerGameFunctions(client croupier.Client, st *store.Store) error {
-	for _, def := range gameFunctionDefinitions(st) {
+	for _, def := range append(gameFunctionDefinitions(st), dgrFunctionDefinitions(st)...) {
 		desc := enrichDescriptor(def.desc)
 		if err := validateDescriptor(desc); err != nil {
 			return err

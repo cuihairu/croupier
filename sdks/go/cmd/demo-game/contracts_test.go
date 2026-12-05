@@ -119,7 +119,7 @@ func TestRegisterGameFunctionsViaClient(t *testing.T) {
 	if err := registerGameFunctions(client, st); err != nil {
 		t.Fatalf("register: %v", err)
 	}
-	want := expectedFunctionIDs()
+	want := append(expectedFunctionIDs(), dgrExtensionIDs...)
 	if len(client.registered) != len(want) {
 		t.Fatalf("registered %d functions, want %d", len(client.registered), len(want))
 	}
@@ -130,6 +130,32 @@ func TestRegisterGameFunctionsViaClient(t *testing.T) {
 		}
 		if desc.Capability == "" {
 			t.Fatalf("%s registered without capability", id)
+		}
+	}
+}
+
+// TestDGRDefinitionsComplete mirrors the base completeness check for the
+// extension surface.
+func TestDGRDefinitionsComplete(t *testing.T) {
+	st := newTestStore(t)
+	defs := dgrFunctionDefinitions(st)
+	if len(defs) != len(dgrExtensionIDs) {
+		t.Fatalf("dgr definitions = %d, want %d", len(defs), len(dgrExtensionIDs))
+	}
+	seen := map[string]bool{}
+	for _, def := range defs {
+		if seen[def.desc.ID] {
+			t.Fatalf("duplicate dgr descriptor %s", def.desc.ID)
+		}
+		seen[def.desc.ID] = true
+		enriched := enrichDescriptor(def.desc)
+		if err := validateDescriptor(enriched); err != nil {
+			t.Fatalf("%s: %v", def.desc.ID, err)
+		}
+	}
+	for _, id := range dgrExtensionIDs {
+		if !seen[id] {
+			t.Fatalf("missing dgr descriptor %s", id)
 		}
 	}
 }

@@ -43,6 +43,17 @@ gameops-demo 集合 == demo-game 集合 == 模板集合（33 个 binding ID）+ 
   `already_credited`（order.recredit）与 `no_failed_targets`（mail_task.retry_failed）保留。
 - 对外 JSON 键为 lowerCamelCase；schema 变更的 review 闸门是漂移锁测试。
 
+锁定基面之外，demo-game 还在 `contracts_dgr.go` 提供一小块扩展面（demo 验收机器，DGR 系列；
+模板绝不绑定这些 ID；漂移锁只解析 `contracts.go`，扩展面由 `TestDGRExtensionSurface` 锁定）：
+
+- `order.refund`（DGR-002）：对已入账订单退款——默认全额，`amount` 指定部分退款
+  （订单落 `partial_refund`，余款仍可退；超额/负数金额拒绝）。每次执行追加一条 exactly-once
+  退款凭据（`refund-<orderNo>-<seq>`），键在 `operationId` 输入上——同 operationId 重放原样
+  返回已提交回执；全额退完的订单拒绝再退（`order_not_refundable`）。
+- `order.reconcile`（DGR-002）：权威回读——订单行、入账凭据（`gameCreditRef`/`creditedAt`）、
+  退款凭据列表与汇总（orderAmount/refundedTotal/remaining/refundCount/reconciliation/refundable）。
+  GAME-010 审计链以该视图核对平台侧凭据。
+
 ## 3. Exactly-Once 存储
 
 表（全部 `demo_` 前缀，gorm AutoMigrate——这是 demo 自有数据库，不是 `internal/model`，

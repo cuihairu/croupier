@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -697,6 +698,116 @@ func (s *Store) OrderRecredit(_ context.Context, payload []byte) ([]byte, error)
 		o.CreditedAt = &now
 		s.pushOpLocked("admin", "order.recredit", o.OrderNo, "success", nil)
 		return map[string]any{"success": true, "orderNo": o.OrderNo}, nil
+	})
+}
+
+// refundableStatus reports whether an order can take more refund: credited
+// (fully), partial_refund (remainder only), refunding (interrupted async
+// refund resume state). paid orders have no credit to take back.
+func refundableStatus(status, gameCredit string) bool {
+	if gameCredit != "credited" {
+		return false
+	}
+	switch status {
+	case "credited", "partial_refund", "refunding":
+		return true
+	}
+	return false
+}
+
+// refundedTotalLocked sums an order's refund credentials.
+func refundedTotal(o *Order) int64 {
+	total := int64(0)
+	for _, r := range o.Refunds {
+		total += r.Amount
+	}
+	return total
+}
+
+// OrderRefund refunds an order (DGR-002). amount omitted/zero = full
+// remaining; partial refunds park the order in partial_refund and the
+// remainder stays refundable. Each execution appends one refund credential
+// (refund-<orderNo>-<seq>) and the write chain keys it on operationId:
+// replaying the same operationId returns the committed receipt verbatim, a
+// different operationId beyond the remaining amount is rejected.
+func (s *Store) OrderRefund(_ context.Context, payload []byte) ([]byte, error) {
+	return s.write(opOrderRefund, payload, func(m map[string]any) (any, error) {
+		o := s.orderByNoLocked(valueString(m, "orderNo"))
+		if o == nil {
+			return nil, fmt.Errorf("order_not_found")
+		}
+		if !refundableStatus(o.Status, o.GameCredit) {
+			return nil, fmt.Errorf("order_not_refundable")
+		}
+		remaining := o.Amount - refundedTotal(o)
+		amount := valueInt64(m, "amount")
+		if amount == 0 {
+			amount = remaining
+		}
+		if amount < 0 || amount > remaining {
+			return nil, fmt.Errorf("invalid_amount")
+		}
+		refundID := fmt.Sprintf("refund-%s-%d", o.OrderNo, len(o.Refunds)+1)
+		o.Refunds = append(o.Refunds, RefundCredential{
+			RefundID:   refundID,
+			Amount:     amount,
+			Reason:     valueString(m, "reason"),
+			RefundedAt: millisISO(nowMillis()),
+		})
+		remaining -= amount
+		if remaining == 0 {
+			o.Status = "refunded"
+		} else {
+			o.Status = "partial_refund"
+		}
+		s.pushOpLocked("admin", "order.refund", o.OrderNo+" "+strconv.FormatInt(amount, 10), "success", nil)
+		return map[string]any{
+			"success":       true,
+			"orderNo":       o.OrderNo,
+			"refundId":      refundID,
+			"amount":        amount,
+			"refundedTotal": o.Amount - remaining,
+			"remaining":     remaining,
+			"status":        o.Status,
+		}, nil
+	})
+}
+
+// OrderReconcile reads back the full order picture (DGR-002): order row
+// (with refund credentials), the credit receipt and a refund summary. Pure
+// read under RLock — the GAME-010 audit chain compares platform-side
+// credentials against this authoritative view.
+func (s *Store) OrderReconcile(_ context.Context, payload []byte) ([]byte, error) {
+	m, err := decodePayload(payload)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	o := s.orderByNoLocked(valueString(m, "orderNo"))
+	if o == nil {
+		return []byte("null"), nil
+	}
+	refunded := refundedTotal(o)
+	credit := map[string]any{"gameCredit": o.GameCredit, "gameCreditRef": "", "creditedAt": ""}
+	if o.GameCreditRef != nil {
+		credit["gameCreditRef"] = *o.GameCreditRef
+	}
+	if o.CreditedAt != nil {
+		credit["creditedAt"] = *o.CreditedAt
+	}
+	return encodeJSON(map[string]any{
+		"order":   *o,
+		"refunds": o.Refunds,
+		"credit":  credit,
+		"summary": map[string]any{
+			"orderAmount":    o.Amount,
+			"refundedTotal":  refunded,
+			"remaining":      o.Amount - refunded,
+			"refundCount":    len(o.Refunds),
+			"reconciliation": o.Reconciliation,
+			"refundable":     refundableStatus(o.Status, o.GameCredit) && o.Amount-refunded > 0,
+		},
 	})
 }
 

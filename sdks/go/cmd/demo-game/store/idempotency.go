@@ -31,6 +31,7 @@ const (
 	opBanExtend           opKey = "ban.extend"
 	opBanBatchUnban       opKey = "ban.batch_unban"
 	opOrderRecredit       opKey = "order.recredit"
+	opOrderRefund         opKey = "order.refund"
 	opActivityCreate      opKey = "activity.create"
 	opActivityPublish     opKey = "activity.publish_version"
 	opActivityActivate    opKey = "activity.activate"

@@ -130,8 +130,9 @@ func run(cfg config) error {
 		_ = client.Close()
 		return err
 	}
+	registered := len(gameFunctionDefinitions(st)) + len(dgrFunctionDefinitions(st))
 	log.Printf("demo-game: %d functions registered (game=%s env=%s service=%s@%s)",
-		34, cfg.gameID, cfg.env, cfg.serviceID, cfg.serviceVersion)
+		registered, cfg.gameID, cfg.env, cfg.serviceID, cfg.serviceVersion)
 
 	if cfg.registerOnly {
 		_ = client.Close()
