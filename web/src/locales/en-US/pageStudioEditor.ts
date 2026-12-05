@@ -1,5 +1,5 @@
-// PageStudio/CompositeEditor 深层组件（面板/画布/预览/常量/行操作编辑器与 components/*）
-// 注意：pages.pageStudio.editor.* 中与 pageStudio.ts 重复的 36 个键在 pageStudio.ts 定义，此处不重复（避免根聚合 spread 互相覆盖）。
+// Deep PageStudio/CompositeEditor components (panels/canvas/preview/constants/row-action editors and components/*)
+// Note: the 36 keys under pages.pageStudio.editor.* that duplicate pageStudio.ts are defined in pageStudio.ts and not repeated here (avoiding root-aggregate spreads overwriting each other).
 export default {
   'pages.pageStudio.editor.action.event.onClick': 'On click',
   'pages.pageStudio.editor.action.event.onError': 'On error',

@@ -13,8 +13,8 @@ if (typeof window !== 'undefined' && !window.CROUPIER_SERVER_ORIGIN) {
 }
 
 // Early theme initialization to avoid flash
-// 三档偏好（亮/暗/跟随系统）统一在 utils/themeMode；此处只写 data-theme
-// 属性并安装系统色监听，不落盘（见模块头注）
+// The three-way preference (light/dark/follow system) lives in utils/themeMode; here we only set the data-theme
+// attribute and install the system-color listener, without persisting (see the module header note)
 if (typeof window !== 'undefined') {
   initThemeAttr();
 }
