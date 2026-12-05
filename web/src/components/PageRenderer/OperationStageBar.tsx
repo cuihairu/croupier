@@ -1,10 +1,10 @@
-/** D1 多阶段状态反馈的阶段条：只读派生 + 本地化标题的共享展示组件。
+/** The D1 multi-stage status feedback stage bar: a shared display component with read-only derivation and localized titles.
  *
- * 从 OperationPageRenderer 的内联 Steps 抽出，供操作页 / 复合编排 / 任务页
- * 共用同一阶段序列与标题（describeOperationStages + 本地化文案）。
- * 输入为空序列时渲染 null（不占位、不显示空条）。
+ * Extracted from OperationPageRenderer's inline Steps so the operation pages / composite orchestration / task pages
+ * share one stage sequence and title set (describeOperationStages + localized copy).
+ * Renders null for an empty input sequence (no placeholder, no empty bar).
  *
- * 阶段条为追加展示，不改变任何提交流程与结果判定，故无 PageSpec 字段变更。
+ * The stage bar is additive display; it changes no submit flow and no result verdict, hence no PageSpec field changes.
  */
 
 import React from 'react';
@@ -13,7 +13,7 @@ import { useIntl } from '@umijs/max';
 import { describeOperationStages } from './operationStages';
 import type { OperationStageInput, OperationStageKey } from './operationStages';
 
-/** 多阶段反馈的阶段标题文案（D1 状态反馈 Steps）：阶段标识 → 本地化消息描述符。 */
+/** Stage title copy for multi-stage feedback (the D1 status-feedback Steps): stage id -> localized message descriptor. */
 const STAGE_TITLE_MESSAGE: Record<OperationStageKey, { id: string; defaultMessage: string }> = {
   submit: {
     id: 'component.pageRenderer.operationPage.stage.submit',
@@ -30,7 +30,7 @@ const STAGE_TITLE_MESSAGE: Record<OperationStageKey, { id: string; defaultMessag
 };
 
 export interface OperationStageBarProps {
-  /** 与 describeOperationStages 同源的只读输入 */
+  /** The read-only input, same source as describeOperationStages */
   input: OperationStageInput;
 }
 

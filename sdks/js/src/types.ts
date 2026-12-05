@@ -246,13 +246,13 @@ export interface ClientConfig {
   // === Retry ===
   retry?: RetryConfig;
 
-  // === File Push (F：文件下发接收，hotpatch P1 传输层) ===
-  /** 暂存目录：下发文件仅落盘至此（不自动应用），默认 ./croupier-staging */
+  // === File Push (F: file-distribution receive side, the hotpatch P1 transport layer) ===
+  /** Staging directory: distributed files land only here (never auto-applied); default ./croupier-staging */
   fileStagingDir?: string;
 
   // === Inbound Payload Validation (F15) ===
-  /** Provider 侧入站校验：按函数声明的 input schema 校验 invoke/startTask
-   *  payload，失败回 {"error":"payload validation failed: ..."}。默认关闭。 */
+  /** Provider-side inbound validation: validates invoke/startTask payloads against the function's declared input
+   *  schema; on failure replies {"error":"payload validation failed: ..."}. Off by default. */
   validateInputPayloads?: boolean;
 
   // === File Transfer ===
