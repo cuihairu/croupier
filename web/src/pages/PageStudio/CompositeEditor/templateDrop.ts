@@ -3,11 +3,11 @@ import { acceptsChild } from './registry';
 import type { PageNode } from './model';
 
 /**
- * 模板拖入落点决策（纯函数）。
+ * Drop-target decision for a dropped template (a pure function).
  *
- * 落点优先级与函数组件一致：弹窗占位卡 / 编辑中弹窗（V1 仅 fnForm）→
- * 容器（装入 children，子类型须满足 allowedChildren 契约）→
- * 节点之后（链式保持模板顺序）→ 根级末尾。
+ * Target priority matches the function-component path: modal placeholder card / the modal being edited
+ * (fnForm only in V1) -> a container (children go inside; the child type must satisfy the
+ * allowedChildren contract) -> after the node (chaining keeps the template order) -> the end at root level.
  */
 export type TemplateDropPlan =
   | { kind: 'modal'; targetId: string }
@@ -48,7 +48,7 @@ export function planTemplateDrop(
   }
 
   if (afterNode?.type === 'container') {
-    // 契约校验：容器 allowedChildren（同拖拽单节点路径），不满足即拦截
+    // Contract check: the container's allowedChildren (the same path as dragging a single node); intercept when unsatisfied
     const bad = nodes.find((n) => !acceptsChild(afterNode, n.type));
     if (bad) {
       return {
@@ -65,8 +65,8 @@ export function planTemplateDrop(
     return { kind: 'container', targetId: afterNode.id };
   }
   if (afterNode?.type === 'tabs') {
-    // 页签容器：模板整体装入当前激活页（页即 container，同契约校验）；
-    // 无页 → 拦截（页签容器构造时自带 2 空页签，此分支兜底异常形态）。
+    // Tab container: the template goes into the currently active page as a whole (a page is a container, same contract check);
+    // no page -> intercept (a tab container ships with 2 empty tabs at construction, so this branch catches abnormal shapes).
     const pages = (afterNode.children ?? []).filter((p) => p.type === 'container');
     const activeProp =
       typeof afterNode.props.activeTab === 'string' ? afterNode.props.activeTab : '';

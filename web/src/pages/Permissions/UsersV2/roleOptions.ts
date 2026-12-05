@@ -1,12 +1,12 @@
 /**
- * 用户表单角色下拉的选项构造与过滤（OPEN-ISSUES #19）。
+ * Option construction and filtering for the user-form role dropdown (OPEN-ISSUES #19).
  *
- * 后端 roles 表带简短中文 description（roles.json 引导落库），此前下拉只渲染
- * 英文角色码（全英文选项不可理解）。这里把描述拆到下拉行的副行展示：
- * 选中 tag 仍保持角色名不变（避免 tag 过长），搜索同时命中名称与描述。
+ * The backend roles table carries a short Chinese description (seeded by roles.json); the dropdown used
+ * to render only English role codes (incomprehensible). The description goes on a secondary line of the
+ * dropdown row: the selected tag keeps the role name (avoids an over-long tag); search matches both.
  */
 
-/** 角色下拉选项（label=角色名用于选中 tag；description 走 optionRender 副行）。 */
+/** Role dropdown options (label = the role name used by the selected tag; description goes to the optionRender secondary line). */
 export interface RoleSelectOption {
   value: string;
   label: string;
@@ -23,11 +23,11 @@ export function buildRoleOptions(
   }));
 }
 
-/** 下拉搜索过滤：角色名或描述任一命中即保留（不区分大小写）。 */
+/** Dropdown search filter: a role is kept when either its name or description matches (case-insensitive). */
 export function roleOptionFilter(input: string, option?: unknown): boolean {
   const q = input.trim().toLowerCase();
   if (!q) return true;
-  // antd BaseOptionType 为索引签名 any 形状；按已知键收窄
+  // antd BaseOptionType is an index-signature shape with untyped values; narrow by the known keys
   const o = (option ?? {}) as { value?: unknown; description?: unknown };
   const value = String(o.value ?? '').toLowerCase();
   const description = String(o.description ?? '').toLowerCase();
