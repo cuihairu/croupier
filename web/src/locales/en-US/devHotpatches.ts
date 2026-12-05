@@ -1,4 +1,4 @@
-// pages.devHotpatches.* — Dev/Hotpatches 热修复页
+// pages.devHotpatches.* - Dev/Hotpatches hotpatch page
 export default {
   'pages.devHotpatches.action.approve': 'Submit for Approval',
   'pages.devHotpatches.action.create': 'Create Hotpatch',

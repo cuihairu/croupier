@@ -1,4 +1,4 @@
-// pages.devConfigExplorer.* — Dev/ConfigExplorer 配置浏览器
+// pages.devConfigExplorer.* - Dev/ConfigExplorer configuration explorer
 export default {
   'pages.devConfigExplorer.action.editEmergency': 'Emergency Edit',
   'pages.devConfigExplorer.action.manageSources': 'Manage Sources',
