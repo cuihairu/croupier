@@ -36,6 +36,22 @@ manifest 必须与它严格相等：
 - **Java snapshot 行为**：main 上 Java SDK 以 `X.Y.Z-SNAPSHOT` 构建；精确
   版本仅在 `v*` tag 构建时使用。
 
+### 版本策略：统一版本（决策记录）
+
+两个候选策略——六个 SDK manifest 共用一个版本号（**统一版本**，已采纳）与
+各包独立版本（changesets / release-please，**未采纳**）——本仓库采用统一
+版本：
+
+- 六个 SDK 同仓、同 wire 协议（`docs/architecture/sdk-wire-protocol.md`）、
+  同批发布；独立版本号只会描述发布时序，不描述 API 面。
+- 跨语言能力差异按维度记录在 `sdks/SDK_FEATURE_MATRIX.md`（能力 × SDK
+  状态），不靠版本号分叉表达——统一版本策略下该表就是「能力 × 版本」矩阵：
+  任意 commit 上所有 SDK 携带同一个 `VERSION`，逐能力标注「首发版本」需要
+  考古发版历史，等真实出现跨发版的版本分叉再补。
+- 执行是机械的：`scripts/check-version-sync.sh` 接入 CI（CR-FIX-02 引入），
+  任何漂移直接红构建，发布门禁要求与 tag 严格相等。只有当某个 SDK 需要
+  脱离平台发布节奏独立修复时，才重新评估按包版本。
+
 ## Go Modules
 
 两个 Go module，刻意分离：

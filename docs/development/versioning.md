@@ -39,6 +39,28 @@ The root `VERSION` file is the single source of truth for the platform version
 - **Java snapshot behavior**: on main the Java SDK builds as
   `X.Y.Z-SNAPSHOT`; exact versions are used only when built for a `v*` tag.
 
+### Version strategy: unified (decision record)
+
+Of the two candidate strategies — one shared version across all six SDK
+manifests (**unified**, adopted) versus per-package independent versioning
+(changesets / release-please, **not adopted**) — the repo ships unified:
+
+- Six SDKs live in one repository against one wire protocol
+  (`docs/architecture/sdk-wire-protocol.md`); they release together, so
+  independent version numbers would only describe release timing, not API
+  surface.
+- Capability drift across languages is tracked dimension-wise in
+  `sdks/SDK_FEATURE_MATRIX.md` (capability × SDK status), not by version
+  divergence — that table is the "capability × version" matrix under this
+  strategy: at any commit every SDK carries the same `VERSION`, so a
+  per-capability "first shipped in" column would require release-history
+  archaeology and is deferred until a real multi-release divergence makes it
+  worth keeping.
+- Enforcement is mechanical: `scripts/check-version-sync.sh` in CI
+  (introduced as CR-FIX-02) fails the build on any drift, and the release
+  gate demands tag equality. Reconsider per-package versioning only if an
+  SDK needs to ship a fix decoupled from the platform release train.
+
 ## Go Modules
 
 Two Go modules, deliberately separate:
