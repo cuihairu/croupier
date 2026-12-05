@@ -7,7 +7,7 @@ import { auditRowKey, listAudit, type AuditEvent } from '@/services/api';
 import { exportToCSV } from '@/utils/export';
 import { formatDateTime } from '@/utils/format';
 
-/** 过滤区小标签：控件分组可视化，全部走 i18n（禁止硬编码中文）。 */
+/** Filter-area small labels: visual grouping of controls, all via i18n (no hardcoded Chinese). */
 function FilterLabel({ id, defaultMessage }: { id: string; defaultMessage: string }) {
   return (
     <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>
@@ -75,12 +75,12 @@ export default function LoginLogsPage() {
   }, [filtered, page, size]);
 
   /**
-   * 当前页的表格数据：预先算好行 key。
+   * The current page's table rows: row keys are precomputed.
    *
-   * 不在 `rowKey` 回调里用 index 兜底——antd 6 已废弃该参数
-   * （`index` parameter of `rowKey` function is deprecated），会在 dev 模式
-   * 刷告警。改为在切片时就把 key 落到行上，Table 用字符串 rowKey 读取。
-   * 详见 docs/BUGS.md BUG-011。
+   * Do not fall back to index inside the `rowKey` callback -- antd 6 deprecated that parameter
+   * (`index` parameter of `rowKey` function is deprecated) and it spams warnings in dev mode.
+   * Instead the key is attached to each row when slicing, and Table reads a string rowKey.
+   * See docs/BUGS.md BUG-011.
    */
   const pagedWithKey = useMemo(
     () => paged.map((e, i) => ({ ...e, __rowKey: auditRowKey(e, i) })),
@@ -131,7 +131,7 @@ export default function LoginLogsPage() {
           defaultMessage: '登录日志',
         })}
       >
-        {/* 过滤区分三行：输入/时间/操作 → 类型 Tag → 设备/浏览器 Tag（窄屏 Col 自动换行） */}
+        {/* The filter area has three rows: input/time/actions -> type Tag -> device/browser Tag (narrow-screen Cols wrap automatically) */}
         <div data-testid="login-log-filters">
           <Row gutter={[12, 12]} align="bottom" style={{ marginBottom: 16 }}>
             <Col xs={24} sm={12} md={5}>

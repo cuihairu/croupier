@@ -1,7 +1,7 @@
-// pages.pageStudio.studio.* — PageStudio 工作台抽屉/弹窗/草稿列
-// （ChangeChainDrawer/DiffDrawer/draftColumns/EditorModal/MergeModal/VersionsDrawer/
-//   PreviewDrawer + shared.ts pageTypeLabel；ComponentTemplates 分组兜底为
-//   pages.pageStudio.templates.category.*，与 templates 主体键分文件维护）
+// pages.pageStudio.studio.* -- the PageStudio workbench drawers/modals/draft column list
+// (ChangeChainDrawer/DiffDrawer/draftColumns/EditorModal/MergeModal/VersionsDrawer/
+//   PreviewDrawer + shared.ts pageTypeLabel; the ComponentTemplates group falls back to
+//   pages.pageStudio.templates.category.*, maintained in a separate file from the templates body keys)
 export default {
   'pages.pageStudio.studio.action.changeChain': '变更链',
   'pages.pageStudio.studio.action.diff': '变更对比',
