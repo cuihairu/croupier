@@ -12,7 +12,7 @@ import type {
 
 const { Text } = Typography;
 
-/** action → Tag 颜色：与计划约定一致（manual_required 用火山色警示） */
+/** action -> Tag color: consistent with the plan's convention (manual_required uses the volcano color as a warning) */
 const ACTION_COLORS: Record<SelectorSyncAction, string> = {
   kept: 'default',
   renamed: 'blue',
@@ -61,9 +61,9 @@ function ActionTag({ action }: { action: SelectorSyncAction }) {
 }
 
 /**
- * Selector 一键同步报告弹窗：打开即 dry-run 展示同步计划（按 binding
- * 分组、逐条标注动作/置信度/原因），确认后 apply 到草稿（不自动发布）。
- * revision 由组件内 getPageDraft 获取，409 冲突时提示刷新。
+ * The one-click selector sync report modal: opens with a dry-run of the sync plan (grouped by binding,
+ * each entry annotated with action/confidence/reason); after confirmation it applies to the draft (no auto-publish).
+ * The revision comes from the component's getPageDraft; a 409 conflict prompts a refresh.
  */
 export default function SelectorSyncReportModal({
   open,
@@ -104,7 +104,7 @@ export default function SelectorSyncReportModal({
       setReport(resp.syncedBindings || []);
       setRemaining(resp.remainingDiagnostics || []);
     } catch (err: unknown) {
-      // AUD-030：不直出原始异常消息——优先取后端统一错误体 message。
+      // AUD-030: never surface the raw exception message -- prefer the message from the backend's unified error body.
       setErrorText(
         extractErrorMessage(
           err,

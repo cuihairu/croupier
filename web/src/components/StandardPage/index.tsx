@@ -2,8 +2,8 @@ import React from 'react';
 import { Alert, Badge, Card, Space, theme as antdTheme, Typography } from 'antd';
 import { useIntl } from '@umijs/max';
 
-// 圆角统一引用 antd token（config.ts borderRadius=8 / borderRadiusLG=12），
-// 不再自造独立数值，避免同屏多套圆角。
+// Border radii all reference the antd token (config.ts borderRadius=8 / borderRadiusLG=12),
+// no more ad-hoc standalone values, avoiding multiple radius sets on one screen.
 export const DASHBOARD_PAGE_TOKENS = {
   cardPadding: 20,
   compactCardPadding: 12,
@@ -178,7 +178,7 @@ const PAGE_STATE_THEME: Record<
   },
 };
 
-// badgeText 未传时的兜底徽标文案（defaultMessage 与原硬编码逐字一致）
+// The fallback badge copy when badgeText is not passed (defaultMessage is word-for-word identical to the original hardcode)
 const PAGE_STATE_LABELS: Record<'success' | 'info' | 'warning' | 'error', string> = {
   success: '状态正常',
   info: '状态说明',
