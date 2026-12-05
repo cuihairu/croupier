@@ -14,8 +14,8 @@ export type DetailActionSchema = {
   disabledWhen?: Array<'noFunction'>;
 };
 
-// 展示 label 经 getIntl 求值（SelectLang 切换语言会整页刷新重新求值，先例
-// services/api/bugs.ts）；tab/动作 key 是 URL 与行为契约，保持不动
+// Display labels are evaluated via getIntl (SelectLang language switches reload the whole page and re-evaluate, precedent
+// services/api/bugs.ts); tab/action keys are the URL and behavior contract and stay untouched
 const intl = getIntl();
 
 export const FUNCTION_DETAIL_SCHEMA = {

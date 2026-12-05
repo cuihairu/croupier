@@ -1,12 +1,12 @@
 /**
- * 审批轮询状态机（A4）：pending 期间按间隔轮询，到达终态
- * （approved/rejected/expired）回调一次并停止；停止后不再发起请求，
- * 也不会再回调。单次查询失败静默重试。
+ * The approval polling state machine (A4): polls at intervals while pending, and on reaching a terminal state
+ * (approved/rejected/expired) calls back once and stops; after stopping it sends no more requests
+ * and calls back no more. A single failed query retries silently.
  *
- * 终态回调透传服务端续跑事实（continuation/resultKind/taskId/result）：
- * 服务端在 approve 时已按原 payload 自动重放（approval service
- * continueApprovedFunction），调用方必须消费该结果而非提示重新发起，
- * 否则用户二次点击即第二次真实副作用。
+ * The terminal callback passes through the server-side continuation facts (continuation/resultKind/taskId/result):
+ * the server already replayed the original payload automatically at approve time (the approval service's
+ * continueApprovedFunction), so the caller must consume that result instead of prompting a re-submission,
+ * otherwise a second user click means a second real side effect.
  */
 import type { JSONValue } from '@/types/dashboard';
 
@@ -58,7 +58,7 @@ export function startApprovalPolling(
         });
       }
     } catch {
-      /* 单次查询失败静默重试 */
+      /* A single failed query retries silently */
     }
   };
 
