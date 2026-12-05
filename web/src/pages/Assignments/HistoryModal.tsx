@@ -7,8 +7,8 @@ import type { AssignmentHistory, HistoryAction } from './types';
 import { HISTORY_ACTION_OPTIONS } from './constants';
 import { formatDateTime, renderHistoryDetail, renderHistoryDiff } from './utils';
 
-// #37：details 中已由 diff 摘要渲染的已知 key；其余 key（未来扩展）仍走
-// 原始键值兜底，避免静默吞掉新字段。
+// #37: known keys in details already rendered by the diff summary; the remaining keys (future extensions) still go
+// through the raw key-value fallback, so new fields are not silently swallowed.
 const DIFF_DETAIL_KEYS = new Set(['before', 'after', 'added', 'removed', 'unknown']);
 
 type Props = {

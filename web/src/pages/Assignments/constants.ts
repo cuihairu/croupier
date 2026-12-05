@@ -1,7 +1,7 @@
 import { getIntl } from '@umijs/max';
 
-// 展示 label 经 getIntl 在模块加载时解析（SelectLang 切换语言会整页刷新重新求值）；
-// options 的 value 为环境/动作枚举契约，保持不动
+// Display labels are resolved via getIntl at module load (SelectLang language switches reload the whole page and re-evaluate);
+// the options' value is the env/action enum contract and stays untouched
 const intl = getIntl();
 
 export const TARGET_ENV_OPTIONS = [
