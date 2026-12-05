@@ -22,6 +22,8 @@ var dgrExtensionIDs = []string{
 	"order.refund",           // DGR-002
 	"order.reconcile",        // DGR-002
 	"player.balance_history", // DGR-003
+	"mail_task.send",         // DGR-005
+	"mail_task.recipients",   // DGR-005
 }
 
 // refundCredentialSchema is one exactly-once refund receipt.
@@ -37,6 +39,14 @@ const orderReconcileSchema = `{"type":"object","properties":{"order":{"type":"ob
 // balanceEntrySchema is one append-only ledger row: a signed gold movement
 // with the post-change balance, so SUM(change) replays the player's wallet.
 const balanceEntrySchema = `{"type":"object","properties":{"id":{"type":"string"},"playerId":{"type":"string"},"serverId":{"type":"string"},"currency":{"type":"string"},"change":{"type":"integer"},"balanceAfter":{"type":"integer"},"reason":{"type":"string"},"operationId":{"type":"string"},"createdAt":{"type":"string","format":"date-time"}},"required":["id","playerId","currency","change","balanceAfter"]}`
+
+// mailRecipientSchema is one per-recipient delivery credential row: status
+// pending until a send resolves it to delivered or failed; a delivered row is
+// final (retry dedup intercepts).
+const mailRecipientSchema = `{"type":"object","properties":{"id":{"type":"string"},"taskId":{"type":"string"},"playerId":{"type":"string"},"serverId":{"type":"string"},"status":{"type":"string","enum":["pending","delivered","failed"]},"operationId":{"type":"string"},"failReason":{"type":"string"},"sentAt":{"type":"string"},"createdAt":{"type":"string"}},"required":["id","taskId","playerId","status"]}`
+
+// mailSendReceiptSchema is the mail_task.send / retry output.
+const mailSendReceiptSchema = `{"type":"object","properties":{"success":{"type":"boolean"},"taskId":{"type":"string"},"attempted":{"type":"integer"},"delivered":{"type":"integer"},"failed":{"type":"integer"},"failedIds":{"type":"array","items":{"type":"string"}}},"required":["success","taskId","delivered","failed"]}`
 
 // dgrFunctionDefinitions returns the extension surface.
 func dgrFunctionDefinitions(st *store.Store) []gameDefinition {
@@ -54,5 +64,14 @@ func dgrFunctionDefinitions(st *store.Store) []gameDefinition {
 		// (DGR-003). Filters are optional so a zero-object request scans the
 		// whole ledger — the DATA-004 reconciliation drill walks every row.
 		{croupier.FunctionDescriptor{ID: "player.balance_history", Version: "1.0.0", Resource: "player", Operation: "balance_history", Capability: "collection_query", Execution: "sync", Risk: "safe", Enabled: true, InputSchema: listInputSchema(`"playerId":{"type":"string"},"currency":{"type":"string"}`), OutputSchema: collectionSchema(balanceEntrySchema)}, st.BalanceHistory},
+		// mail_task.send delivers a task to its resolved recipients with
+		// per-recipient credential rows (DGR-005). Fault drills on this id
+		// turn selected candidates into failed rows; retry_failed then
+		// redelivers exactly those.
+		{croupier.FunctionDescriptor{ID: "mail_task.send", Version: "1.0.0", Resource: "mail_task", Operation: "send", Capability: "action", Execution: "sync", Risk: "warning", Enabled: true, InputSchema: `{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}`, OutputSchema: mailSendReceiptSchema}, st.MailTaskSend},
+		// mail_task.recipients reads a task's credential rows back (DGR-005):
+		// the GAME-003/012 acceptance proof compares these rows against the
+		// task's aggregate counters.
+		{croupier.FunctionDescriptor{ID: "mail_task.recipients", Version: "1.0.0", Resource: "mail_task", Operation: "recipients", Capability: "collection_query", Execution: "sync", Risk: "safe", Enabled: true, InputSchema: listInputSchema(`"taskId":{"type":"string"},"status":{"type":"string"}`), OutputSchema: collectionSchema(mailRecipientSchema)}, st.MailTaskRecipients},
 	}
 }

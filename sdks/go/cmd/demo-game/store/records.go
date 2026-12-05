@@ -152,6 +152,23 @@ type BalanceEntry struct {
 	CreatedAt    string `json:"createdAt"`
 }
 
+// MailRecipient is one per-recipient mail delivery credential
+// (demo_mail_recipients). One row per (task, player): pending until a send
+// attempt resolves it to delivered or failed. A delivered row is final —
+// retries and re-sends are dedup-intercepted, so no player is ever mailed
+// twice for one task (DGR-005).
+type MailRecipient struct {
+	ID          string `json:"id"` // mr-<taskId>-<playerId>
+	TaskID      string `json:"taskId"`
+	PlayerID    string `json:"playerId"`
+	ServerID    string `json:"serverId"`
+	Status      string `json:"status"` // pending | delivered | failed
+	OperationID string `json:"operationId"`
+	FailReason  string `json:"failReason,omitempty"`
+	SentAt      string `json:"sentAt,omitempty"`
+	CreatedAt   string `json:"createdAt"`
+}
+
 // MetaState is the single demo_meta row: seed marker + report run counter.
 type MetaState struct {
 	SeedN        int  `json:"seedN"`
@@ -162,14 +179,15 @@ type MetaState struct {
 // snapshot is a deep copy of all mutable state, taken at Begin (rollback
 // source) and diffed against current state at Commit (delete detection).
 type snapshot struct {
-	players    []Player
-	tasks      []Task
-	bans       []Ban
-	orders     []Order
-	activities []Activity
-	opRecords  []OpRecord
-	ledger     []BalanceEntry
-	opSeq      int
+	players        []Player
+	tasks          []Task
+	bans           []Ban
+	orders         []Order
+	activities     []Activity
+	opRecords      []OpRecord
+	mailRecipients []MailRecipient
+	ledger         []BalanceEntry
+	opSeq          int
 }
 
 // WriteSet is the unit a backend applies atomically: every table is written
@@ -177,12 +195,28 @@ type snapshot struct {
 // (the snapshot diff supplies delete detection); audit and ledger rows are
 // insert-missing (append-only); meta is upserted.
 type WriteSet struct {
-	Players    []Player
-	Tasks      []Task
-	Bans       []Ban
-	Orders     []Order
-	Activities []Activity
-	Audit      []OpRecord
-	Ledger     []BalanceEntry
-	Meta       MetaState
+	Players        []Player
+	Tasks          []Task
+	Bans           []Ban
+	Orders         []Order
+	Activities     []Activity
+	Audit          []OpRecord
+	MailRecipients []MailRecipient
+	Ledger         []BalanceEntry
+	Meta           MetaState
+}
+
+// LoadedState is the full committed state a backend restores at
+// construction. LoadAll returns it as one value so adding tables does not
+// grow an ever-longer positional return list.
+type LoadedState struct {
+	Players        []Player
+	Tasks          []Task
+	Bans           []Ban
+	Orders         []Order
+	Activities     []Activity
+	Audit          []OpRecord
+	MailRecipients []MailRecipient
+	Ledger         []BalanceEntry
+	Meta           MetaState
 }

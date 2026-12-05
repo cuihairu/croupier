@@ -62,6 +62,13 @@ Beyond the locked base, demo-game serves a small extension surface in `contracts
 - `player.balance_history` (DGR-003): paginated read-back of one player's balance ledger rows
   (newest first, optional `currency` filter; filters are optional so a zero-object request scans
   the whole ledger — the DATA-004 reconciliation drill walks every row).
+- `mail_task.send` / `mail_task.recipients` (DGR-005): per-recipient mail delivery.
+  `send` expands the task's receiver range and delivers to every player without a delivered
+  credential — fault drills on this id turn selected candidates into `failed` rows, and
+  `mail_task.retry_failed` redelivers exactly those (a delivered row is never rewritten: the
+  credential dedup intercept makes double delivery impossible). `recipients` pages the
+  credential rows (taskId/status filters) so the GAME-003/012 acceptance compares per-player
+  rows against the task's aggregate counters.
 
 ## 3. Exactly-Once Store
 
@@ -78,6 +85,7 @@ Tables (all prefixed `demo_`, gorm AutoMigrate — this is a demo-owned database
 | `demo_activities`  | Activities and `demo_activity_versions` (`UNIQUE(activity_id, version)`) |
 | `demo_audit_log`   | Append-only operation audit                                              |
 | `demo_balance_ledger` | Append-only balance ledger (DGR-003): one row per gold movement       |
+| `demo_mail_recipients` | Per-recipient delivery credentials (DGR-005), keyed (task, player)  |
 | `demo_meta`        | Seed marker and report run sequence                                      |
 
 Protocol (every mutation handler, one transaction):
@@ -256,7 +264,13 @@ needs a connection-reset hook the public SDK client does not expose;
    records the operation (no delivery, no crediting), so mail compensation never produces ledger
    rows; there is no independent debit contract — negative `amount` on `player.recharge` is the
    debit path and records negative `change`.
-8. games.json bootstrap still skips a non-empty games table by default; setting
+8. Per-recipient mail starts empty: seeded tasks carry the legacy aggregate counters only and get
+   credential rows on their first `mail_task.send` (which re-attempts the full target resolution —
+   legacy counts carry no per-player identity). The `order` receiver range resolves to nothing
+   (demo order rows have no player id), and `send` on a `pending_approval` compensation task is
+   allowed: the demo does not model the approval transition, the two-person gate stays
+   platform-side.
+9. games.json bootstrap still skips a non-empty games table by default; setting
    `auth.gamesSeedReconcile: true` backfills missing baked entries idempotently (existing games
    are never modified; a deliberately deleted baked entry is re-created on restart, so keep the
    flag off when that matters). Dashboard manual creation now accepts an explicit hyphenated

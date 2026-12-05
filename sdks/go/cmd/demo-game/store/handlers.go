@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -430,21 +431,106 @@ func (s *Store) MailTaskUpdate(_ context.Context, payload []byte) ([]byte, error
 	})
 }
 
+// MailTaskSend is the DGR-005 per-recipient delivery chain: it expands the
+// task's receiver range and delivers to every player that has no delivered
+// credential yet (re-sends converge — the dedup intercept makes double
+// delivery impossible). Fault drills (DGR-001, functionId mail_task.send)
+// turn selected candidates into failed rows, which retry_failed targets.
+func (s *Store) MailTaskSend(_ context.Context, payload []byte) ([]byte, error) {
+	return s.write(opMailTaskSend, payload, func(m map[string]any) (any, error) {
+		t := s.taskByIDLocked(valueString(m, "id"))
+		if t == nil {
+			return nil, fmt.Errorf("task_not_found")
+		}
+		if t.Status == "cancelled" || t.Status == "ended" {
+			return nil, fmt.Errorf("task_already_finished")
+		}
+		targets := s.resolveMailTargetsLocked(t)
+		candidates := make([]string, 0, len(targets))
+		for _, pid := range targets {
+			if row := s.mailRecipientLocked(t.ID, pid); row == nil || row.Status != "delivered" {
+				candidates = append(candidates, pid)
+			}
+		}
+		if len(candidates) == 0 {
+			return nil, fmt.Errorf("no_sendable_recipients")
+		}
+		operationID := valueString(m, "operationId")
+		delivered, failed, failedIDs := s.deliverMailLocked(t, candidates, string(opMailTaskSend), operationID)
+		s.recomputeMailCountsLocked(t)
+		s.pushOpLocked("admin", "mail_task.send", t.ID, "success", nil)
+		return map[string]any{
+			"success": true, "taskId": t.ID, "attempted": len(candidates),
+			"delivered": delivered, "failed": failed, "failedIds": failedIDs,
+		}, nil
+	})
+}
+
+// MailTaskRecipients is the DGR-005 read-back contract: one task's
+// per-recipient credential rows, newest first, optional status filter.
+func (s *Store) MailTaskRecipients(_ context.Context, payload []byte) ([]byte, error) {
+	m, err := decodePayload(payload)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	taskID := valueString(m, "taskId")
+	status := valueString(m, "status")
+	filtered := make([]MailRecipient, 0, len(s.mailRecipients))
+	for i := len(s.mailRecipients) - 1; i >= 0; i-- {
+		r := s.mailRecipients[i]
+		if taskID != "" && r.TaskID != taskID {
+			continue
+		}
+		if status != "" && r.Status != status {
+			continue
+		}
+		filtered = append(filtered, r)
+	}
+	pp := newPageParams(m)
+	return encodeJSON(collection(slicePage(filtered, pp), len(filtered), pp))
+}
+
 func (s *Store) MailTaskRetryFailed(_ context.Context, payload []byte) ([]byte, error) {
 	return s.write(opMailTaskRetryFailed, payload, func(m map[string]any) (any, error) {
 		t := s.taskByIDLocked(valueString(m, "id"))
 		if t == nil {
 			return nil, fmt.Errorf("task_not_found")
 		}
-		if t.FailedCount == 0 {
-			return nil, fmt.Errorf("no_failed_targets")
+		// Per-recipient path once credential rows exist: retry targets
+		// failed and pending rows only — delivered rows are never re-sent.
+		candidates := make([]string, 0)
+		for _, r := range s.mailRecipients {
+			if r.TaskID == t.ID && (r.Status == "failed" || r.Status == "pending") {
+				candidates = append(candidates, r.PlayerID)
+			}
 		}
-		retried := t.FailedCount
-		t.SentCount += t.FailedCount
-		t.FailedCount = 0
-		t.Status = "sent"
+		if len(candidates) == 0 {
+			if t.FailedCount == 0 {
+				return nil, fmt.Errorf("no_failed_targets")
+			}
+			// Legacy aggregate-only task (seeded before the recipient chain,
+			// no rows): keep the numeric retry shape.
+			retried := t.FailedCount
+			t.SentCount += t.FailedCount
+			t.FailedCount = 0
+			t.Status = "sent"
+			s.pushOpLocked("admin", "mail_task.retry_failed", t.ID, "success", nil)
+			return map[string]any{"success": true, "retried": retried}, nil
+		}
+		if t.Status == "cancelled" || t.Status == "ended" {
+			return nil, fmt.Errorf("task_already_finished")
+		}
+		sort.Strings(candidates)
+		operationID := valueString(m, "operationId")
+		delivered, failed, failedIDs := s.deliverMailLocked(t, candidates, string(opMailTaskRetryFailed), operationID)
+		s.recomputeMailCountsLocked(t)
 		s.pushOpLocked("admin", "mail_task.retry_failed", t.ID, "success", nil)
-		return map[string]any{"success": true, "retried": retried}, nil
+		return map[string]any{
+			"success": true, "taskId": t.ID, "retried": len(candidates),
+			"delivered": delivered, "failed": failed, "failedIds": failedIDs,
+		}, nil
 	})
 }
 

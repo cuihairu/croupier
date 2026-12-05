@@ -328,6 +328,41 @@ func (r demoBalanceEntryRow) record() BalanceEntry {
 	}
 }
 
+// demoMailRecipientRow is one per-recipient delivery credential. RowID (the
+// business key) is the primary key: rows are upserted in place as sends and
+// retries transition pending → delivered/failed, and the upsert conflict
+// target must survive reloads (no autoincrement surrogate that the in-memory
+// record does not carry). A delivered row is never rewritten.
+type demoMailRecipientRow struct {
+	RowID       string `gorm:"primaryKey;column:row_id;size:160"`
+	TaskID      string `gorm:"column:task_id;size:64;index"`
+	PlayerID    string `gorm:"column:player_id;size:64;index"`
+	ServerID    string `gorm:"column:server_id;size:64"`
+	Status      string `gorm:"column:status;size:16"`
+	OperationID string `gorm:"column:operation_id;size:128"`
+	FailReason  string `gorm:"column:fail_reason;size:128"`
+	SentAt      string `gorm:"column:sent_at;size:40"`
+	CreatedAt   string `gorm:"column:created_at;size:40"`
+}
+
+func (demoMailRecipientRow) TableName() string { return "demo_mail_recipients" }
+
+func mailRecipientToRow(r MailRecipient) demoMailRecipientRow {
+	return demoMailRecipientRow{
+		RowID: r.ID, TaskID: r.TaskID, PlayerID: r.PlayerID, ServerID: r.ServerID,
+		Status: r.Status, OperationID: r.OperationID, FailReason: r.FailReason,
+		SentAt: r.SentAt, CreatedAt: r.CreatedAt,
+	}
+}
+
+func (r demoMailRecipientRow) record() MailRecipient {
+	return MailRecipient{
+		ID: r.RowID, TaskID: r.TaskID, PlayerID: r.PlayerID, ServerID: r.ServerID,
+		Status: r.Status, OperationID: r.OperationID, FailReason: r.FailReason,
+		SentAt: r.SentAt, CreatedAt: r.CreatedAt,
+	}
+}
+
 type demoIdemRow struct {
 	Seq         uint64 `gorm:"primaryKey;column:seq"`
 	GameID      string `gorm:"column:game_id;size:64;uniqueIndex:idx_demo_idem_scope"`
@@ -355,6 +390,6 @@ func allModels() []any {
 	return []any{
 		demoPlayerRow{}, demoTaskRow{}, demoBanRow{}, demoOrderRow{},
 		demoActivityRow{}, demoActivityVersionRow{}, demoAuditRow{},
-		demoBalanceEntryRow{}, demoIdemRow{}, demoMetaRow{},
+		demoBalanceEntryRow{}, demoMailRecipientRow{}, demoIdemRow{}, demoMetaRow{},
 	}
 }

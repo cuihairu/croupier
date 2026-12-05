@@ -73,14 +73,15 @@ func (s *Store) EnsureSeed(n int, anchorMS int64, reseed bool) (bool, error) {
 	s.servers = append([]Server(nil), seedServers...)
 
 	set := WriteSet{
-		Players:    s.players,
-		Tasks:      s.tasks,
-		Bans:       s.bans,
-		Orders:     s.orders,
-		Activities: s.activities,
-		Audit:      s.opRecords,
-		Ledger:     s.ledger,
-		Meta:       s.metaLocked(),
+		Players:        s.players,
+		Tasks:          s.tasks,
+		Bans:           s.bans,
+		Orders:         s.orders,
+		Activities:     s.activities,
+		Audit:          s.opRecords,
+		MailRecipients: s.mailRecipients,
+		Ledger:         s.ledger,
+		Meta:           s.metaLocked(),
 	}
 	if err := s.backend.CommitOp(key, []byte(`{"seeded":true}`), set); err != nil {
 		return false, fmt.Errorf("commit seed: %w", err)

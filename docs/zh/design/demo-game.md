@@ -55,6 +55,10 @@ gameops-demo 集合 == demo-game 集合 == 模板集合（33 个 binding ID）+ 
   GAME-010 审计链以该视图核对平台侧凭据。
 - `player.balance_history`（DGR-003）：按玩家分页回读余额流水（最新在前，可选 `currency` 过滤；
   过滤项均可选，零对象请求即全表扫描——DATA-004 对账演练逐行走的就是它）。
+- `mail_task.send` / `mail_task.recipients`（DGR-005）：逐收件人邮件发放。`send` 展开任务的
+  收件范围，向所有尚无 delivered 凭据的玩家投递——在该 ID 上做故障注入会让选中候选落 `failed` 行，
+  `mail_task.retry_failed` 只重发这些行（delivered 行绝不改写：凭据去重拦截使重复投递不可能）。
+  `recipients` 分页回读凭据行（taskId/status 过滤），GAME-003/012 验收以逐玩家行核对任务聚合数。
 
 ## 3. Exactly-Once 存储
 
@@ -71,6 +75,7 @@ gameops-demo 集合 == demo-game 集合 == 模板集合（33 个 binding ID）+ 
 | `demo_activities`  | 活动与 `demo_activity_versions`（`UNIQUE(activity_id, version)`）    |
 | `demo_audit_log`   | 只追加的操作审计                                                     |
 | `demo_balance_ledger` | 只追加的余额流水（DGR-003）：每笔金币变动一行                     |
+| `demo_mail_recipients` | 逐收件人发放凭据（DGR-005），键 (task, player)                  |
 | `demo_meta`        | 种子标记与 report 运行序列                                           |
 
 协议（每个变更 handler，单事务）：
@@ -224,7 +229,11 @@ demo-game 内置确定性故障注入面，供平台侧重试 / 幂等 / 未知�
 7. 余额流水覆盖两条充值路径与种子引导。`player.mail` 只记录操作（无投递、无入账），
    邮件补偿不产生流水行；也没有独立扣减契约——`player.recharge` 的负数 `amount` 即扣减路径，
    记负 `change`。
-8. games.json bootstrap 默认仍跳过非空 games 表；设置 `auth.gamesSeedReconcile: true` 后按启动
+8. 逐收件人邮件初始为空：种子任务只带旧式聚合数，首次 `mail_task.send` 才落凭据行
+   （会重新尝试完整目标解析——旧聚合数不带逐玩家身份）。`order` 收件范围解析为空
+   （demo 订单行没有玩家 ID）；`pending_approval` 补偿任务允许 `send`：demo 不建模审批流转，
+   双人闸门留在平台侧。
+9. games.json bootstrap 默认仍跳过非空 games 表；设置 `auth.gamesSeedReconcile: true` 后按启动
    幂等补种缺失的烘焙条目（已存在的游戏绝不修改；被刻意删除的烘焙条目重启会被重建，在意此语义时
    保持开关关闭）。dashboard 手建 scope 已支持显式连字符 gameId（GAME-013）；名称派生的回落路径
    仍把 `-` 归一成 `_`。

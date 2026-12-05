@@ -25,6 +25,7 @@ const (
 	opMailTaskCreate      opKey = "mail_task.create"
 	opMailTaskUpdate      opKey = "mail_task.update"
 	opMailTaskRetryFailed opKey = "mail_task.retry_failed"
+	opMailTaskSend        opKey = "mail_task.send"
 	opMailTaskCancel      opKey = "mail_task.cancel"
 	opBanCreate           opKey = "ban.create"
 	opBanUnban            opKey = "ban.unban"
@@ -132,14 +133,15 @@ func (s *Store) beginWriteLocked(op opKey, m map[string]any) (replay []byte, beg
 func (s *Store) commitWriteLocked(begun *begunTx, receipt []byte) error {
 	cur := s.snapshotLocked()
 	set := WriteSet{
-		Players:    cur.players,
-		Tasks:      cur.tasks,
-		Bans:       cur.bans,
-		Orders:     cur.orders,
-		Activities: cur.activities,
-		Audit:      cur.opRecords,
-		Ledger:     cur.ledger,
-		Meta:       s.metaLocked(),
+		Players:        cur.players,
+		Tasks:          cur.tasks,
+		Bans:           cur.bans,
+		Orders:         cur.orders,
+		Activities:     cur.activities,
+		Audit:          cur.opRecords,
+		MailRecipients: cur.mailRecipients,
+		Ledger:         cur.ledger,
+		Meta:           s.metaLocked(),
 	}
 	return s.backend.CommitOp(begun.key, receipt, set)
 }

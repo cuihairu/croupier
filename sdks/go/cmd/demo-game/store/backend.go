@@ -41,9 +41,7 @@ type IdemKey struct {
 type Backend interface {
 	// LoadAll restores committed state. Called once at construction before
 	// any concurrent access.
-	LoadAll() (players []Player, tasks []Task, bans []Ban, orders []Order,
-		activities []Activity, audit []OpRecord, ledger []BalanceEntry,
-		meta MetaState, err error)
+	LoadAll() (LoadedState, error)
 	// BeginOp inserts a pending idempotency row, or arbitrates an existing
 	// one (replay committed receipts, reject fingerprint conflicts, release
 	// stale pending rows from crashed attempts).

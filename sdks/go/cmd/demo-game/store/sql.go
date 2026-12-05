@@ -16,96 +16,109 @@ type sqlBackend struct {
 	db *gorm.DB
 }
 
-func (b *sqlBackend) LoadAll() ([]Player, []Task, []Ban, []Order, []Activity, []OpRecord, []BalanceEntry, MetaState, error) {
+func (b *sqlBackend) LoadAll() (LoadedState, error) {
+	var loaded LoadedState
+
 	var playerRows []demoPlayerRow
 	if err := b.db.Find(&playerRows).Error; err != nil {
-		return nil, nil, nil, nil, nil, nil, nil, MetaState{}, err
+		return LoadedState{}, err
 	}
-	players := make([]Player, 0, len(playerRows))
+	loaded.Players = make([]Player, 0, len(playerRows))
 	for _, r := range playerRows {
-		players = append(players, r.record())
+		loaded.Players = append(loaded.Players, r.record())
 	}
 
 	var taskRows []demoTaskRow
 	if err := b.db.Find(&taskRows).Error; err != nil {
-		return nil, nil, nil, nil, nil, nil, nil, MetaState{}, err
+		return LoadedState{}, err
 	}
-	tasks := make([]Task, 0, len(taskRows))
+	loaded.Tasks = make([]Task, 0, len(taskRows))
 	for _, r := range taskRows {
 		rec, err := r.record()
 		if err != nil {
-			return nil, nil, nil, nil, nil, nil, nil, MetaState{}, err
+			return LoadedState{}, err
 		}
-		tasks = append(tasks, rec)
+		loaded.Tasks = append(loaded.Tasks, rec)
 	}
 
 	var banRows []demoBanRow
 	if err := b.db.Find(&banRows).Error; err != nil {
-		return nil, nil, nil, nil, nil, nil, nil, MetaState{}, err
+		return LoadedState{}, err
 	}
-	bans := make([]Ban, 0, len(banRows))
+	loaded.Bans = make([]Ban, 0, len(banRows))
 	for _, r := range banRows {
-		bans = append(bans, r.record())
+		loaded.Bans = append(loaded.Bans, r.record())
 	}
 
 	var orderRows []demoOrderRow
 	if err := b.db.Find(&orderRows).Error; err != nil {
-		return nil, nil, nil, nil, nil, nil, nil, MetaState{}, err
+		return LoadedState{}, err
 	}
-	orders := make([]Order, 0, len(orderRows))
+	loaded.Orders = make([]Order, 0, len(orderRows))
 	for _, r := range orderRows {
-		orders = append(orders, r.record())
+		loaded.Orders = append(loaded.Orders, r.record())
 	}
 
 	var activityRows []demoActivityRow
 	if err := b.db.Find(&activityRows).Error; err != nil {
-		return nil, nil, nil, nil, nil, nil, nil, MetaState{}, err
+		return LoadedState{}, err
 	}
 	var versionRows []demoActivityVersionRow
 	if err := b.db.Order("activity_id, version").Find(&versionRows).Error; err != nil {
-		return nil, nil, nil, nil, nil, nil, nil, MetaState{}, err
+		return LoadedState{}, err
 	}
 	versionsByActivity := map[string][]demoActivityVersionRow{}
 	for _, r := range versionRows {
 		versionsByActivity[r.ActivityID] = append(versionsByActivity[r.ActivityID], r)
 	}
-	activities := make([]Activity, 0, len(activityRows))
+	loaded.Activities = make([]Activity, 0, len(activityRows))
 	for _, r := range activityRows {
-		activities = append(activities, r.record(versionsByActivity[r.ID]))
+		loaded.Activities = append(loaded.Activities, r.record(versionsByActivity[r.ID]))
 	}
 
 	var auditRows []demoAuditRow
 	if err := b.db.Order("seq").Find(&auditRows).Error; err != nil {
-		return nil, nil, nil, nil, nil, nil, nil, MetaState{}, err
+		return LoadedState{}, err
 	}
-	audit := make([]OpRecord, 0, len(auditRows))
+	loaded.Audit = make([]OpRecord, 0, len(auditRows))
 	for _, r := range auditRows {
-		audit = append(audit, r.record())
+		loaded.Audit = append(loaded.Audit, r.record())
+	}
+
+	// Recipient rows reload in stable (task, player) order; the in-memory
+	// list mirrors it (rows mutate in place, never reorder).
+	var recipientRows []demoMailRecipientRow
+	if err := b.db.Order("task_id, player_id").Find(&recipientRows).Error; err != nil {
+		return LoadedState{}, err
+	}
+	loaded.MailRecipients = make([]MailRecipient, 0, len(recipientRows))
+	for _, r := range recipientRows {
+		loaded.MailRecipients = append(loaded.MailRecipients, r.record())
 	}
 
 	// Ledger reload is chronological (seq order = insertion order), matching
 	// the in-memory append order.
 	var ledgerRows []demoBalanceEntryRow
 	if err := b.db.Order("seq").Find(&ledgerRows).Error; err != nil {
-		return nil, nil, nil, nil, nil, nil, nil, MetaState{}, err
+		return LoadedState{}, err
 	}
-	ledger := make([]BalanceEntry, 0, len(ledgerRows))
+	loaded.Ledger = make([]BalanceEntry, 0, len(ledgerRows))
 	for _, r := range ledgerRows {
-		ledger = append(ledger, r.record())
+		loaded.Ledger = append(loaded.Ledger, r.record())
 	}
 
 	var metas []demoMetaRow
 	// Find (not First) so an empty meta table on first boot is not logged as
 	// a red "record not found" error.
 	if err := b.db.Where("id = ?", 1).Limit(1).Find(&metas).Error; err != nil {
-		return nil, nil, nil, nil, nil, nil, nil, MetaState{}, err
+		return LoadedState{}, err
 	}
 	meta := demoMetaRow{ID: 1}
 	if len(metas) > 0 {
 		meta = metas[0]
 	}
-	return players, tasks, bans, orders, activities, audit, ledger,
-		MetaState{SeedN: meta.SeedN, Seeded: meta.Seeded, ReportRunSeq: meta.ReportRunSeq}, nil
+	loaded.Meta = MetaState{SeedN: meta.SeedN, Seeded: meta.Seeded, ReportRunSeq: meta.ReportRunSeq}
+	return loaded, nil
 }
 
 func (b *sqlBackend) BeginOp(key IdemKey, fingerprint string) (BeginResult, error) {
@@ -228,6 +241,16 @@ func (b *sqlBackend) CommitOp(key IdemKey, receipt []byte, set WriteSet) error {
 			}
 		}
 
+		// Recipient rows are upserted in place (status transitions), so they
+		// follow the snapshot-diff upsert-and-prune shape like players.
+		recipientRows := make([]demoMailRecipientRow, 0, len(set.MailRecipients))
+		for _, r := range set.MailRecipients {
+			recipientRows = append(recipientRows, mailRecipientToRow(r))
+		}
+		if err := upsertAndPrune(tx, recipientRows, "row_id", func(r demoMailRecipientRow) string { return r.RowID }); err != nil {
+			return err
+		}
+
 		if err := tx.Clauses(clause.OnConflict{UpdateAll: true}).Create(&demoMetaRow{
 			ID: 1, SeedN: set.Meta.SeedN, Seeded: set.Meta.Seeded, ReportRunSeq: set.Meta.ReportRunSeq,
 		}).Error; err != nil {
@@ -267,7 +290,7 @@ func (b *sqlBackend) WipeAll() error {
 		for _, model := range []any{
 			&demoPlayerRow{}, &demoTaskRow{}, &demoBanRow{}, &demoOrderRow{},
 			&demoActivityRow{}, &demoActivityVersionRow{}, &demoAuditRow{},
-			&demoBalanceEntryRow{}, &demoIdemRow{}, &demoMetaRow{},
+			&demoBalanceEntryRow{}, &demoMailRecipientRow{}, &demoIdemRow{}, &demoMetaRow{},
 		} {
 			if err := tx.Session(&gorm.Session{AllowGlobalUpdate: true}).Delete(model).Error; err != nil {
 				return err
