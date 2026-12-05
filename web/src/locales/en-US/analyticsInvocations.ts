@@ -1,4 +1,4 @@
-// pages.analyticsInvocations.* — Analytics/Invocations 补充键
+// pages.analyticsInvocations.* - Analytics/Invocations supplementary keys
 export default {
   'pages.analyticsInvocations.card.invocationDetail': 'Invocation Details',
   'pages.analyticsInvocations.card.topFunctions': 'Top Functions',
