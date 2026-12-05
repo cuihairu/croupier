@@ -28,12 +28,12 @@ export type AuditListResponse = {
 // View-model DTO used by current pages. Transport normalization must stay in services/api.
 export type AuditEvent = {
   /**
-   * 服务端分配的唯一事件 ID（`audit_<ts>_<rand>`）。
+   * The unique event ID assigned by the server (`audit_<ts>_<rand>`).
    *
-   * 列表 rowKey 的首选：审计链上的 `hash` 在部分部署里并不回填（实测
-   * `/api/v1/audit` 返回的 19 条记录 `hash` 全为空），若拿它当 rowKey，
-   * 整页所有行 key 相同，React 会报 "two children with the same key"，
-   * 且可能导致行被重复/漏渲染（docs/BUGS.md BUG-011）。
+   * First choice for the list rowKey: the audit-chain `hash` is not backfilled in some deployments (observed:
+   * all 19 records returned by `/api/v1/audit` had an empty `hash`); using it as the rowKey makes
+   * every row key on the page identical, and React reports "two children with the same key",
+   * possibly rendering rows duplicated or skipped (docs/BUGS.md BUG-011).
    */
   id: string;
   time: string;
@@ -108,12 +108,12 @@ export async function listAudit(params?: {
 }
 
 /**
- * 审计列表的 antd `rowKey`。
+ * The antd `rowKey` of the audit list.
  *
- * 优先用服务端唯一 `id`；缺失时退回审计链 `hash`。两者都不回填的部署里，
- * 再用 `time+actor+kind+target` 组合，最后退到行序号，保证同一页内 key 唯一
- * ——重复 key 会让 React 报 "two children with the same key"，并可能重复/漏渲染行
- * （docs/BUGS.md BUG-011）。
+ * Prefer the server-unique `id`; fall back to the audit-chain `hash` when missing. On deployments where neither is backfilled,
+ * use the `time+actor+kind+target` combination next, then the row index as the last resort, keeping keys unique within one page
+ * duplicated keys make React report "two children with the same key" and can render rows duplicated or skipped
+ * (docs/BUGS.md BUG-011).
  */
 export function auditRowKey(event: AuditEvent, index?: number): string {
   if (event.id) return event.id;
