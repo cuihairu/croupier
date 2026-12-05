@@ -1,14 +1,14 @@
 /**
- * 出站安全与限制卡（账号安全 Tab 第二卡，OPEN-ISSUES #56）。
+ * The outbound security and limits card (the second card of the account security tab, OPEN-ISSUES #56).
  *
- * sec.* 四键：允许端口清单 / 允许 IP/CIDR 清单 / 域名后缀白名单 /
- * SSRF 保护开关。清单为空 = 不限（清除覆盖即回不限）；保存即热生效
- * （外呼前每次读 L3 快照）。
+ * Four sec.* keys: the allowed-port list / the allowed IP/CIDR list / the domain-suffix whitelist /
+ * the SSRF protection switch. An empty list = unrestricted (clearing the override returns to unrestricted);
+ * saving takes effect hot (the L3 snapshot is read before each outbound call).
  *
- * 边界（诚实）：守卫只作用于用户可配置 URL 的出站 HTTP——通知 webhook
- * （钉钉/飞书/企微/通用）与「检查更新」拉取；agent/DB/SDK 通道不经过
- * 守卫。默认全关零行为变更。SSRF 保护同时做静态解析校验与真实连接前
- * 复核（消除 DNS TOCTOU）。
+ * Honest boundary: the guard only covers outbound HTTP where the URL is user-configurable -- notification
+ * webhooks (DingTalk/Feishu/WeCom/generic) and the "check for updates" fetch; the agent/DB/SDK channels
+ * bypass the guard. Everything defaults to off, zero behavior change. SSRF protection does both a static
+ * parse validation and a re-check right before the real connection (removing the DNS TOCTOU).
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, Card, Form, Input, Space, Switch, Typography } from 'antd';
@@ -67,7 +67,7 @@ const LIST_FIELDS: {
 export default function OutboundSecurityCard() {
   const { message } = App.useApp();
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用；经 ref 转发保持回调依赖稳定
+  // Under the test mock useIntl returns a new reference on every render; forwarding through a ref keeps the callback deps stable
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const [form] = Form.useForm();
@@ -110,7 +110,7 @@ export default function OutboundSecurityCard() {
     try {
       const trimmed = typeof value === 'string' ? value.trim() : '';
       if (trimmed === '') {
-        // 空值 = 清除覆盖（回「不限」语义）。
+        // An empty value = clear the override (back to the "unrestricted" semantic).
         await clearSiteSetting(key);
       } else {
         await setSiteSetting(key, trimmed);
@@ -143,7 +143,7 @@ export default function OutboundSecurityCard() {
       if (next) {
         await setSiteSetting('sec.ssrfProtection', true);
       } else {
-        // 关闭 = 清除覆盖回默认（不拦截）。
+        // Off = clear the override back to the default (no interception).
         await clearSiteSetting('sec.ssrfProtection');
       }
       setSsrfProtection(next);

@@ -12,7 +12,7 @@ import { extractErrorMessage } from '@/utils/errors';
 
 const { Text } = Typography;
 
-/** 展示文案经 intl 解析（key 是 L3 设置键，行为契约不迁移） */
+/** Display copy is resolved via intl (key is the L3 setting key; the behavioral contract does not migrate) */
 type FieldMsg = { id: string; defaultMessage: string };
 
 const FIELDS: Record<
@@ -60,8 +60,8 @@ const FIELDS: Record<
 export default function ObservabilityTab() {
   const { message } = App.useApp();
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，直接进 useCallback 依赖会让请求
-  // effect 无限重建；经 ref 转发后回调依赖稳定，执行时仍读取最新实例
+  // Under the test mock useIntl returns a new reference on every render; putting it straight into useCallback's deps
+  // would rebuild the request effect endlessly; forwarded through a ref the callback deps stay stable while still reading the latest instance
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const [form] = Form.useForm();
@@ -107,7 +107,7 @@ export default function ObservabilityTab() {
       if (value) {
         await setSiteSetting(meta.key, value);
       } else {
-        // 空值 = 清除覆盖，恢复跟随环境变量/默认。
+        // An empty value = clear the override and follow the env var/default again.
         await clearSiteSetting(meta.key);
       }
       message.success(
