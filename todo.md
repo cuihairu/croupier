@@ -657,9 +657,12 @@
   - 完成证据：~/workspaces/evidence/dgr007-templates/{e2e-run.log,test-output.txt}（scripts/e2e/demo-game.sh 39 passed / 0 failed：五模板 PUT draft→publish→console 快照逐页断言 binding 数与本地化标题，四模板 list binding 执行；web 9 套件 48 用例绿——四 fixture 漂移锁、四模板 ResourcePageRenderer 渲染、模板组件套件；tsc 0 错误；docs 双树构建通过）。
   - 已知边界：E2E 里只有 player-manage 跑写动作（create/detail 权威回读），四模板只执行 list binding，写动作由单测层覆盖；发布过程暴露并修复两处模板-契约漂移（ban createForm durationHours 改 integer；activity createForm 去 startAt/endAt——契约只收 name/type/timezone，服务端默认创建时刻，防静默忽略字段）。
 
-- [ ] **DGR-008 · P2 · 实现 · 分析事件真实发射（DATA-002 靶场）**
+- [x] **DGR-008 · P2 · 实现 · 分析事件真实发射（DATA-002 靶场）**
   - 依赖：—。交付与验收：`events/emitter.go` 现为编译壳——接通真实发射：login/pay/activity 业务节点经 HMAC（`ANALYTICS_INGEST_ENDPOINT`/`ANALYTICS_INGEST_SECRET`）向摄取端点发事件，失败有界重试且不阻塞业务主链；验收=本地起 ingest receiver，login/pay/activity 各触发一条事件且签名校验通过，端点不可达时业务操作不受影响。
   - 落位：`events/emitter.go` 补 Emit 调用点（store 写路径埋点）+ 有界重试。
+  - 状态/条件：LOCAL VERIFIED（2026-12-05，commit 6280745f2）。
+  - 完成证据：~/workspaces/evidence/dgr008-analytics/test-output.txt（events 3 用例 + store 4 用例新绿：HMAC 签名逐请求复算校验、login/pay/activity 各一条、player_pay 携带 operationId、seed/读路径零发射、死端点业务操作成功且 <2s、有界重试 3 次达成为止/超限静默丢弃/禁用即返回；全模块 `go test -race -count=1 ./...` 5 包全绿；docs 双树边界 5 重写 + vitepress 构建通过）。
+  - 已知边界：服务端 HMAC 摄取校验器仍是平台侧未来工作（平台 `/api/v1/analytics/ingest` 仍 admin-JWT 门禁，demo 发射的是该未来契约的客户端半边）；发射为后台尽力而为——3 次退避重试后静默丢弃，无死信队列；埋点仅 login/pay/activity 三节点，写路径其余函数不发射。
 
 - [ ] **DGR-009 · P2 · 实现 · 并发竞态靶场（PERF/GAME-010 靶场）**
   - 依赖：DGR-003（凭据表）。交付与验收：并发场景用例——同玩家并发充值 N 路（exactly-once 不多账）、同目标并发封禁/解封（状态机不撕裂）、跨连接读一致性（写后并发读返回一致的凭据视图）；验收=go test -race 下并发用例全绿 + 最终余额/凭据行数与期望精确相等。
