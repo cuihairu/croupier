@@ -1,5 +1,5 @@
-// pages.pageStudio.compiler.* — CompositeEditor 编译器（compile/decompile）诊断警告
-// 与 types（视图元数据/参数化候选属性标签）
+// pages.pageStudio.compiler.* -- diagnostic warnings of the CompositeEditor compiler (compile/decompile)
+// and types (view metadata / parameterization candidate attribute labels)
 export default {
   'pages.pageStudio.compiler.blocker.buttonAfterTable':
     '按钮「{title}」必须位于表格之后；已阻断保存：{location}',

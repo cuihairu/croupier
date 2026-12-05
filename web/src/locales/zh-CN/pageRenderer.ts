@@ -1,4 +1,4 @@
-// component.pageRenderer.* — Operation/Task/Report 渲染器与模板
+// component.pageRenderer.* -- the Operation/Task/Report renderers and templates
 export default {
   'component.pageRenderer.activityConfig.pageSubtitle':
     '业务模板 · 活动列表 / 配置版本 / 发布 / 回滚',
@@ -182,7 +182,7 @@ export default {
   'component.pageRenderer.compensationWizard.approval': '已提交审批，等待审批通过后执行',
   'component.pageRenderer.compensationWizard.error': '提交失败',
   'component.pageRenderer.compensationWizard.retry': '重新提交',
-  // GUX-011/012/013 标杆流程
+  // GUX-011/012/013 benchmark flows
   'component.pageRenderer.compensationWizard.option.mail': '邮件',
   'component.pageRenderer.compensationWizard.option.compensation': '补偿',
   'component.pageRenderer.compensationWizard.range.all': '全服',
