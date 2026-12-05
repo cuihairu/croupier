@@ -138,11 +138,11 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('setup-submit')));
     await tester.pumpAndSettle();
 
-    // 地址落盘（归一化去尾斜杠）+ 切登录页并预填。
+    // Address saved (normalization strips the trailing slash) + switch to login prefilled.
     expect((await store.load())?.serverUrl, 'http://gm.test');
     expect(find.byKey(const ValueKey('login-server')), findsOneWidget);
     expect(find.text('http://gm.test'), findsOneWidget);
-    // 探测请求确实打向用户输入的地址（host 生效）。
+    // The probe really targets the address the user typed (host in effect).
     expect(adapter.lastRequest?.uri.host, 'gm.test');
   });
 }

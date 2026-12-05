@@ -56,7 +56,7 @@ void main() {
         scopePutBody = adapter.lastBody ?? '';
         return jsonResponse(200, {'ok': true});
       }
-      // MainShell 挂载后审批域请求：给合法空数据，避免噪音
+      // Approvals-domain request after MainShell mounts: serve valid empty data to cut noise
       if (path == '/api/v1/approvals/') {
         return jsonResponse(200, {'approvals': <Object>[], 'total': 0});
       }
@@ -73,7 +73,7 @@ void main() {
       ),
     );
     await pumpApp(tester);
-    // load() 已预选第一个可用 (game, env)：lastGameId 为空 → demo/dev
+    // load() preselected the first available (game, env): lastGameId empty -> demo/dev
     expect(find.text('demo / dev'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('scope-switcher')));
@@ -83,8 +83,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('scope-env-demo-prod')));
     await tester.pumpAndSettle();
 
-    // 弹层关闭，顶栏展示新 scope；PUT body 正确（捕获变量，lastRequest 已被
-    // 后续审批域请求覆盖）
+    // Sheet closed, top bar shows the new scope; PUT body correct (captured variable; lastRequest was overwritten
+    // by later approvals-domain requests)
     expect(find.byKey(const ValueKey('scope-env-demo-prod')), findsNothing);
     expect(find.text('demo / prod'), findsOneWidget);
     expect(scopePutBody, contains('"env":"prod"'));
@@ -102,7 +102,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('scope-switcher')));
     await tester.pumpAndSettle();
 
-    // 弹层与底层审批列表同走 500，两处都展示服务端 message
+    // The sheet and the underlying approvals list both get 500; both show the server message
     expect(find.text('服务不可用'), findsWidgets);
     expect(find.text('重试'), findsWidgets);
   });

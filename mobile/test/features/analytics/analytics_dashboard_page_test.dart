@@ -224,8 +224,8 @@ void main() {
       ],
     };
 
-    // 受控作用域控制器：只驱动 selected 变化（AUD-003 的缺陷在 analytics 对
-    // scope 变化的反应，不测 ScopeController 的持久化面）。
+    // Controlled scope controller: only drives selected changes (the AUD-003 defect lives in
+    // analytics reacting to scope changes; ScopeController's persistence face is not tested here).
     late _ScopeStub scopeCtrl;
     Future<ProviderContainer> pumpWithScope(
       WidgetTester tester,
@@ -251,7 +251,7 @@ void main() {
           child: const MaterialApp(home: AnalyticsDashboardPage()),
         ),
       );
-      // settle=false：请求挂起时转圈动画会令 pumpAndSettle 永不返回。
+      // settle=false: the pending request's spinner would keep pumpAndSettle from ever returning.
       if (settle) {
         await tester.pumpAndSettle();
       } else {
@@ -274,14 +274,14 @@ void main() {
         );
       });
 
-      expect(find.text('宏观大盘'), findsOneWidget); // demo 初始作用域
+      expect(find.text('宏观大盘'), findsOneWidget); // demo initial scope
 
       await (container.read(scopeControllerProvider.notifier) as _ScopeStub)
           .setSelected('demo2', 'prod');
       await tester.pumpAndSettle();
 
-      expect(find.text('宏观大盘'), findsNothing); // 旧作用域卡片已清
-      expect(find.text('玩家行为'), findsOneWidget); // 新作用域卡片
+      expect(find.text('宏观大盘'), findsNothing); // old scope cards cleared
+      expect(find.text('玩家行为'), findsOneWidget); // new scope cards
     });
 
     testWidgets('切换作用域后请求失败：显示错误与重试，不保留旧作用域卡片', (WidgetTester tester) async {
@@ -298,8 +298,8 @@ void main() {
           .setSelected('demo2', 'prod');
       await tester.pumpAndSettle();
 
-      expect(find.text('宏观大盘'), findsNothing); // 旧卡片不保留
-      expect(find.text('新作用域不可用'), findsOneWidget); // 错误 + 重试
+      expect(find.text('宏观大盘'), findsNothing); // old cards not retained
+      expect(find.text('新作用域不可用'), findsOneWidget); // error + retry
       expect(find.byKey(const ValueKey('analytics-retry')), findsOneWidget);
     });
 
@@ -310,34 +310,34 @@ void main() {
         final gameId = options.uri.queryParameters['gameId'];
         if (gameId == 'demo') {
           demoRequested = true;
-          return gate.future; // 旧作用域请求挂起
+          return gate.future; // old scope request pending
         }
         return jsonResponse(200, summaryBody('demo2', 'behavior'));
       }, settle: false);
 
-      expect(demoRequested, isTrue); // 初始 demo 请求已发出但挂起
+      expect(demoRequested, isTrue); // initial demo request sent but pending
       expect(
         find.byType(CircularProgressIndicator),
-        findsOneWidget, // 加载中，无卡片
+        findsOneWidget, // loading, no cards
       );
 
       await (container.read(scopeControllerProvider.notifier) as _ScopeStub)
           .setSelected('demo2', 'prod');
       await tester.pumpAndSettle();
-      expect(find.text('玩家行为'), findsOneWidget); // 新作用域已渲染
+      expect(find.text('玩家行为'), findsOneWidget); // new scope rendered
 
-      // 慢的旧作用域响应此刻才到达——必须被丢弃。
+      // the slow old-scope response arrives only now -> it must be dropped.
       gate.complete(jsonResponse(200, summaryBody('demo', 'overview')));
       await tester.pumpAndSettle();
 
-      expect(find.text('宏观大盘'), findsNothing); // 过期响应未覆盖
+      expect(find.text('宏观大盘'), findsNothing); // stale response did not overwrite
       expect(find.text('玩家行为'), findsOneWidget);
     });
   });
 }
 
-/// 仅用于测试：驱动 selected，同时按真实 select() 的口径更新会话
-/// （analytics 控制器从会话读取 scope），绕过 ScopeController 的网络持久化面。
+/// Test-only: drives selected and updates the session the same way real select() does
+/// (the analytics controller reads scope from the session), bypassing ScopeController's network persistence face.
 class _ScopeStub extends ScopeController {
   _ScopeStub(this._store);
 

@@ -144,8 +144,8 @@ void main() {
     await container.read(approvalsControllerProvider.notifier).refresh();
     expect(listCalls, 1);
 
-    // scope 切换（select 全链：PUT + 会话更新 + selected 变化）→ 列表自动重查。
-    // listen 回调触发的 refresh 是异步链，轮询等待完成。
+    // Scope switch (full select chain: PUT + session update + selected change) -> the list auto-requeries.
+    // The refresh triggered by the listen callback is an async chain; poll for completion.
     await container
         .read(scopeControllerProvider.notifier)
         .select('demo', 'prod');
@@ -188,19 +188,19 @@ void main() {
     final container = makeContainer();
     final notifier = container.read(approvalsControllerProvider.notifier);
 
-    await notifier.refresh(); // pending 第 1 页
-    final oldAppend = notifier.loadMore(); // 旧页 append 在途（门控挂起）
+    await notifier.refresh(); // pending page 1
+    final oldAppend = notifier.loadMore(); // old page append in flight (held by the gate)
     while (!oldSeen) {
       await Future<void>.delayed(const Duration(milliseconds: 1));
     }
 
-    // 旧 append 仍挂起时切筛选：新首页立即返回
+    // Switch filter while the old append is still pending: the new first page returns immediately
     await notifier.switchStatus('approved');
     var state = container.read(approvalsControllerProvider);
     expect(state.items.single.id, 'approved-1');
     expect(state.loading, isFalse);
 
-    oldAck.complete(); // 旧 append 此刻才迟到返回
+    oldAck.complete(); // the old append completes late, only now
     await oldAppend;
     state = container.read(approvalsControllerProvider);
     expect(state.items.single.id, 'approved-1', reason: '旧页不并入新筛选');
@@ -233,7 +233,7 @@ void main() {
     final container = makeContainer();
     final notifier = container.read(approvalsControllerProvider.notifier);
 
-    final oldFirst = notifier.refresh(); // pending 首页在途（门控挂起）
+    final oldFirst = notifier.refresh(); // pending first page in flight (held by the gate)
     while (!oldSeen) {
       await Future<void>.delayed(const Duration(milliseconds: 1));
     }
@@ -300,17 +300,17 @@ void main() {
     final container = makeContainer();
     final notifier = container.read(approvalsControllerProvider.notifier);
 
-    await notifier.refresh(); // demo 第 1 页
-    final oldAppend = notifier.loadMore(); // demo 第 2 页在途（门控挂起）
+    await notifier.refresh(); // demo page 1
+    final oldAppend = notifier.loadMore(); // demo page 2 in flight (held by the gate)
     while (!oldSeen) {
       await Future<void>.delayed(const Duration(milliseconds: 1));
     }
 
-    // 旧 append 仍挂起时切换作用域：联动 refresh 新首页立即返回
+    // Switch scope while the old append is still pending: the linked refresh's new first page returns immediately
     await container
         .read(scopeControllerProvider.notifier)
         .select('beta', 'prod');
-    // 联动 refresh 是异步链：轮询等待 beta 首页真正落地
+    // The linked refresh is an async chain: poll until beta's first page actually lands
     for (var i = 0; i < 200; i++) {
       final s = container.read(approvalsControllerProvider);
       if (s.items.isNotEmpty && s.items.first.id == 'beta-1') break;
@@ -376,12 +376,12 @@ void main() {
     final container = makeContainer();
     final notifier = container.read(approvalsControllerProvider.notifier);
 
-    final oldDesc = notifier.loadDescriptors(); // demo 描述符在途（门控挂起）
+    final oldDesc = notifier.loadDescriptors(); // demo descriptors in flight (held by the gate)
     while (!oldSeen) {
       await Future<void>.delayed(const Duration(milliseconds: 1));
     }
 
-    // 旧描述符仍挂起时切换作用域：联动 reloadDescriptors 按新 scope 重建
+    // Switch scope while the old descriptors are still pending: the linked reloadDescriptors rebuilds on the new scope
     await container
         .read(scopeControllerProvider.notifier)
         .select('beta', 'prod');

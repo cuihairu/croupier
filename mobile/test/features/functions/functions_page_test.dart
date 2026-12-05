@@ -125,12 +125,12 @@ void main() {
     await tester.pumpWidget(wrap(FunctionInvokePage(spec: kickSpec)));
     await tester.pumpAndSettle();
 
-    // 审批 banner + 表单字段存在。
+    // Approval banner + form fields present.
     expect(find.byKey(const ValueKey('approval-banner')), findsOneWidget);
     expect(find.byKey(const ValueKey('field-playerId')), findsOneWidget);
     expect(find.byKey(const ValueKey('field-reason')), findsOneWidget);
 
-    // 必填 playerId 空 → 校验拦截，不发请求。
+    // Empty required playerId -> validation blocks, no request sent.
     await tester.tap(find.byKey(const ValueKey('invoke-submit')));
     await tester.pumpAndSettle();
     expect(bodies, isEmpty);
@@ -187,7 +187,7 @@ void main() {
     await tester.pumpWidget(wrap(FunctionInvokePage(spec: asyncSpec)));
     await tester.pumpAndSettle();
 
-    // execution=task → 默认异步开。
+    // execution=task -> async on by default.
     await tester.tap(find.byKey(const ValueKey('invoke-submit')));
     await tester.pumpAndSettle();
 
@@ -195,7 +195,7 @@ void main() {
     expect(find.byKey(const ValueKey('task-card')), findsOneWidget);
     expect(find.textContaining('进度 40%'), findsOneWidget);
     expect(find.byKey(const ValueKey('task-cancel')), findsOneWidget);
-    // 清理挂起的轮询 timer，避免 pending timer 报错。
+    // Clean up the pending polling timer to avoid a pending-timer error.
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });

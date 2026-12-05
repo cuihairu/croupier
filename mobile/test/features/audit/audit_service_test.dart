@@ -74,7 +74,7 @@ void main() {
     expect(query?['ip'], '10.0.0.1');
     expect(query?['gameId'], 'demo');
     expect(query?.containsKey('start'), isFalse);
-    // audit 非 scoped：即便会话有 scope 也不注入 X-Game-ID 头。
+    // audit is not scoped: no X-Game-ID header is injected even when the session has a scope.
     expect(adapter.lastRequest?.headers.containsKey('X-Game-ID'), isFalse);
   });
 
@@ -86,7 +86,7 @@ void main() {
       end: DateTime(2026, 9, 30, 23, 59, 59),
     );
     final query = adapter.lastRequest?.uri.queryParameters;
-    // 本机时区不论 ±，必须带 offset 才能过服务端 time.Parse(RFC3339)。
+    // Whatever the local timezone offset sign, the offset must be present to pass the server's time.Parse(RFC3339).
     expect(
       query?['start'],
       matches(RegExp(r'^2026-09-01T00:00:00[+-]\d{2}:\d{2}$')),

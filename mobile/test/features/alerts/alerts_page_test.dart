@@ -68,7 +68,7 @@ void main() {
 
     expect(find.text('节点失联'), findsOneWidget);
     expect(find.textContaining('agent_offline'), findsOneWidget);
-    // 'critical' 同时出现在筛选芯片与卡片徽标；后者用卡片范围收窄断言。
+    // 'critical' appears in both the filter chip and the card badge; the latter asserts within the card scope.
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('alert-card-al-1')),
@@ -123,7 +123,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('alert-silence-al-1')));
     await tester.pumpAndSettle();
 
-    // duration 预填 60；reason 空时确认按钮不生效（弹窗不关）。
+    // duration prefilled to 60; with an empty reason the confirm button is a no-op (dialog stays open).
     expect(
       tester
           .widget<TextField>(find.byKey(const ValueKey('silence-duration')))

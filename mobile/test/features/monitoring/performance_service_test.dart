@@ -92,8 +92,8 @@ void main() {
         'content-type': <String>['text/html'],
       },
     );
-    // 200 + 非 JSON 体：dio 管线归一为无响应 ApiError(0)，
-    // 断言语义 = HTML 永远不会当快照渲染（形态校验兜底）。
+    // 200 + non-JSON body: dio's pipeline normalizes to a bodyless ApiError(0),
+    // the assertion means HTML never renders as a snapshot (shape validation as the backstop).
     try {
       await service.fetch();
       fail('should throw');

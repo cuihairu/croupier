@@ -21,7 +21,7 @@ void main() {
 
       await store.clear();
       final after = await store.load();
-      // 配置与凭据分层：token 清、地址留（登录页预填数据源）。
+      // Config and credentials are layered: token cleared, server URL kept (the login page's prefill source).
       expect(after?.token ?? '', isEmpty);
       expect(after?.serverUrl, 'https://gm.example.com');
     });
@@ -42,10 +42,10 @@ void main() {
       );
       await store.saveServerUrl('http://new.test');
       expect(await store.loadServerUrl(), 'http://new.test');
-      // saveServerUrl 只写地址，不清会话。
+      // saveServerUrl writes only the address and does not clear the session.
       expect((await store.load())?.token, 'jwt-1');
 
-      // 无会话块也可单独落地址（首启动向导形态：token 空块）。
+      // The address can be written even without a session block (first-run wizard shape: empty token block).
       final fresh = InMemorySessionStore();
       await fresh.saveServerUrl('https://gm.example.com');
       final block = await fresh.load();

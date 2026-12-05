@@ -4,9 +4,9 @@ import 'package:croupier_mobile/core/storage/session_store.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// 内存版 secure storage 平台：绕开 MethodChannel，在 VM 测试环境覆盖
-/// SecureSessionStore 全链（生产实现走 iOS Keychain / Android
-/// EncryptedSharedPreferences，无平台 mock 时这些行为不可达）。
+/// In-memory secure storage platform: bypasses MethodChannel so VM tests cover
+/// the whole SecureSessionStore chain (production uses iOS Keychain / Android
+/// EncryptedSharedPreferences, unreachable without a platform mock).
 class _FakeSecurePlatform extends FlutterSecureStoragePlatform {
   final Map<String, String> backing = {};
 
@@ -79,7 +79,7 @@ void main() {
     expect(platform.backing.containsKey(key), isTrue);
     final restored = await store.load();
     expect(restored, isNotNull);
-    // SessionData 无 == 重载，逐字段比对。
+    // SessionData has no == override; compare field by field.
     expect(restored!.token, 'jwt-x');
     expect(restored.gameId, 'demo');
     expect(restored.env, 'prod');
@@ -125,7 +125,7 @@ void main() {
     await store.clear();
     expect(platform.backing.containsKey(key), isFalse);
 
-    // 空地址块同样走删除分支。
+    // The empty-address block also takes the delete branch.
     platform.backing[key] = jsonEncode({'token': 't', 'serverUrl': '  '});
     await store.clear();
     expect(platform.backing.containsKey(key), isFalse);

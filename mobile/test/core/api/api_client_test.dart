@@ -88,8 +88,8 @@ void main() {
   });
 
   test('旧 token 的迟到 401：不清新会话、不回调（AUD-061）', () async {
-    // 请求发出时携带 jwt-1；响应到达前会话已刷新为 jwt-2（重登录/刷新）。
-    // 401 属旧请求旧 token：只结束原请求，新会话保留、不跳登录。
+    // The request went out with jwt-1; before its response arrived the session refreshed to jwt-2 (re-login/refresh).
+    // The 401 belongs to the old request and old token: only the original request ends; the new session stays and no login redirect.
     await store.save(const SessionData(token: 'jwt-1'));
     adapter.handler = (options, _) async {
       await store.save(const SessionData(token: 'jwt-2'));
@@ -104,8 +104,8 @@ void main() {
   });
 
   test('匿名旧请求的 401：不清请求期间新建立的会话（AUD-061）', () async {
-    // 请求发出时无会话（无 Authorization 头）；响应到达前用户已登录。
-    // 迟到 401 不得清掉刚建立的新会话。
+    // The request went out with no session (no Authorization header); the user logged in before its response arrived.
+    // The late 401 must not clear the freshly established new session.
     adapter.handler = (options, _) async {
       await store.save(const SessionData(token: 'jwt-new'));
       return jsonResponse(401, {'error': 'unauthorized', 'message': '未授权'});

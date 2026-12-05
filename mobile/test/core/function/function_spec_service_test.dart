@@ -9,7 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/fake_dio_adapter.dart';
 
-/// 非对象形态（裸数组/裸串）响应快捷构造：helpers 的 jsonResponse 只收 Map。
+/// Fast response builder for non-object shapes (bare array/bare string): the helpers' jsonResponse only accepts a Map.
 ResponseBody rawJson(Object? body) => ResponseBody.fromString(
   jsonEncode(body),
   200,
@@ -169,7 +169,7 @@ void main() {
       expect(localizedText({'zh-CN': '甲', 'en-US': 'A'}, '兜底'), '甲');
       expect(localizedText({'en-US': 'A'}, '兜底'), 'A');
       expect(localizedText({}, '兜底'), '兜底');
-      // 空串视为缺失
+      // Empty string counts as missing
       expect(localizedText({'zh-CN': '', 'en-US': 'A'}, '兜底'), 'A');
     });
 

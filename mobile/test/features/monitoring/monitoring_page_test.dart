@@ -87,7 +87,7 @@ void main() {
     adapter.handler = (options, _) => jsonResponse(200, okPayload);
     await pumpMonitoring(tester);
 
-    // disk 过载：徽标存在；cpu/memory 不过载：无徽标。
+    // disk overloaded: badge present; cpu/memory not overloaded: no badge.
     expect(find.byKey(const ValueKey('overload-磁盘')), findsOneWidget);
     expect(find.byKey(const ValueKey('overload-CPU')), findsNothing);
     expect(find.byKey(const ValueKey('overload-内存')), findsNothing);

@@ -10,7 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/fake_dio_adapter.dart';
 
-/// 等待目录刷新落定（loading=false）——测试内轮询上限 500ms。
+/// Waits for the catalog refresh to settle (loading=false) -> in-test poll cap 500ms.
 Future<FunctionsState> waitCatalogLoaded(ProviderContainer container) async {
   for (var i = 0; i < 500; i++) {
     final s = container.read(functionsControllerProvider);
@@ -125,7 +125,7 @@ void main() {
       'demo.only',
     );
 
-    // 切换作用域 → 监听器触发清目录 + 新查询
+    // Scope switch -> the listener clears the catalog and issues a new query
     await container
         .read(scopeControllerProvider.notifier)
         .select('beta', 'prod');
@@ -166,12 +166,12 @@ void main() {
       });
     };
     final notifier = container.read(functionsControllerProvider.notifier);
-    final oldRefresh = notifier.refresh(); // A 请求在途（被门控挂起）
+    final oldRefresh = notifier.refresh(); // request A in flight (held by the gate)
     while (!oldSeen) {
       await Future<void>.delayed(const Duration(milliseconds: 1));
     }
 
-    // 旧请求仍在途时切换作用域：不被阻塞，新查询照发
+    // Switch scope while the old request is still in flight: not blocked, the new query goes out
     await container
         .read(scopeControllerProvider.notifier)
         .select('beta', 'prod');
@@ -180,7 +180,7 @@ void main() {
     expect(state.loading, isFalse);
     expect(state.error, isNull);
 
-    oldAck.complete(); // 旧 A 请求此刻才迟到完成
+    oldAck.complete(); // the old request A completes late, only now
     await oldRefresh;
     final after = container.read(functionsControllerProvider);
     expect(after.specs.single.id, 'beta.only', reason: '迟到旧目录不回灌');
@@ -370,12 +370,12 @@ void main() {
       functionId: 'task-a',
       payload: const {},
       mode: 'async',
-    ); // A 首拉在途（门控挂起）
+    ); // first pull in flight (held by the gate)
     while (!oldSeen) {
       await Future<void>.delayed(const Duration(milliseconds: 1));
     }
 
-    // 切到新任务 B：换代使 A 的在途轮询失效
+    // Switch to new task B: the generation change invalidates A's in-flight polling
     await notifier.invoke(
       functionId: 'task-b',
       payload: const {},
@@ -385,13 +385,13 @@ void main() {
     expect(state.task?.id, 'task-b');
     expect(state.taskRunning, isTrue);
 
-    oldAck.complete(); // 旧任务 A 的终态此刻迟到
+    oldAck.complete(); // old task A's terminal state arrives late, only now
     await invA;
     state = container.read(functionsControllerProvider);
     expect(state.task?.id, 'task-b', reason: '旧任务终态不覆盖当前任务');
     expect(state.taskRunning, isTrue, reason: '旧终态不停当前任务轮询');
 
-    // 当前任务轮询仍可用：手动刷新照常发请求
+    // The current task's polling still works: manual refresh sends requests as usual
     await notifier.refreshTask();
     expect(bDetailCalls, greaterThanOrEqualTo(2));
     notifier.clearResult();
@@ -422,12 +422,12 @@ void main() {
       functionId: 'task-x',
       payload: const {},
       mode: 'async',
-    ); // 首拉在途（门控挂起）
+    ); // first pull in flight (held by the gate)
     while (!seen) {
       await Future<void>.delayed(const Duration(milliseconds: 1));
     }
 
-    // 在途期间多个 tick / 手动刷新：不叠加请求
+    // Multiple ticks / manual refreshes while in flight: requests do not stack
     await notifier.refreshTask();
     await notifier.refreshTask();
     expect(detailCalls, 1, reason: '在途轮询期间同代次不叠加请求');
@@ -436,7 +436,7 @@ void main() {
     await inv;
     expect(detailCalls, 1);
 
-    // 上一轮已返回：新轮询照常发出
+    // The previous round already returned: the new poll goes out as usual
     await notifier.refreshTask();
     expect(detailCalls, 2);
     notifier.clearResult();
@@ -488,19 +488,19 @@ void main() {
       functionId: 'task-a',
       payload: const {},
       mode: 'async',
-    ); // 首拉在途（门控挂起）
+    ); // first pull in flight (held by the gate)
     while (!oldSeen) {
       await Future<void>.delayed(const Duration(milliseconds: 1));
     }
     expect(container.read(functionsControllerProvider).task?.id, 'task-a');
 
-    // 切作用域：任务属旧作用域，联动失效（清任务 + 停定时器 + 换代）
+    // Scope switch: the task belongs to the old scope, linked invalidation (clear task + stop timer + generation change)
     await container
         .read(scopeControllerProvider.notifier)
         .select('beta', 'prod');
     expect(container.read(functionsControllerProvider).task, isNull);
 
-    oldAck.complete(); // 旧任务终态此刻迟到
+    oldAck.complete(); // the old task's terminal state arrives late, only now
     await inv;
     expect(
       container.read(functionsControllerProvider).task,

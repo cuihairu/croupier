@@ -47,7 +47,7 @@ void main() {
     expect(adapter.lastRequest?.headers['X-Game-ID'], 'demo');
     final body = adapter.lastBody!;
     expect(body, contains('"playerId":42'));
-    // 默认省略 route/mode，不污染 body。
+    // route/mode omitted by default, keeping the body clean.
     expect(body, isNot(contains('"route"')));
     expect(body, isNot(contains('"mode"')));
     expect(result.isTask, isFalse);

@@ -105,7 +105,7 @@ void main() {
 
     await container.read(scopeControllerProvider.notifier).load();
 
-    // 持久化会话与界面预选一致：后续请求头不再使用已失效的旧 scope
+    // The persisted session matches the UI preselection: later request headers no longer use the stale old scope
     final session = await store.load();
     expect(session?.gameId, 'demo');
     expect(session?.env, 'dev');
@@ -130,7 +130,7 @@ void main() {
     );
     await container.read(scopeControllerProvider.notifier).load();
 
-    // 用请求替身核对：load 落默认后，scoped 请求头 = 界面预选 (demo/dev)
+    // Verify with a request stand-in: after load lands the default, the scoped request header = UI preselection (demo/dev)
     await container
         .read(apiClientFactoryProvider)('http://gm.test')
         .get<Map<String, Object?>>('/api/v1/approvals/');
@@ -230,10 +230,10 @@ void main() {
     );
     final notifier = container.read(scopeControllerProvider.notifier);
 
-    final oldSwitch = notifier.select('demo', 'prod'); // 旧切换在途（门控）
-    await notifier.select('beta', 'prod'); // 新切换立即完成并写回
+    final oldSwitch = notifier.select('demo', 'prod'); // old switch in flight (gated)
+    await notifier.select('beta', 'prod'); // the new switch completes immediately and writes back
 
-    oldAck.complete(); // 旧切换此刻才迟到完成
+    oldAck.complete(); // the old switch completes late, only now
     await oldSwitch;
 
     final state = container.read(scopeControllerProvider);
@@ -261,8 +261,8 @@ void main() {
     );
     final notifier = container.read(scopeControllerProvider.notifier);
 
-    final oldSwitch = notifier.select('demo', 'prod'); // 在途（门控）
-    await store.clear(); // 登出：会话清空（仅保留 serverUrl）
+    final oldSwitch = notifier.select('demo', 'prod'); // in flight (gated)
+    await store.clear(); // Logout: session cleared (only serverUrl kept)
     oldAck.complete();
     await oldSwitch;
 
@@ -290,8 +290,8 @@ void main() {
     );
     final notifier = container.read(scopeControllerProvider.notifier);
 
-    final oldSwitch = notifier.select('demo', 'prod'); // 在途（门控）
-    // 切换服务器：新会话（新地址 + 新 token + 各自 scope）落存储
+    final oldSwitch = notifier.select('demo', 'prod'); // in flight (gated)
+    // Server switch: the new session (new address + new token + its own scope) lands in storage
     await store.save(
       const SessionData(
         token: 'jwt2',

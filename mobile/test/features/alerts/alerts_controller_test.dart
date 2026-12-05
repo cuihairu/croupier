@@ -103,7 +103,7 @@ void main() {
         .read(alertsControllerProvider.notifier)
         .silence('al-1', durationMinutes: 30, reason: '维护');
     expect(posts.single.path, '/api/v1/alerts/al-1/silence');
-    // 静默后触发列表刷新。
+    // Triggers a list refresh after the silence window.
     expect(container.read(alertsControllerProvider).items, hasLength(1));
   });
 

@@ -105,7 +105,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('approve-btn')));
     await tester.pumpAndSettle();
 
-    // approve 后详情自动刷新，lastRequest 已被 GET 覆盖，用捕获变量断言
+    // After approve the detail auto-refreshes; lastRequest was overwritten by the GET, so assert via the captured variable
     expect(approveCalled, '/api/v1/approvals/a1/approve');
     expect(find.text('approved'), findsOneWidget);
     expect(
@@ -135,7 +135,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('reject-btn')));
     await tester.pumpAndSettle();
 
-    // reason 为空时确认按钮不关闭对话框
+    // With an empty reason the confirm button does not close the dialog
     await tester.tap(find.byKey(const ValueKey('reject-confirm')));
     await tester.pump();
     expect(find.byKey(const ValueKey('reject-reason')), findsOneWidget);
@@ -184,7 +184,7 @@ void main() {
       final path = options.uri.path;
       if (path == '/api/v1/approvals/a1/approve') {
         approveCalls += 1;
-        // raw 是 dio 出站 JSON 字节流，解码后断言 otp 字段
+        // raw is dio's outbound JSON byte stream; decode it and assert the otp field
         otpBodies.add(_extractOtp(rawBodyString(raw)));
         if (approveCalls == 1) {
           return jsonResponse(403, {
@@ -207,7 +207,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('approve-btn')));
     await tester.pumpAndSettle();
 
-    // 首次无码 → 403 → 弹动态码输入
+    // First pass without a code -> 403 -> dynamic code prompt
     expect(otpBodies.first, isNull);
     expect(find.byKey(const ValueKey('otp-input')), findsOneWidget);
 
@@ -291,7 +291,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('otp-confirm')));
     await tester.pumpAndSettle();
 
-    // 弹窗重现（otp_invalid 后 _promptOtp 会重新弹出输入框）
+    // Dialog reappears (after otp_invalid, _promptOtp prompts again)
     expect(find.byKey(const ValueKey('otp-input')), findsOneWidget);
 
     await tester.enterText(find.byKey(const ValueKey('otp-input')), '123456');
@@ -303,7 +303,7 @@ void main() {
   });
 }
 
-/// 从 dio 出站 body 原始字节解 JSON 取 otp 字段（无码请求为空 → null）。
+/// Decodes the dio outbound body's raw bytes as JSON and takes the otp field (empty for code-less requests -> null).
 String? _extractOtp(String? body) {
   if (body == null || body.isEmpty) return null;
   final match = RegExp('"otp"\\s*:\\s*"([^"]+)"').firstMatch(body);

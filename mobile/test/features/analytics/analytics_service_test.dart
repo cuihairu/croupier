@@ -111,7 +111,7 @@ void main() {
   });
 
   test('query 不同窗口产生不同请求体', () async {
-    // 窗口语义（DATA-029）：不同 timeRange 必须在 wire 上可区分。
+    // Window semantics (DATA-029): different timeRange values must be distinguishable on the wire.
     adapter.handler = (options, _) => jsonResponse(200, {
       'domain': 'behavior',
       'data': {'topActions': []},

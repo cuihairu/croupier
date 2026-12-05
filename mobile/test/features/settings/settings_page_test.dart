@@ -27,8 +27,8 @@ void main() {
         overrides: [
           sessionStoreProvider.overrideWithValue(store),
           pendingServerUrlProvider.overrideWith((ref) => null),
-          // 更换地址流程会做连通探测（GET /api/v1/public/site），
-          // 必须落到 fake adapter（否则真 HttpClient 被 test binding 拦 400）。
+          // The address change flow runs a connectivity probe (GET /api/v1/public/site),
+          // which must land on the fake adapter (the real HttpClient gets intercepted by the test binding with 400).
           apiClientFactoryProvider.overrideWithValue((baseUrl) {
             final client = ApiClient.create(
               baseUrl: baseUrl,
@@ -41,7 +41,7 @@ void main() {
         child: Consumer(
           builder: (context, ref, _) {
             captured = ProviderScope.containerOf(context);
-            // Scaffold 提供 Material 祖先（MainShell 真实宿主形态）
+            // Scaffold provides the Material ancestor (the real MainShell host shape)
             return const MaterialApp(home: Scaffold(body: SettingsPage()));
           },
         ),
@@ -99,7 +99,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('settings-server-save')));
     await tester.pumpAndSettle();
 
-    // 探测打向新地址；归一化去尾斜杠落盘。
+    // The probe targets the new address; normalization strips the trailing slash before saving.
     expect(probedUrls.single.host, 'new.test');
     final after = await store.load();
     expect(after?.token ?? '', isEmpty);
@@ -130,7 +130,7 @@ void main() {
 
     expect(find.byKey(const ValueKey('settings-server-error')), findsOneWidget);
     expect(find.text('服务不可用'), findsOneWidget);
-    // 对话框未关闭、会话与地址原样。
+    // Dialog not closed; session and address untouched.
     expect(find.byKey(const ValueKey('settings-server-save')), findsOneWidget);
     final after = await store.load();
     expect(after?.token, 'jwt');

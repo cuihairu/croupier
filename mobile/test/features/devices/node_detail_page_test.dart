@@ -84,7 +84,7 @@ void main() {
     expect(find.textContaining('12.5%'), findsOneWidget);
     expect(find.textContaining('1KB'), findsWidgets);
 
-    // 函数卡在测试视口外（ListView 惰性构建），滚动到可见再断言。
+    // The function card sits outside the test viewport (ListView builds lazily); scroll it into view before asserting.
     await tester.scrollUntilVisible(
       find.text('函数清单请在 Web 端查看'),
       200,

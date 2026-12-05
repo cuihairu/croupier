@@ -150,7 +150,7 @@ void main() {
     };
     final notifier = container.read(auditControllerProvider.notifier);
     final inFlight = notifier.refresh();
-    // 轮询等 refresh 进入 loading 态（state 先于 dio 适配器到达而置位）。
+    // Poll until refresh enters the loading state (the state flips before dio's adapter sees the request).
     for (
       var i = 0;
       i < 200 && !container.read(auditControllerProvider).loading;
@@ -160,7 +160,7 @@ void main() {
     }
     expect(container.read(auditControllerProvider).loading, isTrue);
     await notifier.loadMore();
-    // 等首个请求抵达假适配器（挂起在 gate）。
+    // Wait for the first request to reach the fake adapter (pending at the gate).
     for (var i = 0; i < 200 && calls == 0; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 1));
     }
@@ -175,8 +175,8 @@ void main() {
       ),
     );
     await inFlight;
-    // 收口复核：gate 释放后仍只有 refresh 一发（防竞态假绿——若 loadMore
-    // 未短路，第二发也会抵达适配器使 calls=2）。
+    // Closeout check: after the gate releases, still only one refresh call (guards against a race-induced false green;
+    // if loadMore did not short-circuit, a second call would also reach the adapter, making calls=2).
     expect(calls, 1, reason: 'gate 释放后仍仅 refresh 一发');
   });
 
@@ -210,9 +210,9 @@ void main() {
       expect(a, isNot(a.copyWith(start: DateTime(2026, 9, 1))));
       expect(a, isNot(a.copyWith(end: DateTime(2026, 9, 2))));
       expect(a, isNot(a.copyWith(kinds: {'x'})));
-      // 非 AuditFilters 对象恒不等。
+      // Non-AuditFilters objects never compare equal.
       expect(a, isNot(equals('x')));
-      // hashCode 全字段参与（含 kinds 无序 hash）。
+      // hashCode covers all fields (including kinds' order-insensitive hash).
       expect(
         const AuditFilters(kinds: {'q'}).hashCode,
         const AuditFilters(kinds: {'q'}).hashCode,

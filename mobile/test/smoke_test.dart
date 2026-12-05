@@ -33,7 +33,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('login-server')), findsOneWidget);
     expect(find.byKey(const ValueKey('login-submit')), findsOneWidget);
-    // 预填地址直读 controller（find.text 会与同值 hintText 双匹配）。
+    // Prefilled address read directly from the controller (find.text would double-match the same-valued hintText).
     final serverField = tester.widget<TextField>(
       find.byKey(const ValueKey('login-server')),
     );

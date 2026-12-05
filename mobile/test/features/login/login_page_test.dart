@@ -18,7 +18,7 @@ void main() {
     adapter = FakeDioAdapter((options, _) => jsonResponse(200, {}));
   });
 
-  /// 启动分流前置：地址已配置（token 空块）才会进登录页而非设置向导。
+  /// Cold-start routing precondition: the address is configured (empty token block) so the flow reaches login, not the setup wizard.
   Future<void> seedServerUrl() => store.saveServerUrl('http://10.0.2.2:18780');
 
   Future<void> pumpApp(WidgetTester tester) async {
@@ -26,8 +26,8 @@ void main() {
       ProviderScope(
         overrides: [
           sessionStoreProvider.overrideWithValue(store),
-          // 登录成功后主壳（scope 切换器/审批页）会用 apiClientFactory 发请求，
-          // 同样必须落到 fake adapter（否则真 HttpClient 被 test binding 拦 400）
+          // After login the main shell (scope switcher/approvals page) sends requests via apiClientFactory;
+          // these must also land on the fake adapter (the real HttpClient gets intercepted by the test binding with 400)
           apiClientFactoryProvider.overrideWithValue((baseUrl) {
             final client = ApiClient.create(
               baseUrl: baseUrl,
@@ -106,8 +106,8 @@ void main() {
           'lastEnv': 'prod',
         });
       }
-      // 登录成功后主壳挂载的后续请求：games 返回含 lastGameId 的列表（scope
-      // 预选生效），审批域给合法空数据
+      // Post-login requests mounted by the main shell: games returns a list containing lastGameId (scope
+      // preselection works), the approvals domain returns valid empty data
       if (path == '/api/v1/profile/games') {
         return jsonResponse(200, {
           'games': [
@@ -135,7 +135,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('login-submit')));
     await tester.pumpAndSettle();
 
-    // App 根据会话探测切换到主壳；games 预选 lastGameId/lastEnv → 顶栏 demo/prod
+    // The app switches to the main shell based on session probing; games preselects lastGameId/lastEnv -> top bar demo/prod
     expect(find.byType(MainShell), findsOneWidget);
     expect(find.text('demo / prod'), findsOneWidget);
     expect((await store.load())?.token, 'jwt-totp');
@@ -187,7 +187,7 @@ void main() {
     await tester.tap(find.byTooltip('退出登录'));
     await tester.pumpAndSettle();
 
-    // 会话整清、地址保留（配置与凭据分层）→ 登录页并预填原地址。
+    // Session fully cleared, address kept (config/credential layering) -> login page prefills the original address.
     final after = await store.load();
     expect(after?.token ?? '', isEmpty);
     expect(after?.serverUrl, 'http://gm.test');

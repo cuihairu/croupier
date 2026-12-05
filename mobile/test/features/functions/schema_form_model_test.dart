@@ -75,7 +75,7 @@ void main() {
         }),
         FieldKind.simpleObject,
       );
-      // 嵌套 object 即复杂。
+      // A nested object counts as complex.
       expect(
         SchemaFormSpec.classify({
           'type': 'object',
@@ -90,7 +90,7 @@ void main() {
         }),
         FieldKind.readOnlyJson,
       );
-      // object 内数组同样复杂。
+      // An array inside an object is complex too.
       expect(
         SchemaFormSpec.classify({
           'type': 'object',

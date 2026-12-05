@@ -76,7 +76,7 @@ void main() {
       container.read(devicesControllerProvider).filteredNodes,
       hasLength(1),
     );
-    // 再点一次取消过滤。
+    // Tap again to cancel the filter.
     notifier.toggleLabel('role=gm');
     expect(
       container.read(devicesControllerProvider).filteredNodes,
