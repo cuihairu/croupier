@@ -1,9 +1,9 @@
 /**
- * IconPicker - 菜单图标选择器
+ * IconPicker - the menu icon picker
  *
- * 选项来自 utils/menuIcon.tsx 的 MENU_ICON_NAMES（与运行期菜单图标
- * 解析器同源，选了必能渲染）；存值为图标名字符串（PageSpec.Icon 契约），
- * 支持按名称搜索与清空。
+ * The options come from MENU_ICON_NAMES in utils/menuIcon.tsx (the same source as the runtime menu icon
+ * resolver, so a picked icon always renders); the stored value is the icon name string (the PageSpec.Icon contract),
+ * with search by name and clearing supported.
  */
 import React, { useMemo } from 'react';
 import { Select } from 'antd';

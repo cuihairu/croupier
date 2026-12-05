@@ -1,8 +1,8 @@
 /**
- * ReportPageEditor - 报表页面语义化编辑器。
+ * ReportPageEditor - the semantic editor for report pages.
  *
- * 只编辑 ReportPageSpec 的查询表单展示、数据集字段和图表配置；
- * datasetPath、dimension/metric selector 仍由 CapabilitySemantics/PageSpec 校验链负责。
+ * Edits only the query form presentation, dataset fields, and chart configuration of a ReportPageSpec;
+ * datasetPath and the dimension/metric selectors remain the responsibility of the CapabilitySemantics/PageSpec validation chain.
  */
 
 import React, { useCallback, useState } from 'react';
