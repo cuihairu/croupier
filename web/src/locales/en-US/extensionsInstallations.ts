@@ -1,4 +1,4 @@
-// pages.extensionsInstallations.* — Extensions/Installations 与抽屉
+// pages.extensionsInstallations.* - Extensions/Installations and the drawer
 export default {
   'pages.extensionsInstallations.action.detail': 'View Details',
   'pages.extensionsInstallations.action.disableCurrent': 'Disable Installation',

@@ -1,4 +1,4 @@
-// pages.functionsDetail.* — Functions/Detail 页与 DetailSections
+// pages.functionsDetail.* - the Functions/Detail page and DetailSections
 export default {
   'pages.functionsDetail.actions.copy': 'Copy',
   'pages.functionsDetail.actions.delete': 'Delete',
