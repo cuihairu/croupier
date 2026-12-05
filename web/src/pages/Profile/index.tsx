@@ -44,8 +44,8 @@ import './index.less';
 
 const { Title, Text } = Typography;
 
-/** 个人中心：hero 概览 + 七 Tab（资料/安全/项目/权限/活动/会话/通知）。
- * 数据层在 useProfileData，各 Tab 与弹窗为独立组件；主页只做编排与 URL 同步。 */
+/** The profile center: a hero overview + seven tabs (profile/security/projects/permissions/activity/sessions/notifications).
+ * The data layer lives in useProfileData; each tab and modal is a separate component and the main page only orchestrates and syncs the URL. */
 export default function Profile() {
   const intl = useIntl();
   const location = useLocation();
@@ -174,7 +174,7 @@ export default function Profile() {
             <Row gutter={[32, 24]} align="middle">
               <Col xs={24} md={10}>
                 <Space align="center">
-                  {/* 真实头像优先；无头像用姓名首字母占位（BUG-012） */}
+                  {/* A real avatar takes priority; without one, initials stand in as the placeholder (BUG-012) */}
                   <UserAvatar
                     size={96}
                     src={profile?.avatar}
@@ -321,8 +321,8 @@ export default function Profile() {
                 ),
                 children: (
                   <SecurityTab
-                    // 通知通道状态完全来自后端（是否真的接入了服务商），
-                    // 不再用「填了手机号」推断「已开启」（BUG-016）
+                    // Notification channel status comes entirely from the backend (whether a provider is actually wired up),
+                    // and no longer infers "enabled" from "a phone number was filled in" (BUG-016)
                     notificationChannels={notificationChannels}
                     hasSessions={loginSessionRows.length > 0}
                     onShowPasswordModal={() => setPasswordModalVisible(true)}

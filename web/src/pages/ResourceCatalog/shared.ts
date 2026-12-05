@@ -12,12 +12,12 @@ import type {
 import { localizedText } from '@/utils/localizedText';
 import type { AffectedPageInfo } from '@/types/dashboard';
 
-/** 资源目录页共享常量与纯函数（状态/能力/来源映射、语义表单转换与提交载荷压缩）。 */
+/** Shared constants and pure functions for the resource catalog pages (status/capability/source mappings, semantic form conversion and submit payload compaction). */
 
-/** 标签 Map 的展示文案以 textId/textDefault 双字段承载，渲染处经 intl 解析（先例 Functions/History statusConfig） */
+/** Label Map display copy is carried by the textId/textDefault pair and resolved via intl at the render site (precedent: Functions/History statusConfig) */
 export type LabelText = { textId: string; textDefault: string };
 
-/** 纯函数接收 intl 的最小结构（@umijs/max 未导出 IntlShape 类型，先例 ProposalInbox/shared.tsx） */
+/** The minimal structure pure functions accept for intl (@umijs/max does not export the IntlShape type; precedent: ProposalInbox/shared.tsx) */
 export type IntlFormatter = {
   formatMessage: (
     descriptor: { id: string; defaultMessage: string },
@@ -25,7 +25,7 @@ export type IntlFormatter = {
   ) => string;
 };
 
-/** 解析标签 Map 条目为展示文案；未知键（entry 缺失）回退空串，由调用方自行兜底 raw 值 */
+/** Resolves a label Map entry into display copy; an unknown key (missing entry) falls back to an empty string, with the caller falling back to the raw value itself */
 export const formatLabelText = (intl: IntlFormatter, entry?: LabelText): string =>
   entry ? intl.formatMessage({ id: entry.textId, defaultMessage: entry.textDefault }) : '';
 
