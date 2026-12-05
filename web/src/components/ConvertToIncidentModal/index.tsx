@@ -9,9 +9,9 @@ import {
 } from '@/services/api/incident';
 
 /**
- * 一键转事故（docs/design/incident-reports.md §4.3）：告警行/构建失败行等
- * 自动源的一键登记入口。prefill 提供转换建议值（标题/严重度/时刻/Ref 关联/
- * 归因），类别与子类由操作者确认——v1 不做全自动归并。
+ * One-click conversion to an incident (docs/design/incident-reports.md §4.3): the one-click registration entry for
+ * automatic sources such as alert rows or failed build rows. prefill offers suggested conversion values (title/severity/time/Ref linkage/
+ * attribution); the operator confirms category and subtype. v1 does not do fully automatic merging.
  */
 export type ConvertPrefill = {
   title: string;

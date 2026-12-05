@@ -1,7 +1,7 @@
-/** 结构化错误明细列表：展示后端统一错误体的 details（字段路径 → 失败原因）。
+/** Structured error detail list: renders the details of the unified backend error body (field path to failure reason).
  *
- * 预览/保存/发布被服务端拒绝时共用此列表逐条内联呈现原因，
- * 与只展示一条笼统 message 的历史形态相区分（API Response Contract 的 details 面）。
+ * Shared by preview/save/publish rejections, presenting the reasons inline item by item,
+ * distinct from the older shape that showed a single vague message (the details face of the API Response Contract).
  */
 import { extractErrorDetails } from '@/utils/errors';
 
