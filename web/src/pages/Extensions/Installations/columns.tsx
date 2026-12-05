@@ -7,7 +7,7 @@ import { formatUnix } from './shared';
 
 const { Text } = Typography;
 
-/** 模块级文案助手接收 intl 的最小结构（@umijs/max 未导出 IntlShape 类型） */
+/** The minimal structure the module-level copy helper receives as intl (@umijs/max does not export the IntlShape type) */
 type IntlFormatter = {
   formatMessage: (
     descriptor: { id: string; defaultMessage: string },
@@ -15,7 +15,7 @@ type IntlFormatter = {
   ) => string;
 };
 
-/** 安装列表列定义：操作列回调（详情/事件/升级/启停/重建/卸载）由页面注入。 */
+/** Install-list column definitions: action-column callbacks (detail/events/upgrade/enable-disable/rebuild/uninstall) are injected by the page. */
 export function buildInstallationsColumns({
   intl,
   canManage,

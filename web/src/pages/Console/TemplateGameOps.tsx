@@ -1,9 +1,9 @@
 /**
- * Console/TemplateGameOps - 游戏运营业务模板预览页（注册表驱动壳）
+ * Console/TemplateGameOps - a game-ops business template preview page (registry-driven shell)
  *
- * 路由：/console/templates/<key>（key 来自 gameOpsTemplates 注册表）。
- * 页面本身是纯壳：按路由段查注册表并渲染对应模板组件；
- * 未知 key 渲染兜底提示并列出可用模板，不猜默认模板。
+ * Route: /console/templates/<key> (the key comes from the gameOpsTemplates registry).
+ * The page itself is a pure shell: it looks the registry up by route segment and renders the matching template component;
+ * an unknown key renders a fallback hint listing the available templates, without guessing a default.
  */
 
 import React from 'react';
@@ -18,7 +18,7 @@ import {
 import { gameOpsDemoEnvironment } from '@/components/PageRenderer/templates/gameOpsDemoData';
 import { resetGameOpsDemoRuntime } from '@/components/PageRenderer/templates/gameOpsDemoRuntime';
 
-/** 从 /console/templates/<key> 提取模板 key */
+/** Extracts the template key from /console/templates/<key> */
 export function templateKeyFromPath(pathname: string): string {
   const prefix = `${gameOpsTemplateRoutePrefix}/`;
   return pathname.startsWith(prefix) ? pathname.slice(prefix.length) : '';
