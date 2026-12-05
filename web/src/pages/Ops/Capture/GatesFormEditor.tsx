@@ -1,8 +1,9 @@
 /**
- * capture.gates 结构化表单编辑器（风控规则页，todo 4297）：三段闸 + 事件
- * 过滤的分区编辑面。定位是 JSON 生产者——所有编辑经 onChange 回传整份
- * GatesFormState，由页面序列化回 wire JSON 走既有校验/发布链；本组件不
- * 感知发布语义。控件锚点用 aria-label（`<段>[<行>].<字段>`）供单测定位。
+ * The structured form editor for capture.gates (the risk-control rules page, todo 4297): a sectioned
+ * editing face for the three gates + event filters. Its role is a JSON producer -- all edits go back
+ * through onChange as a whole GatesFormState, which the page serializes into wire JSON through the
+ * existing validation/publish chain; this component knows nothing about publish semantics. Control
+ * anchors use aria-label (`<gate>[<row>].<field>`) so unit tests can locate them.
  */
 import React from 'react';
 import { Button, Card, Input, InputNumber, Select, Space, Typography } from 'antd';
@@ -23,7 +24,7 @@ const { Text } = Typography;
 
 type Row = Record<string, string>;
 
-/** 字段标签（id 进 locales，defaultMessage 兜底）。 */
+/** Field labels (ids go into locales, defaultMessage is the fallback). */
 const FIELD: Row = {
   name: 'pages.opsCapture.form.field.name',
   itemTable: 'pages.opsCapture.form.field.itemTable',
@@ -108,7 +109,7 @@ export function GatesFormEditor({ value, onChange, disabled }: EditorProps) {
   const patch = <K extends keyof GatesFormState>(key: K, next: GatesFormState[K]) =>
     onChange({ ...value, [key]: next });
 
-  // 行内补丁：返回新数组（不可变更新），调用点持具体段类型。
+  // Inline patch: returns a new array (immutable update); call sites hold the concrete gate type.
   const patchRuleOf = <T,>(list: T[], index: number, pf: Partial<T>): T[] =>
     list.map((r, i) => (i === index ? { ...r, ...pf } : r));
 
@@ -164,10 +165,10 @@ export function GatesFormEditor({ value, onChange, disabled }: EditorProps) {
               )
             }
           >
-            {/* 字段标签走 Input.prefix：antd 6 废弃 addonBefore，官方建议的
-                Space.Compact 会逐渲染重建上下文对象，本编辑器批量实例化会把
-                下游 Input 拖进重渲染（ConstantFieldsEditor.tsx 同款取舍，
-                docs/BUGS.md BUG-009）。 */}
+            {/* Field labels go through Input.prefix: antd 6 deprecates addonBefore, and the officially
+                recommended Space.Compact rebuilds the context object on every render, so mass-instantiating
+                this editor would drag the downstream Inputs into re-renders (the same tradeoff as
+                ConstantFieldsEditor.tsx, docs/BUGS.md BUG-009). */}
             <Input
               aria-label={`reconcile[${i}].name`}
               prefix={

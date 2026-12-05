@@ -14,8 +14,8 @@ import { capabilityColor, executionColor, operationLabel, riskColor } from './sh
 
 const { Text } = Typography;
 
-/** SUI-011/SUI-026：请求兼容层级 → 颜色/本地化文案。manual=缺少请求映射
- * （无法自动映射的媒体类型/discriminator），具体原因列在标签下方。 */
+/** SUI-011/SUI-026: request compatibility tiers -> color/localized copy. manual = a missing request mapping
+ * (media types/discriminators that cannot be auto-mapped); the concrete reason is listed under the tag. */
 const COMPATIBILITY_COLOR: Record<string, string> = {
   direct: 'green',
   degraded: 'orange',
@@ -44,9 +44,7 @@ function RequestCompatibilityCell({
   const intl = useIntl();
   const tier = record.requestCompatibility;
   if (!tier) return <Text type="secondary">-</Text>;
-  const label = COMPATIBILITY_LABEL[tier]
-    ? intl.formatMessage(COMPATIBILITY_LABEL[tier])
-    : tier;
+  const label = COMPATIBILITY_LABEL[tier] ? intl.formatMessage(COMPATIBILITY_LABEL[tier]) : tier;
   const reasons = diagnostics.filter(
     (item) =>
       item.functionId === record.functionId &&
@@ -65,8 +63,8 @@ function RequestCompatibilityCell({
   );
 }
 
-/** Source 详情抽屉：revision/format 标签 + 诊断列表 + Operations 表 +
- * Provider Bindings 表 + 原始 JSON。数据由页面拉取注入。 */
+/** The Source detail drawer: revision/format tags + the diagnostics list + the Operations table +
+ * the Provider Bindings table + the raw JSON. Data is fetched by the page and injected. */
 export default function SourceDetailDrawer({
   detail,
   detailLoading,
@@ -86,8 +84,8 @@ export default function SourceDetailDrawer({
 }) {
   const intl = useIntl();
 
-  // SUI-026：manual（缺少请求映射）等层级的具体原因随 source diagnostics，
-  // 按 functionId 关联到对应 operation 行展示。
+  // SUI-026: the concrete reasons for tiers such as manual (a missing request mapping) travel with the source diagnostics,
+  // joined to the matching operation row by functionId for display.
   const diagnostics: Diagnostic[] = detail?.diagnostics ?? [];
 
   const operationColumns: ProColumns<OpenAPISourceOperation>[] = [
@@ -173,9 +171,7 @@ export default function SourceDetailDrawer({
       }),
       dataIndex: 'requestCompatibility',
       width: 150,
-      render: (_, record) => (
-        <RequestCompatibilityCell record={record} diagnostics={diagnostics} />
-      ),
+      render: (_, record) => <RequestCompatibilityCell record={record} diagnostics={diagnostics} />,
     },
     {
       title: 'Provider Binding',
