@@ -625,9 +625,11 @@
   - 状态／条件：LOCAL VERIFIED（2026-12-05，commit 763a92694）：`order.refund`（credited/partial_refund/refunding 可退，默认全额、`amount` 部分退；超额/负数 `invalid_amount`；每次执行追加 `refund-<orderNo>-<seq>` 凭据，键在 operationId 上——同 op 重放原样返回已提交回执，全额退完落 `refunded` 拒绝再退，部分退落 `partial_refund` 余款可续退）；`order.reconcile` 权威回读（订单行+credit 凭据 gameCreditRef/creditedAt+退款凭据列表+summary 含 refundable 布尔）；重发货凭据沿用 order.recredit 的 `credit-re-<orderNo>`（existing），两类凭据都在 reconcile 视图可读。扩展契约落新文件 `contracts_dgr.go`（基础 34 契约三方漂移锁原样不动，扩展由新增 `TestDGRExtensionSurface` 锁定：扩展集精确=order.refund+order.reconcile、零 task 契约、模板不绑定）；orders 表加 `refund_credentials` JSON 列（demo 自有 AutoMigrate 自动补列，非 internal 迁移契约面）。证据=~/workspaces/evidence/dgr002-order/test-output.txt（66 PASS/0 FAIL 含 4 个退款新用例：全额幂等重放、部分退+余款续退+超额/负数拒绝、paid/未知订单守卫、凭据跨重启 round-trip；-race 全绿；docs 构建 0 错）
   - 已知边界：`refunding` 状态被守卫接受（可退）但种子数据与同步执行链不产生它——它是为异步退款演练（GAME-012 批次族）预留的中断态，当前无写入路径；demo 的 shipped 语义由 credited 承担（gameCredit=credited 即已发货），未引入独立 shipped 字段。
 
-- [ ] **DGR-003 · P1 · 实现 · 玩家余额流水表（权威侧可核对样本）**
+- [x] **DGR-003 · P1 · 实现 · 玩家余额流水表（权威侧可核对样本）**
   - 依赖：—。交付与验收：`player_balance_ledger` 流水表——每次充值/邮件补偿入账/扣减落一行（playerId/serverId/币种/变动量/变动前后余额/reason=functionId/operationId 引用/时间戳）；余额写路径全部改经流水一次性记账；验收=任意玩家金币余额可由流水逐行重放得出（SUM(change)=当前余额），DATA-004 权威对账以流水为准逐行核对。
   - 落位：`store/` 新表 + 余额写路径收口 + `player.balance_history` 回读契约。
+  - 状态／条件：LOCAL VERIFIED（2026-12-05，commit 4b07911f3）：新表 `demo_balance_ledger`（entry_id 唯一键 insert-missing，seq 行id 保时序，demo 自有 AutoMigrate 非内部迁移契约面）；两条充值路径在 write 闭包内一次性记账（`reason`=函数 ID，`change` 带符号——`player.recharge` 负数即扣减记负行）；写链在 handler 前解析 operationId（含自动生成）注入 payload，故每行必引用所属操作；种子在锚点时刻落 26 行 `seed.opening`（SUM=余额不变式自空钱包起成立）；`player.balance_history` 分页回读（最新在前，currency 可选过滤，零对象请求=全表扫描即 DATA-004 逐行核对路径）；ledger 进 snapshot/WriteSet 持久化链（回滚随快照恢复、提交随事务落库）；**存量库加载时一次性 backfill**（幂等键 `ledger.backfill:seed-<n>`，按玩家合成 opening 行，不 reseed 即恢复不变式——真·老库形态用 database/sql 抹行复现验证）。证据=~/workspaces/evidence/dgr003-ledger/test-output.txt（7 个新用例全绿：种子重放、充值+扣减链、自动 operationId 落行、partial 注入跳过者零行、分页/过滤、跨重启、老库 backfill 且二次重启不重复；全模块 -race 全绿；docs 构建通过）
+  - 已知边界：流水覆盖两条充值路径与种子引导——`player.mail` 只记操作无投递无入账，邮件补偿不产生流水行（demo 未建模独立收件箱）；无独立扣减契约，负数 `amount` 即扣减路径。
 
 - [ ] **DGR-004 · P1 · 实现 · 身份映射与合服数据集（GAME-008 靶场）**
   - 依赖：—。交付与验收：种子数据含身份映射场景——同一 roleId 多服并存（s2/s3 同号不同人）、同一 account 多角色跨服、合服重定向表（S2→S1：老角色 ID→新 ID，含 original 指纹/merge 版本语义行）；验收=按 account 查角色列出跨服全集、按合并前 roleId 解析出合并后位置，平台 TargetRef 解析链（GAME-008）可用该数据集演练 current/merged/ambiguous 三态。
