@@ -1,8 +1,8 @@
 /**
- * gameOpsDemoRuntime - 模板预览进程内共享 demo 数据源
+ * gameOpsDemoRuntime - the shared in-process demo data source for template previews
  *
- * 所有游戏运营业务模板读取同一份内存实例，保证玩家/任务/封禁/订单/活动
- * 的跨页关联一致；重置按钮调用 resetGameOpsDemoRuntime 后恢复初始 seed。
+ * Every game-ops business template reads the same in-memory instance, keeping the cross-page
+ * linkage of players/tasks/bans/orders/campaigns consistent; the reset button calls resetGameOpsDemoRuntime to restore the initial seed.
  */
 
 import type { PageExecuteFn } from '@/types/dashboard';

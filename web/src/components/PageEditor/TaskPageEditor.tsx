@@ -1,8 +1,8 @@
 /**
- * TaskPageEditor - 任务页面语义化编辑器。
+ * TaskPageEditor - the semantic editor for task pages.
  *
- * 只编辑 TaskPageSpec 中已有的强类型展示配置；任务函数绑定、
- * taskId/status/events/result selector 由 PageSpec 校验链约束。
+ * Edits only the existing strongly typed presentation configuration in a TaskPageSpec; task function binding and the
+ * taskId/status/events/result selectors are constrained by the PageSpec validation chain.
  */
 
 import React, { useCallback, useState } from 'react';
