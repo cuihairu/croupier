@@ -52,9 +52,9 @@ export default function AnalyticsRetentionPage() {
     load();
   }, [load]);
 
-  // 处理后端返回的数据结构
+  // Process the data structure returned by the backend
   const rowsData: RetentionRow[] = (data?.cohorts || []).map((c, idx) => {
-    // retention 数组格式: [Day1, Day3, Day7, Day14, Day30]
+    // retention array format: [Day1, Day3, Day7, Day14, Day30]
     const retention = c.retention || [];
     return {
       key: idx,

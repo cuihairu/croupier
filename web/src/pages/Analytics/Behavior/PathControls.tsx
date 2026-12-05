@@ -6,8 +6,8 @@ import { exportToXLSX } from '@/utils/export';
 import { fetchAnalyticsPaths } from '@/services/api/analytics';
 import type { PathRow } from './types';
 
-/** 路径分析（TopN）控件：筛选条件 + 路径表；
- * 「填充漏斗」把选中路径回填给漏斗卡片的 steps。 */
+/** The path analysis (TopN) controls: filter conditions + the path table;
+ * "fill funnel" feeds the selected path back into the funnel card's steps. */
 const PathControls: React.FC<{
   range: [Dayjs | null, Dayjs | null] | null;
   currentSteps?: string[];
@@ -66,8 +66,8 @@ const PathControls: React.FC<{
             },
           ]}
         />
-        {/* antd 6 废弃 Input/InputNumber.addonBefore（运行时 console 报 deprecated），
-            官方替代是把前缀作为 Space.Compact 的相邻兄弟节点。 */}
+        {/* antd 6 deprecates Input/InputNumber.addonBefore (the runtime console reports deprecated),
+            the official replacement is to place the prefix as an adjacent sibling node of Space.Compact. */}
         <Space.Compact>
           {intl.formatMessage({
             id: 'pages.analyticsBehavior.path.filter.addonBefore.steps',
