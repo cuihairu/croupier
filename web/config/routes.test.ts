@@ -1,12 +1,12 @@
 /**
- * 菜单结构回归（OPEN-ISSUES #8/#9 落地版 8a858e0）
+ * Menu structure regression (OPEN-ISSUES #8/#9 as landed in 8a858e0)
  *
- * #8 账号中心合并：一层「个人中心」（页内 tab），旧消息/设置路径仅重定向；
- * #9 基础配置扁平化：「系统管理」下不再上卷「基础配置」分组，
- *    旧 /system/foundation/* 路径保留 hideInMenu 重定向兼容书签。
+ * #8 account center merge: one "personal center" level (in-page tabs); old message/settings paths only redirect;
+ * #9 foundation config flattening: no "foundation config" group rolls up under "system admin";
+ *    old /system/foundation/* paths keep hideInMenu redirects so bookmarks still work.
  *
- * 断言对象是路由配置数据本身（菜单项 = 有 name 且未 hideInMenu 的节点），
- * 不渲染组件——8a858e0 落地时未带测试，此处补齐防结构回退。
+ * The assertions target the route config data itself (menu items = nodes with a name and not hideInMenu);
+ * no components render. 8a858e0 shipped without tests; these guard against structure regressions.
  */
 import routes from './routes';
 
@@ -19,7 +19,7 @@ type RouteNode = {
   routes?: RouteNode[];
 };
 
-/** 深度收集全部节点 */
+/** Collects every node, depth first */
 const flatten = (nodes: RouteNode[] | undefined): RouteNode[] =>
   (nodes || []).flatMap((n) => [n, ...flatten(n.routes)]);
 
@@ -30,7 +30,7 @@ const byPath = (path: string): RouteNode => {
   return hit;
 };
 
-/** 菜单可见子项 = 有 name 且未 hideInMenu 的直接子节点 */
+/** Visible menu children = direct child nodes with a name and not hideInMenu */
 const visibleChildren = (node: RouteNode): RouteNode[] =>
   (node.routes || []).filter((n) => n.name && !n.hideInMenu);
 
@@ -105,13 +105,13 @@ describe('风控一级分类（CDC 平台化批阶段四）', () => {
     expect(risk.access).toBe('canOpsRead');
     expect(visibleChildren(risk).map((n) => n.path)).toEqual(['/risk/strategies', '/risk/alerts']);
     expect(byPath('/risk/strategies').component).toBe('./Risk/Strategies');
-    // 告警中心迁入风控分类，页面组件原地复用（数据面不动）
+    // The alert center moved into the risk-control category, reusing the page component in place (data face unchanged)
     expect(byPath('/risk/alerts').component).toBe('./Ops/Alerts');
-    // 旧路径留隐藏重定向兼容书签；/ops/maintenance 一步到位不再二跳
+    // Old paths keep hidden redirects for bookmarks; /ops/maintenance is one hop, no second jump
     expect(byPath('/ops/alerts').redirect).toBe('/risk/alerts');
     expect(byPath('/ops/alerts').hideInMenu).toBe(true);
     expect(byPath('/ops/maintenance').redirect).toBe('/risk/alerts');
-    // 重定向在组内无名子节点（与 /ops 组同约定）
+    // The redirect sits in a nameless child node inside the group (same convention as the /ops group)
     expect((risk.routes || []).find((n) => !n.name)?.redirect).toBe('/risk/strategies');
   });
 });

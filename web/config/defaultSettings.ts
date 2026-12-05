@@ -3,16 +3,16 @@ import type { ThemePreset, ResolvedTheme } from '../src/utils/themeMode';
 
 /**
  * @name
- * pro-layout 静态壳层 token 保持中性默认（拂晓蓝观感）；主题套（默认蓝 /
- * 荷官墨粉）的强调色由 global.less 的 CSS 变量（html[data-preset] 作用域）
- * 与 <ThemeSync> 推送的 antd token 在运行时接管，这里不再钉任何品牌色。
+ * pro-layout static shell tokens keep the neutral default (dawn blue look); the accent colors of the
+ * theme presets (default blue / dealer ink pink) are taken over at runtime by global.less CSS variables
+ * (html[data-preset] scope) and antd tokens pushed by <ThemeSync>, so no brand color is pinned here.
  */
 const Settings: ProLayoutProps & {
   pwa?: boolean;
   logo?: string;
 } = {
   navTheme: 'light',
-  // 拂晓蓝（antd 6 默认种子色）
+  // dawn blue (antd 6 default seed color)
   colorPrimary: '#1677ff',
   layout: 'mix',
   contentWidth: 'Fluid',
@@ -28,18 +28,18 @@ const Settings: ProLayoutProps & {
 };
 
 /**
- * ProLayout 壳层（sider/header/bgLayout/colorPrimary）按 主题套 × 生效明暗
- * 给出 token。defaultSettings 的静态值是亮色默认——暗色模式下壳层若仍吃
- * 静态亮色 token，会出现「侧栏/页头文字 #4b5563/#0f172a 打在暗色底上」的
- * 对比度违例（axe color-contrast critical/serious 家族），因此运行时必须
- * 按当前主题换 token。
+ * ProLayout shell (sider/header/bgLayout/colorPrimary) tokens keyed by theme preset x active
+ * light/dark. The static values in defaultSettings are the light defaults; if the shell still
+ * ate static light tokens in dark mode, the sidebar/header text #4b5563/#0f172a on a dark
+ * background would violate contrast (axe color-contrast critical/serious family), so the runtime
+ * must swap tokens by the active theme.
  *
- * 消费方两处（与 getAntdThemeConfig 同构）：
- * - app.tsx getInitialState：首帧按启动期主题取值，ProLayout 不闪亮色壳；
- * - <ThemeSync>：切换时经 setInitialState 推送 layout 运行时配置。
+ * Two consumers (same shape as getAntdThemeConfig):
+ * - app.tsx getInitialState: first frame takes the startup theme so ProLayout does not flash a light shell;
+ * - <ThemeSync>: pushes layout runtime config through setInitialState on toggle.
  *
- * 颜色经 WCAG AA 校验（菜单/标题 14px 正文 ≥4.5:1）：亮色 #0f172a/#4b5563
- * 系，暗色 rgba(255,255,255,.65~.92) 打在 #1f1f33/#1a1a2e 上均 ≥6:1。
+ * Colors pass WCAG AA (menu/title 14px body >=4.5:1): light #0f172a/#4b5563 family, and dark
+ * rgba(255,255,255,.65~.92) on #1f1f33/#1a1a2e all >=6:1.
  */
 export function layoutTokenFor(
   preset: ThemePreset,
@@ -47,11 +47,11 @@ export function layoutTokenFor(
 ): Pick<ProLayoutProps, 'navTheme' | 'colorPrimary' | 'token'> {
   if (resolved === 'dark') {
     return {
-      // ProLayout navTheme 取值为 light | realDark（无 'dark'）
+      // ProLayout navTheme accepts light | realDark (no 'dark')
       navTheme: 'realDark',
-      // 与 antd 侧（antdThemeConfig）同源：暗色主色 #b8556b（原 #cf6a82
-      // 经 ProLayout 注入内容域 ConfigProvider，实心按钮白字合成 4.44:1
-      // 不达 AA，2026-11-12 与 antd token 同步降档）
+      // Same source as the antd side (antdThemeConfig): dark primary #b8556b (the old #cf6a82
+      // composed 4.44:1 with white on solid buttons once ProLayout injected it into the content-area
+      // ConfigProvider, below AA; stepped down together with the antd token on 2026-11-12)
       colorPrimary: preset === 'inkpink' ? '#b8556b' : '#1668dc',
       token: {
         bgLayout: '#1a1a2e',
@@ -88,8 +88,8 @@ export function layoutTokenFor(
         colorMenuBackground: '#fbfbfa',
         colorTextMenu: '#4b5563',
         colorTextMenuActive: '#0f172a',
-        // 选中态文字钉深色：不设时 ProLayout 回退 colorPrimary（亮底上
-        // #1677ff/#93394d 打 #e7edf4 只有 ~3.5:1，不达 14px 正文 4.5:1）
+        // Selected-state text pinned dark: without it ProLayout falls back to colorPrimary (on the
+        // light base, #1677ff/#93394d on #e7edf4 is only ~3.5:1, under the 4.5:1 needed for 14px body)
         colorTextMenuSelected: '#0f172a',
         colorBgMenuItemSelected: '#e7edf4',
         colorBgMenuItemHover: '#eef2f6',

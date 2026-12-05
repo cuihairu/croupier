@@ -1,8 +1,8 @@
 import { Request, Response } from 'express';
 
-// GamesManage 域的静态 mock（games 列表 / 详情 / 编辑保存 / 图标上传）。
-// 图标 key 与真实上传端点同形：内容寻址 icons/games/<16hex>.<ext>，URL 即
-// /uploads/<key>（file 驱动未配 PublicURL 时的相对地址口径）。
+// Static mock for the GamesManage domain (games list / detail / edit save / icon upload).
+// Icon keys match the real upload endpoint: content-addressed icons/games/<16hex>.<ext>, URL is
+// /uploads/<key> (the relative-address form when the file driver has no PublicURL).
 
 const games = [
   {

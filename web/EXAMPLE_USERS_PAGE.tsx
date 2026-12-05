@@ -1,13 +1,13 @@
 /**
- * 用户管理页面示例
- * 演示如何添加新的权限管理功能
+ * Example users management page
+ * Shows how to add a new permission-managed feature
  *
- * 需要在以下文件中进行配置:
- * 1. config/routes.ts - 添加路由
- * 2. src/access.ts - 添加权限检查
- * 3. src/locales/en-US/menu.ts - 添加英文菜单
- * 4. src/locales/zh-CN/menu.ts - 添加中文菜单
- * 5. src/services/croupier/index.ts - 添加 API 调用
+ * Configure these files:
+ * 1. config/routes.ts - add the route
+ * 2. src/access.ts - add the access check
+ * 3. src/locales/en-US/menu.ts - add the English menu entry
+ * 4. src/locales/zh-CN/menu.ts - add the Chinese menu entry
+ * 5. src/services/croupier/index.ts - add the API call
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
@@ -30,7 +30,7 @@ import { useModel } from '@umijs/max';
 import { request } from '@umijs/max';
 import type { ColumnType } from 'antd/es/table';
 
-// 类型定义
+// Type definitions
 interface User {
   id: string;
   username: string;
@@ -46,7 +46,7 @@ export default function UsersPage() {
   const [loading, setLoading] = useState(false);
   const [form] = Form.useForm();
 
-  // 权限检查
+  // Access check
   const { initialState } = useModel('@@initialState');
   const roles = useMemo(() => {
     const acc = (initialState as any)?.currentUser?.access as string | undefined;
@@ -56,7 +56,7 @@ export default function UsersPage() {
   const canRead = roles.includes('*') || roles.includes('users:read');
   const canWrite = roles.includes('*') || roles.includes('users:write');
 
-  // API 调用
+  // API call
   const fetchUsers = async () => {
     setLoading(true);
     try {
@@ -73,7 +73,7 @@ export default function UsersPage() {
     if (canRead) fetchUsers();
   }, [canRead]);
 
-  // 权限检查
+  // Access check
   if (!canRead) {
     return (
       <Card title="Users">

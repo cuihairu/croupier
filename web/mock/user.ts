@@ -16,9 +16,9 @@ async function getFakeCaptcha(req: Request, res: Response) {
 const { ANT_DESIGN_PRO_ONLY_DO_NOT_USE_IN_YOUR_PRODUCTION } = process.env;
 
 /**
- * 当前用户的权限，如果为空代表没登录
- * current user access， if is '', user need login
- * 如果是 pro 的预览，默认是有权限的
+ * Current user's access; empty means not logged in.
+ * current user access, if is '', user need login
+ * In pro preview mode access is granted by default.
  */
 let access = ANT_DESIGN_PRO_ONLY_DO_NOT_USE_IN_YOUR_PRODUCTION === 'site' ? 'admin' : '';
 
@@ -26,9 +26,9 @@ const getAccess = () => {
   return access;
 };
 
-// 代码中会兼容本地 service mock 以及部署站点的静态数据
+// The code accepts both the local service mock and static data from the deployed site
 export default {
-  // 支持值为 Object 和 Array
+  // Values may be Object or Array
   'GET /api/currentUser': (req: Request, res: Response) => {
     if (!getAccess()) {
       res.status(401).send({
@@ -96,7 +96,7 @@ export default {
       },
     });
   },
-  // GET POST 可省略
+  // GET POST may be omitted
   'GET /api/users': [
     {
       key: '1',
@@ -129,8 +129,8 @@ export default {
       access = 'admin';
       return;
     }
-    // F：MFA 场景（mfa-admin）——无 totpCode 返回 401+mfa_required；
-    // totpCode=123456 登录成功，其它动态码按错误动态码处理
+    // F: MFA scenario (mfa-admin) -> without totpCode returns 401 + mfa_required;
+    // totpCode=123456 logs in, other codes are treated as wrong codes
     if (username === 'mfa-admin' && password === 'ant.design') {
       const { totpCode } = req.body;
       if (!totpCode) {
@@ -186,9 +186,9 @@ export default {
     });
     access = 'guest';
   },
-  // 登录方式配置（public）：登录页据此渲染账密表单/SSO 入口。缺此 mock 时
-  // 静态 E2E 服务器的 SPA 兜底会回 index.html，曾把 providers 误读为字符串
-  // 而「停用账密登录」，mock E2E 登录页无用户名输入框全灭。
+  // Login method config (public): the login page renders the credential form / SSO entries from it. Without this mock,
+  // the static E2E server's SPA fallback would return index.html; providers was once misread as a string,
+  // "disabling" credential login and wiping the username field on the mock E2E login page.
   'GET /api/v1/auth/providers': (req: Request, res: Response) => {
     res.json({
       local: true,
@@ -218,8 +218,8 @@ export default {
       access = 'admin';
       return;
     }
-    // F：MFA 场景（mfa-admin）——无 totpCode 返回 401+mfa_required；
-    // totpCode=123456 登录成功，其它动态码按错误动态码处理
+    // F: MFA scenario (mfa-admin) -> without totpCode returns 401 + mfa_required;
+    // totpCode=123456 logs in, other codes are treated as wrong codes
     if (username === 'mfa-admin' && password === 'ant.design') {
       const { totpCode } = req.body;
       if (!totpCode) {
@@ -346,7 +346,7 @@ export default {
     });
   },
 
-  // 切换 scope（登录态保持）
+  // Scope switch (login state kept)
   'PATCH /api/v1/profile/scope': (req: Request, res: Response) => {
     if (!getAccess()) {
       res.status(401).send({ error: 'unauthorized', message: '未授权' });

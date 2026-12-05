@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// 一次性线上验证配置：直连线上 dashboard，不起本地 webServer。
-// 用法：cd web && npx playwright test --config=e2e-verify/playwright.config.ts
+// One-shot live verification config: dials the live dashboard directly, no local webServer.
+// Usage: cd web && npx playwright test --config=e2e-verify/playwright.config.ts
 export default defineConfig({
   testDir: '.',
   workers: 1,

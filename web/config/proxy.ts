@@ -1,6 +1,6 @@
 /**
- * @name 代理的配置
- * @see 在生产环境 代理是无法生效的，所以这里没有生产环境的配置
+ * @name proxy config
+ * @see proxies do not take effect in production, so there is no production config here
  * -------------------------------
  * The agent cannot take effect in the production environment
  * so there is no configuration of the production environment
@@ -10,15 +10,15 @@
  * @doc https://umijs.org/docs/guides/proxy
  */
 export default {
-  // 本地开发代理到 Server 后端 API
+  // Local dev proxy to the Server backend API
   dev: {
     '/api/': {
       target: process.env.CROUPIER_SERVER_BASE_URL || 'http://localhost:18780',
       changeOrigin: true,
     },
-    // file 存储驱动下的上传文件由 Server 以 /uploads/* 静态提供（头像走这条）。
-    // 生产环境前后端同源，无需代理；开发环境前端在 8000、Server 在 18780，
-    // 缺这条代理头像就会 404（docs/BUGS.md BUG-012）。
+    // Under the file storage driver, uploads are served statically by the Server at /uploads/* (avatars use this).
+    // In production frontend and backend share one origin, no proxy needed; in dev the frontend is on 8000 and the
+    // Server on 18780, so without this proxy avatar requests 404 (docs/BUGS.md BUG-012).
     '/uploads/': {
       target: process.env.CROUPIER_SERVER_BASE_URL || 'http://localhost:18780',
       changeOrigin: true,
@@ -26,7 +26,7 @@ export default {
   },
 
   /**
-   * @name 详细的代理配置
+   * @name detailed proxy config
    * @doc https://github.com/chimurai/http-proxy-middleware
    */
   test: {

@@ -2,14 +2,14 @@ export default async () => {
   return {
     rootDir: '.',
     testEnvironment: 'jsdom',
-    // 默认 babel-istanbul provider 已损坏（@babel/core 8 × minimatch 10 的
-    // CJS 互操作：instrument 阶段报 "minimatch is not a function"），
-    // 固定 v8 provider（语句/分支口径一致）
+    // The default babel-istanbul provider is broken (@babel/core 8 x minimatch 10
+    // CJS interop: the instrument phase reports "minimatch is not a function");
+    // pinned to the v8 provider (same statements/branches accounting)
     coverageProvider: 'v8',
     testMatch: ['**/?(*.)+(spec|test).[jt]s?(x)'],
     testPathIgnorePatterns: ['/node_modules/', '<rootDir>/e2e/', '<rootDir>/e2e-verify/'],
-    // __tests__ 下的非 *.test.* 文件是测试脚手架（如 Dashboard 的 express mock
-    // server helper），被测试 import 后会进 v8 provider 分母，一律排除
+    // Non *.test.* files under __tests__ are test scaffolding (e.g. the Dashboard express mock
+    // server helper); once imported by tests they enter the v8 provider denominator, so all are excluded
     coveragePathIgnorePatterns: ['/node_modules/', '/__tests__/[^/]+\\.(ts|tsx|js|jsx)$'],
     transform: {
       '^.+\\.(t|j)sx?$': [

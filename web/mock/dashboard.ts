@@ -1,13 +1,13 @@
 /**
  * Dashboard Mock API
  *
- * 覆盖 Console、Resource Catalog、Proposal、Contract、Versioning 等 API 端点。
+ * Covers Console, Resource Catalog, Proposal, Contract, Versioning and other API endpoints.
  */
 
 import { Request, Response } from 'express';
 
 // ---------------------------------------------------------------------------
-// Mock 数据
+// Mock data
 // ---------------------------------------------------------------------------
 
 const mockPlayers = [
@@ -114,7 +114,7 @@ function buildResourcePage(resourceKey: string, options?: { readonly?: boolean }
               risk: 'high',
             },
           }),
-      // 详情视图对所有资源页开放（只读页也允许查看详情）
+      // The detail view is open to all resource pages (read-only pages may also view details)
       detailView: {
         fields: [
           { key: 'id', title: { 'zh-CN': 'ID' } },
@@ -214,16 +214,12 @@ function buildOperationPage(functionId: string) {
               },
           required: dangerous ? ['reason'] : ['to', 'content'],
         },
-        // SUI-028：带宽度与分组的表单（12 栏协议宽度 + 分组容器），
-        // 供响应式布局浏览器用例断言。
+        // SUI-028: form with widths and groups (12-column protocol widths + group containers),
+        // for responsive-layout browser cases to assert against.
         ...(dangerous
           ? {}
           : {
-              fields: [
-                { key: 'to', width: 6 },
-                { key: 'subject', width: 6 },
-                { key: 'content' },
-              ],
+              fields: [{ key: 'to', width: 6 }, { key: 'subject', width: 6 }, { key: 'content' }],
               groups: [
                 {
                   key: 'basic',
@@ -391,7 +387,7 @@ function buildMockConsoleMenu() {
     const category: MockConsoleMenuItem = categories.get(categoryKey) || {
       key: categoryKey,
       path: `/console/${encodeURIComponent(categoryKey)}`,
-      // T-M8：分类名称由 menu_items.labels 提供，页面驱动菜单的分类标题回落为空。
+      // T-M8: category names come from menu_items.labels; page-driven menu category titles fall back to empty.
       title: {},
       locale: false,
       order: index + 1,
@@ -411,7 +407,7 @@ function buildMockConsoleMenu() {
 }
 
 // ---------------------------------------------------------------------------
-// Umi Mock 导出格式
+// Umi Mock export format
 // ---------------------------------------------------------------------------
 
 export default {
@@ -444,7 +440,7 @@ export default {
     const { context } = req.body;
 
     if (pageKey.includes('orders')) {
-      // 只读工单资源：确定性两条记录
+      // Read-only ticket resource: two deterministic records
       const items = [
         { id: 'ord-1', name: '补单#1', level: 1, status: 'done' },
         { id: 'ord-2', name: '补单#2', level: 2, status: 'pending' },
@@ -465,7 +461,7 @@ export default {
         });
       }
     } else if (pageKey.includes('inventory')) {
-      // 只读背包资源：确定性两条记录
+      // Read-only backpack resource: two deterministic records
       const items = [
         { id: 'inv-1', name: '药水', level: 3, status: 'active' },
         { id: 'inv-2', name: '卷轴', level: 5, status: 'active' },
@@ -616,7 +612,7 @@ export default {
     });
   },
 
-  // Approval list API（审批中心列表；详情走上方 :approvalId）
+  // Approval list API (approval center list; detail uses :approvalId above)
   'GET /api/v1/approvals': (req: Request, res: Response) => {
     res.send({
       approvals: [
@@ -762,7 +758,7 @@ export default {
     });
   },
 
-  // OpenAPI Sources（契约对齐 GET /api/v1/openapi/sources）
+  // OpenAPI Sources (contract-aligned GET /api/v1/openapi/sources)
   'GET /api/v1/openapi/sources': (req: Request, res: Response) => {
     res.send({
       items: [
@@ -831,7 +827,7 @@ export default {
     });
   },
 
-  // 契约对齐 GET /api/v1/proposals/inbox 真实 DTO：
+  // Contract-aligned with the real GET /api/v1/proposals/inbox DTO:
   // { publishable, needsReview, blockedIssues, contractChanges, summary }
   'GET /api/v1/proposals/inbox': (req: Request, res: Response) => {
     res.send({
@@ -939,7 +935,7 @@ export default {
     res.send({ count: 0 });
   },
 
-  // Pages API（草稿列表含长 pageKey 样本，覆盖列宽挤压场景）
+  // Pages API (draft list includes long pageKey samples, covering column-width squeeze)
   'GET /api/v1/pages': (req: Request, res: Response) => {
     const now = new Date().toISOString();
     const draft = (
@@ -970,7 +966,7 @@ export default {
     });
   },
 
-  // Page Studio 草稿编辑链（详情/保存/发布）+ 挂载菜单（menu_items 驱动控制台导航）
+  // Page Studio draft edit chain (detail/save/publish) + mount menu (menu_items drives console navigation)
   'GET /api/v1/pages/:pageKey': (req: Request, res: Response) => {
     const pageKey = req.params.pageKey as string;
     const page = findPage(pageKey);

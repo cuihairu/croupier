@@ -1,6 +1,6 @@
 /**
- * loading 占位
- * 解决首次加载时白屏的问题
+ * Loading placeholder
+ * Avoids the blank screen on first load.
  */
 (function () {
   const _root = document.querySelector('#root');

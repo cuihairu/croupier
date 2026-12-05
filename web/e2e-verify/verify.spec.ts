@@ -1,12 +1,12 @@
 import { test, expect, type Page } from '@playwright/test';
 
-// 线上验证清单（部署后一次性 smoke）：
-//   1. approvals 种子三态（default/dev，空则依次试 prod/stage/test）
-//   2. component-templates「创建组合页」主按钮
-//   3. assignments「函数开放范围」新页面（无灰度残留）
-//   4. catalog「版本」列
-//   5. openapi-sources「运行时导入」区块
-//   6. 菜单图标 + 中文菜单渲染（svg 存在）
+// Live verification checklist (one-shot smoke after deploy):
+//   1. approvals seed three states (default/dev; if empty try prod/stage/test in order)
+//   2. component-templates "create composite page" primary button
+//   3. assignments "function release scope" new page (no canary leftovers)
+//   4. catalog "version" column
+//   5. openapi-sources "runtime import" section
+//   6. menu icons + zh-CN menu text rendering (svg present)
 
 async function login(page: Page) {
   await page.goto('/user/login');
@@ -38,14 +38,14 @@ test('线上部署验证清单', async ({ page }) => {
   await login(page);
   await useScope(page, 'default', 'dev');
 
-  // ── 1. approvals 种子三态 ──────────────────────────────────────────
-  // 「待我审批」默认 tab：应出现种子 pending（operator/gm01 发起）
+  // -- 1. approvals seed three states -----------------------------------------------
+  // "Pending my approval" default tab: seeded pending items should appear (filed by operator/gm01)
   await page.goto('/approvals');
   await expect(
     page.getByText('player.unban').first(),
     '待我审批应出现种子 pending player.unban',
   ).toBeVisible({ timeout: 30000 });
-  // 「全部」tab：三态 Tag 与申请人可见
+  // "All" tab: the three-state Tags and applicants are visible
   await page.locator('.ant-tabs-tab', { hasText: '全部' }).first().click();
   await expect(page.getByText('mail.send').first(), '全部视图应有已通过 mail.send').toBeVisible({
     timeout: 30000,
@@ -54,14 +54,14 @@ test('线上部署验证清单', async ({ page }) => {
   await expect(page.getByText('已拒绝').first()).toBeVisible();
   await expect(page.getByText('待审批').first()).toBeVisible();
 
-  // ── 2. component-templates 创建组合页按钮 ─────────────────────────
+  // -- 2. component-templates create composite page button --------------------------
   await page.goto('/functions/component-templates');
   await expect(
     page.getByRole('button', { name: /创\s*建\s*组\s*合\s*页/ }).first(),
     'component-templates 页头应有「创建组合页」按钮',
   ).toBeVisible({ timeout: 30000 });
 
-  // ── 3. assignments 函数开放范围 ───────────────────────────────────
+  // -- 3. assignments function release scope ----------------------------------------
   await page.goto('/functions/assignments');
   await expect(page.getByText('函数开放范围').first(), 'assignments 应显示新标题').toBeVisible({
     timeout: 30000,
@@ -69,22 +69,22 @@ test('线上部署验证清单', async ({ page }) => {
   const bodyText = await page.locator('body').innerText();
   expect(bodyText, 'assignments 不应残留灰度文案').not.toContain('灰度');
 
-  // ── 4. catalog 版本列 ─────────────────────────────────────────────
+  // -- 4. catalog version column ----------------------------------------------------
   await page.goto('/functions/catalog');
   await expect(
     page.locator('th', { hasText: '版本' }).first(),
     '函数目录表头应有版本列',
   ).toBeVisible({ timeout: 30000 });
 
-  // ── 5. openapi-sources 运行时导入区块 ─────────────────────────────
+  // -- 5. openapi-sources runtime import section ------------------------------------
   await page.goto('/functions/openapi-sources');
   await expect(
     page.getByText('运行时导入').first(),
     'openapi-sources 应有运行时导入区块',
   ).toBeVisible({ timeout: 30000 });
 
-  // ── 6. 菜单图标 + 中文菜单 ─────────────────────────────────────
-  // 顶层组「函数与页面」带 function 图标（span[role=img] > svg）；子项「函数目录」为中文文本。
+  // -- 6. menu icons + zh-CN menu ---------------------------------------------------
+  // The top-level group "functions and pages" carries the function icon (span[role=img] > svg); the child item is zh-CN text.
   const groupItem = page
     .locator('.ant-menu-submenu-title, li[role="menuitem"]', { hasText: '函数与页面' })
     .first();
