@@ -664,9 +664,12 @@
   - 完成证据：~/workspaces/evidence/dgr008-analytics/test-output.txt（events 3 用例 + store 4 用例新绿：HMAC 签名逐请求复算校验、login/pay/activity 各一条、player_pay 携带 operationId、seed/读路径零发射、死端点业务操作成功且 <2s、有界重试 3 次达成为止/超限静默丢弃/禁用即返回；全模块 `go test -race -count=1 ./...` 5 包全绿；docs 双树边界 5 重写 + vitepress 构建通过）。
   - 已知边界：服务端 HMAC 摄取校验器仍是平台侧未来工作（平台 `/api/v1/analytics/ingest` 仍 admin-JWT 门禁，demo 发射的是该未来契约的客户端半边）；发射为后台尽力而为——3 次退避重试后静默丢弃，无死信队列；埋点仅 login/pay/activity 三节点，写路径其余函数不发射。
 
-- [ ] **DGR-009 · P2 · 实现 · 并发竞态靶场（PERF/GAME-010 靶场）**
+- [x] **DGR-009 · P2 · 实现 · 并发竞态靶场（PERF/GAME-010 靶场）**
   - 依赖：DGR-003（凭据表）。交付与验收：并发场景用例——同玩家并发充值 N 路（exactly-once 不多账）、同目标并发封禁/解封（状态机不撕裂）、跨连接读一致性（写后并发读返回一致的凭据视图）；验收=go test -race 下并发用例全绿 + 最终余额/凭据行数与期望精确相等。
   - 落位：`store/` 并发用例 + 可选并发演示子命令。
+  - 状态/条件：LOCAL VERIFIED（2026-12-05，commit f0ac949df）。
+  - 完成证据：~/workspaces/evidence/dgr009-concurrency/test-output.txt（5 个新用例 + 既有 serializes 用例全绿：同 operationId 24 路并发=单条凭据行+余额精确 +100+全部回执逐字节一致；24 路独立 operationId=余额精确等于 Σ(1..24) 且每笔恰一条凭据行、行 change 与金额逐一对应、SUM(change)=余额；ban 行 16 路并发 unban/extend=恰好一个 unban 胜出、extend 成功数与 durationHours 增量精确调和、lifted 终态第二波 8 路 unban 全拒；写风暴期间 4 读协程观测值全部落在 [before,final] 区间无撕裂；sqlite 同文件第二 store 句柄余额+凭据行与活视图完全一致；全模块 -race 5 包绿）。可选并发演示子命令未做：用例已覆盖验收面，见下条边界。
+  - 已知边界：并发演示子命令（落位注「可选」）未交付——storm 由单测承载，E2E 脚本不重复演练； BalanceHistory 默认分页（pageSize 上限 10）曾让凭据全量断言只看第一页，用例改显式 pageSize=500 取全页——上层消费凭据视图时同样必须显式翻页。
 
 - [ ] **DGR-010 · P2 · 实现 · 数据集多样化（多时区/跨月/DST 边界样本）**
   - 依赖：—。交付与验收：现种子锚定固定日期（DefaultSeedAnchor）；补多时区时间戳样本（UTC+8/UTC-5 业务时间）、跨月/跨年区间数据、DST 边界日（令时切换日）事件行；验收=DATA-005 留存口径可用多样本验证月界/时界/DST 切分不丢不重。
