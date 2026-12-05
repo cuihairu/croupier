@@ -1,5 +1,5 @@
-/// 函数目录页（设计稿 §2.5）：descriptors 目录 + 搜索 + risk/审批标签，
-/// 点击进入调用页。scope 切换自动重查（控制器内监听）。
+/// The function catalog page (design spec §2.5): descriptors catalog + search + risk/approval tags,
+/// tapping opens the invoke page. Scope switches re-query automatically (listened inside the controller).
 library;
 
 import 'package:flutter/material.dart';

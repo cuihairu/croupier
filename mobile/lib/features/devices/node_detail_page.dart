@@ -1,5 +1,5 @@
-/// 设备详情页（设计稿 §2.3）：基础信息卡 + 资源卡（无上报显示「暂无上报」）
-/// + 函数卡（仅计数，清单引导回 Web）。历史在线状态不承诺（无落库数据）。
+/// The device detail page (design spec §2.3): basic info card + resource card (no report shows "no report yet")
+/// + function card (count only, the list points back to Web). Historical online status is not promised (no persisted data).
 library;
 
 import 'package:flutter/material.dart';
