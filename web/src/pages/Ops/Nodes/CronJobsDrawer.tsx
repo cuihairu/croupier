@@ -4,7 +4,7 @@ import { useIntl } from '@umijs/max';
 import { fetchNodeCronJobs, type NodeCronJob } from '@/services/api/ops';
 import type { NodeRow } from './shared';
 
-/** 主机定时任务抽屉：打开（node 变化）时按 agentId 拉取该节点的 cron 条目。 */
+/** The host cron-jobs drawer: on open (node change), fetches this node's cron entries by agentId. */
 export default function CronJobsDrawer({
   node,
   onClose,
@@ -26,7 +26,7 @@ export default function CronJobsDrawer({
         const jobs = await fetchNodeCronJobs(node.agentId);
         if (!cancelled) setCronJobs(jobs);
       } catch {
-        // 错误信息由全局拦截器提示；面板展示空态
+        // Errors are surfaced by the global interceptor; the panel shows an empty state
       } finally {
         if (!cancelled) setCronLoading(false);
       }

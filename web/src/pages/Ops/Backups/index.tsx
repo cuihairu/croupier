@@ -10,7 +10,7 @@ import {
   type OpsBackup,
 } from '@/services/api/ops';
 
-/** 备份表单值：类型必选，目标连接串可选 */
+/** Backup form values: the type is required, the target connection string is optional */
 type BackupFormValues = { kind: string; target?: string };
 
 export default function OpsBackupsPage() {
@@ -41,7 +41,7 @@ export default function OpsBackupsPage() {
       setTimeout(load, 500);
       return true;
     } catch {
-      // 原实现无本地弹错（静默 catch，全局拦截器已 toast），失败时弹窗保持开启
+      // The original implementation shows no local error (silent catch; the global interceptor already toasts), and the modal stays open on failure
       return false;
     }
   };
