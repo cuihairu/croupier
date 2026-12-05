@@ -1,7 +1,7 @@
 // @ts-ignore
 
-// API 更新时间：
-// API 唯一标识：
+// API update time:
+// API unique identifier:
 import * as pet from './pet';
 import * as store from './store';
 import * as user from './user';

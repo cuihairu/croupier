@@ -21,7 +21,7 @@ export async function placeOrder(body: API.Order, options?: { [key: string]: any
 
 /** Find purchase order by ID For valid response try integer IDs with value >= 1 and <= 10.         Other values will generated exceptions GET /store/order/${param0} */
 export async function getOrderById(
-  // 叠加生成的Param类型 (非body参数swagger默认没有生成对象)
+  // The overlaid generated Param type (swagger does not generate an object for non-body parameters by default)
   params: API.getOrderByIdParams,
   options?: { [key: string]: any },
 ) {
@@ -35,7 +35,7 @@ export async function getOrderById(
 
 /** Delete purchase order by ID For valid response try integer IDs with positive integer value.         Negative or non-integer values will generate API errors DELETE /store/order/${param0} */
 export async function deleteOrder(
-  // 叠加生成的Param类型 (非body参数swagger默认没有生成对象)
+  // The overlaid generated Param type (swagger does not generate an object for non-body parameters by default)
   params: API.deleteOrderParams,
   options?: { [key: string]: any },
 ) {
