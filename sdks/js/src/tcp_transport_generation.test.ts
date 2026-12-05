@@ -89,7 +89,7 @@ test("close during an in-flight dial aborts the late session", async () => {
   expect(mockSockets).toHaveLength(1);
   const dial = mockSockets[0];
 
-  // 拨号在途时关闭：代次前移，迟到的 connect 事件不得建立会话
+  // Close while a dial is in flight: the generation advances and a late connect event must not establish a session
   t.close();
   dial.emit("connect");
 
@@ -105,11 +105,11 @@ test("concurrent dials: only the latest generation wins", async () => {
   expect(mockSockets).toHaveLength(2);
   const [s1, s2] = mockSockets;
 
-  s1.emit("connect"); // 旧代次 → 废弃
+  s1.emit("connect"); // old generation -> discarded
   await expect(p1).rejects.toThrow("connection closed");
   expect(s1.destroyed).toBe(true);
 
-  s2.emit("connect"); // 当前代次 → 生效
+  s2.emit("connect"); // current generation -> takes effect
   await expect(p2).resolves.toBeUndefined();
   expect(t.isConnected()).toBe(true);
 });
@@ -122,10 +122,10 @@ test("old reader loop does not clobber the new generation after reconnect", asyn
   const oldSocket = mockSockets[0];
 
   const firstCall = t.call(MSG_PROVIDER_HEARTBEAT_REQUEST, Buffer.alloc(0));
-  t.close(); // 旧连接死亡：firstCall 失败、代次前移
+  t.close(); // the old connection dies: firstCall fails and the generation advances
   await expect(firstCall).rejects.toThrow("connection closed");
 
-  // 重连：新代次接管
+  // Reconnect: the new generation takes over
   const reconnecting = t.connect();
   const newSocket = mockSockets[mockSockets.length - 1];
   expect(newSocket).not.toBe(oldSocket);
@@ -134,13 +134,13 @@ test("old reader loop does not clobber the new generation after reconnect", asyn
 
   const secondCall = t.call(MSG_PROVIDER_HEARTBEAT_REQUEST, Buffer.alloc(0));
 
-  // 旧读循环此刻才醒来（destroy 的 close 事件到达）：不得误清新连接状态
+  // The old read loop only wakes now (destroy's close event arrives): it must not clear the new connection's state
   oldSocket.emit("close");
   await flushMicrotasks();
   expect(t.isConnected()).toBe(true);
 
-  // 新连接照常处理响应：secondCall 正常完成
-  const reqId = 2; // 第一次 call 占用 reqId 1（已随旧连接失败）
+  // The new connection processes responses as usual: secondCall completes normally
+  const reqId = 2; // the first call took reqId 1 (it failed together with the old connection)
   newSocket.push(frame(MSG_PROVIDER_HEARTBEAT_RESPONSE, reqId, Buffer.from("ok")));
   newSocket.emit("readable");
   const [respMsgId, body] = await secondCall;
@@ -149,16 +149,16 @@ test("old reader loop does not clobber the new generation after reconnect", asyn
 });
 
 test("close clears inbound and control queues of the dead connection", async () => {
-  // 单 worker：第一个入站请求占住唯一 worker，第二个滞留队列
+  // Single worker: the first inbound request occupies the only worker, the second sits in the queue
   const t = new TCPTransport({ ...cfg(), inboundWorkers: 1 });
   const connecting = t.connect();
   const s1 = mockSockets[0];
   s1.emit("connect");
   await connecting;
 
-  // handler 永不返回：第一个入站请求占住 worker，第二个滞留队列
+  // A handler that never returns: the first inbound request holds the worker, the second sits in the queue
   t.setHandler(() => new Promise<Buffer>(() => {}));
-  const MSG_INVOKE = MSG_INVOKE_REQUEST; // 业务车道 invoke 请求
+  const MSG_INVOKE = MSG_INVOKE_REQUEST; // business-lane invoke request
   s1.push(frame(MSG_INVOKE, 1, Buffer.from("a")));
   s1.emit("readable");
   await flushMicrotasks();
@@ -188,7 +188,7 @@ test("stale call does not write frames to the reconnected socket", async () => {
   s2.emit("connect");
   await reconnecting;
 
-  // 旧代次 call 的写路径醒来：代次/插座核验拦截，不向新连接写帧
+  // The old-generation call's write path wakes: generation/socket verification blocks it, no frame is written to the new connection
   await expect(staleCall).rejects.toThrow("connection closed");
   await flushMicrotasks();
   expect(s2.writes).toHaveLength(0);

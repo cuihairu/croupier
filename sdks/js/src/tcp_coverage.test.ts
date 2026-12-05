@@ -204,11 +204,11 @@ describe("TCPTransport coverage corners", () => {
       peer.send(MSG_INVOKE_REQUEST, 100 + i, Buffer.from("x"));
     }
     await new Promise((r) => setTimeout(r, 100));
-    // 写失败意味着连接已坏：读循环退出、连接显式断开（旧实现吞掉错误
-    // 假装存活，响应实际再也发不出去）。
+    // A write failure means the connection is broken: the read loop exits and the connection is explicitly closed (the old implementation swallowed the error
+    // and pretended to be alive; responses could never actually be sent again).
     expect(t.isConnected()).toBe(false);
 
-    // 恢复写并放行 gated handler：进程不崩溃、worker 车道正常收尾。
+    // Restore the writer and let the gated handler through: the process does not crash and the worker lane winds down normally.
     socket.write = originalWrite;
     release();
     await new Promise((r) => setTimeout(r, 50));

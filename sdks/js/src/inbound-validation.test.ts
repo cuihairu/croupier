@@ -1,5 +1,5 @@
 /**
- * F15 验收测试：provider 侧入站 payload 校验
+ * F15 acceptance tests: provider-side inbound payload validation
  */
 import { Buffer } from "node:buffer";
 import protobuf from "protobufjs";

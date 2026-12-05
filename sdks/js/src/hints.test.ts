@@ -1,5 +1,5 @@
 /**
- * F14 验收测试：setFieldHint/setFieldWidget 便捷层
+ * F14 acceptance tests: the setFieldHint/setFieldWidget convenience layer
  */
 import { setFieldHint, setFieldWidget, type FunctionDescriptor } from "./index";
 

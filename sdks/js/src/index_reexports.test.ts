@@ -1,9 +1,9 @@
 /**
- * index.ts 顶层 re-export 绑定的函数覆盖：
- * ts-jest 的 CommonJS 输出将每个 named re-export 编译为 getter，
- * 只有测试侧真实 import 并访问该绑定，对应 instrumentation 计数才会增加。
- * 本文件从公开入口（src/index）逐一消费 re-export 表面，
- * 并断言 createClient 的基本契约，防止 re-export 表面静默漂移。
+ * Function coverage for the top-level re-export bindings of index.ts:
+ * ts-jest's CommonJS output compiles each named re-export into a getter;
+ * the instrumentation counter only increments when the test side really imports and reads the binding.
+ * This file consumes the re-export surface one by one from the public entry (src/index)
+ * and asserts the basic createClient contract, guarding against silent drift of that surface.
  */
 import {
   createClient,
@@ -39,7 +39,7 @@ describe("index re-export surface", () => {
   });
 
   test("star re-export（./protocol）符号经入口访问", () => {
-    // export * from "./protocol" 的 getter 需要真实访问绑定才计数。
+    // the "export * from \"./protocol\"" getters count only when the binding is really read.
     expect(typeof reexports.newMessage).toBe("function");
     expect(typeof reexports.parseMessage).toBe("function");
     expect(typeof reexports.getResponseMsgId).toBe("function");

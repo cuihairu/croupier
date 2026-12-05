@@ -50,7 +50,7 @@ function fastRetry(extra: Partial<RetryConfig> = {}): RetryConfig {
 
 afterEach(() => restoreFetch());
 
-// 首个 POST 已执行后网络层失败（fetch 抛 TypeError）：默认单发 + result-unknown。
+// Network failure after the first POST already ran (fetch throws TypeError): default is a single attempt plus result-unknown.
 test("write is not retried by default and failure is marked result-unknown", async () => {
   const invoker = new Invoker({
     baseUrl: "http://server.test",
@@ -68,7 +68,7 @@ test("write is not retried by default and failure is marked result-unknown", asy
   expect(calls).toBe(1);
 });
 
-// 可重试 5xx 同样默认单发（门控在 isRetryableFailure 之前），失败带标记。
+// A retryable 5xx also defaults to a single attempt (gated before isRetryableFailure); the failure carries the marker.
 test("write with retryable 503 is single-shot by default", async () => {
   const invoker = new Invoker({
     baseUrl: "http://server.test",
@@ -86,7 +86,7 @@ test("write with retryable 503 is single-shot by default", async () => {
   expect((err as InvokerError).status).toBe(503);
 });
 
-// retryWrites=true 时写请求恢复自动重试；耗尽仍标 result-unknown。
+// With retryWrites=true write requests regain automatic retry; exhaustion still marks result-unknown.
 test("retryWrites opts the write back into retries", async () => {
   const invoker = new Invoker({
     baseUrl: "http://server.test",
@@ -106,7 +106,7 @@ test("retryWrites opts the write back into retries", async () => {
   });
   expect(calls).toBe(2);
 
-  // startTask 同一策略（POST /tasks）。
+  // startTask follows the same policy (POST /tasks).
   calls = 0;
   mockFetch(async () => {
     calls += 1;
@@ -119,7 +119,7 @@ test("retryWrites opts the write back into retries", async () => {
   expect(calls).toBe(2);
 });
 
-// 明确拒绝（4xx）不重试也不标 result-unknown。
+// Explicit rejection (4xx) neither retries nor marks result-unknown.
 test("explicit 4xx rejection is neither retried nor marked unknown", async () => {
   const invoker = new Invoker({
     baseUrl: "http://server.test",
@@ -137,7 +137,7 @@ test("explicit 4xx rejection is neither retried nor marked unknown", async () =>
   expect((err as InvokerError).status).toBe(403);
 });
 
-// GET 仍按原行为退避重试；读失败不标 result-unknown。
+// GET keeps its original backoff retry behavior; read failures do not mark result-unknown.
 test("GET keeps retrying and read failures are not marked unknown", async () => {
   const invoker = new Invoker({
     baseUrl: "http://server.test",
@@ -156,7 +156,7 @@ test("GET keeps retrying and read failures are not marked unknown", async () => 
   expect(calls).toBe(3);
   expect(status.status).toBe("running");
 
-  // 持续 5xx 的读：重试耗尽，普通 InvokerError，无标记。
+  // Reads facing persistent 5xx: retries exhausted, plain InvokerError, no marker.
   calls = 0;
   mockFetch(async () => {
     calls += 1;
@@ -167,7 +167,7 @@ test("GET keeps retrying and read failures are not marked unknown", async () => 
   expect(isResultUnknown(err)).toBe(false);
 });
 
-// startTask 写失败：默认单发 + 标记。
+// startTask write failure: default single attempt plus the marker.
 test("startTask write is single-shot by default and marked unknown", async () => {
   const invoker = new Invoker({
     baseUrl: "http://server.test",

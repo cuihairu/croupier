@@ -1,5 +1,5 @@
 /**
- * Provider drain 处理：确认帧、幂等、drain 期间拒绝新 Invoke、恢复后清除状态。
+ * Provider drain handling: ack frames, idempotency, rejecting new invokes while draining, and clearing state once recovery finishes.
  */
 import { Buffer } from "node:buffer";
 import { BasicClient, createClient } from "./index";
@@ -17,7 +17,7 @@ describe("F-provider-drain: drain request handling", () => {
       config: { autoReconnect: boolean; reconnect: { enabled: boolean } };
     };
 
-    // 制造在途调用：恢复流程必须等待，draining 保持 true
+    // Create an in-flight call: recovery must wait for it and draining stays true
     (anyClient as unknown as { inflightCalls: number }).inflightCalls = 1;
 
     const resp = anyClient.handleDrainRequest(drainBody());
@@ -25,11 +25,11 @@ describe("F-provider-drain: drain request handling", () => {
     expect(resp.length).toBe(0);
     expect(anyClient.draining).toBe(true);
 
-    // 幂等：重复 drain 不重复进入恢复流程
+    // Idempotency: a repeated drain does not re-enter recovery
     expect(anyClient.handleDrainRequest(drainBody()).length).toBe(0);
     expect(anyClient.draining).toBe(true);
 
-    // 恢复（autoReconnect 关闭 → 清理连接并清除状态）
+    // Recovery (autoReconnect disabled -> tear down the connection and clear state)
     anyClient.config.autoReconnect = false;
     anyClient.config.reconnect.enabled = false;
     (anyClient as unknown as { inflightCalls: number }).inflightCalls = 0;
@@ -59,7 +59,7 @@ describe("F-provider-drain: drain request handling", () => {
     expect(resp.length).toBe(0);
     expect(anyClient.draining).toBe(true);
 
-    // drain 期间：Invoke 被拒（此用例无需等待恢复），返回错误 payload，handler 不执行
+    // While draining: the invoke is rejected (no recovery wait in this case), an error payload comes back and the handler never runs
     const invokeBody = Buffer.from(
       JSON.stringify({ functionId: "demo.fn", payload: [] }),
     );

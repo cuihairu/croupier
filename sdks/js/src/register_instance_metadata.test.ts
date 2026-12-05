@@ -1,9 +1,9 @@
 /**
- * 实例元数据（ProviderConnectRequest.metadata）序列化回归：
+ * Instance metadata (ProviderConnectRequest.metadata) serialization regression:
  *
- * BasicClient 新增 instanceMetadata 配置（用户自定义多 KV，如 serverId），
- * 序列化时必须随帧携带（field 13，map<string,string>）。旧 SDK 不发该字段
- * 依旧兼容；agent 对保留键（sdkLanguage 等）剥离开告警。
+ * BasicClient gains an instanceMetadata option (user-defined multi KV, e.g. serverId). It must ride
+ * along with the frame at serialization time (field 13, map<string,string>). Older SDKs that omit the
+ * field stay compatible; the agent strips reserved keys (sdkLanguage etc.) and warns on them.
  */
 
 import * as protobuf from "protobufjs";
@@ -59,8 +59,8 @@ describe("provider instance metadata protobuf round-trip", () => {
   });
 
   it("carries authToken in metadata when configured (CR-FIX-11)", () => {
-    // 握手鉴权：authToken 是平台保留键，agent 校验后丢弃，绝不入会话
-    // 元数据；token 注入前 trim，且与用户 instanceMetadata 共存。
+    // Handshake auth: authToken is a platform-reserved key; the agent validates it and drops it, it never enters the session
+    // metadata; the token is trimmed before injection and coexists with user instanceMetadata.
     const client = new BasicClient({
       insecure: true,
       serviceId: "game-demo",

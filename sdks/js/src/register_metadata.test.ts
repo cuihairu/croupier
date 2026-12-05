@@ -1,11 +1,11 @@
 /**
- * 注册元数据透传回归（2026-09-11 线上 tags 丢失根因）：
+ * Register metadata passthrough regression (root cause of the 2026-09-11 production tags loss):
  *
- * serializeProviderConnectProtobufRequest 的函数字段映射此前漏了
- * tags / operationId / deprecated——getRegisterRequest 里有、proto 契约里
- * 有（tags=3 / operation_id=6 / deprecated=7），但序列化时被丢弃。线上
- * 表现：JS demo 与 go/cpp demo 共享注册同一函数空间时，JS 重注册把
- * function_contracts 的 tags 抹成 null（agent funcMeta 最后注册者覆盖）。
+ * The function field mapping in serializeProviderConnectProtobufRequest previously missed
+ * tags / operationId / deprecated: present in getRegisterRequest and in the proto contract
+ * (tags=3 / operation_id=6 / deprecated=7), yet dropped at serialization time. In production,
+ * when the JS demo and the go/cpp demos shared one function registration space, a JS re-register
+ * wiped function_contracts tags to null (agent funcMeta is last-registrant-wins).
  */
 
 import * as protobuf from "protobufjs";

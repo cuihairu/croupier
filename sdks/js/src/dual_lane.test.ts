@@ -1,9 +1,9 @@
 /**
- * 双车道派发（控制优先级）：业务洪峰下心跳依然可达。
+ * Dual-lane dispatch (control priority): heartbeats still get through under business load spikes.
  *
- * 回归背景：业务/控制共队列时，业务 handler 洪峰打满队列 → 心跳被
- * fail-fast 拒绝 → Agent 判定会话死亡 → 过载升级为连接雪崩。
- * 双车道后控制消息（心跳/注册/drain）走独立车道，永不拒绝。
+ * Regression background: when business and control shared one queue, a flood of business handlers filled
+ * the queue, heartbeats got fail-fast rejected, the agent declared the session dead, and overload
+ * escalated into an avalanche; with dual lanes control messages (heartbeat/register/drain) ride a dedicated lane, never rejected.
  */
 
 import { TCPTransport, TCPTransportConfig } from "./tcp_transport";
@@ -71,20 +71,20 @@ describe("dual-lane inbound dispatch", () => {
       }
       businessStarted = true;
       return new Promise<Buffer>((resolve) => {
-        // 占住唯一业务 worker 3 秒：队列随即打满
+        // Occupy the only business worker for 3 seconds: the queue fills up right away
         setTimeout(() => resolve(Buffer.alloc(0)), 3000);
       });
     });
     await t.connect();
 
     try {
-      // 打满业务车道（worker 1 + 队列 4 → 连发 6 个业务请求）
+      // Saturate the business lane (1 worker + queue of 4 -> fire 6 business requests in a row)
       for (let reqId = 101; reqId <= 106; reqId++) {
         send(MSG_INVOKE_REQUEST, reqId, Buffer.from("x"));
       }
       await waitFor(() => businessStarted);
 
-      // 洪峰中的心跳：控制车道应立即处理
+      // Heartbeat amid the flood: the control lane should process it immediately
       const start = Date.now();
       send(MSG_PROVIDER_HEARTBEAT_REQUEST, 900, Buffer.alloc(0));
       const resp = await nextFrame(
@@ -96,7 +96,7 @@ describe("dual-lane inbound dispatch", () => {
       expect(resp?.body.toString()).toBe("pong");
       expect(Date.now() - start).toBeLessThan(2000);
 
-      // 对照：业务队列满 → 新业务请求被 fail-fast 回空帧
+      // Contrast: with the business queue full, a new business request gets an empty frame back via fail-fast
       send(MSG_INVOKE_REQUEST, 901, Buffer.from("x"));
       const busy = await nextFrame(
         (f) => f.msgId === MSG_INVOKE_RESPONSE && f.reqId === 901,

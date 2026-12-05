@@ -1,5 +1,5 @@
 /**
- * F：文件下发接收（hotpatch P1 传输层）——JS 实现测试。
+ * F: file push receive side (hotpatch P1 transport) - JS implementation tests.
  */
 import { Buffer } from "node:buffer";
 import protobuf from "protobufjs";
@@ -142,7 +142,7 @@ describe("F：文件下发接收", () => {
       expect(decoded.ok).toBe(false);
       expect(decoded.error).toContain("bare basename");
     }
-    // 恶意文件不存在于暂存目录之外
+    // The malicious file does not exist outside the staging directory
     expect(existsSync(join(staging, "..", "evil.lua"))).toBe(false);
   });
 

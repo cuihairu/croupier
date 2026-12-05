@@ -433,12 +433,12 @@ describe("BasicClient inbound dispatch", () => {
   });
 });
 
-// C-003：畸形帧（非法 wire type）不得让 transport 静默吞掉导致对端挂死；
-// 应回契约错误帧/空响应。
+// C-003: malformed frames (illegal wire type) must not be silently swallowed by the transport and hang the peer;
+// a contract error frame or an empty response must come back.
 describe("BasicClient malformed inbound frames (C-003)", () => {
   let agent: FakeAgent;
   let client: CroupierClient;
-  // 字段 1、wire type 7（无效）→ protobufjs decode 抛错。
+  // field 1 with wire type 7 (invalid) -> protobufjs decode throws.
   const MALFORMED = Buffer.from([0x0f]);
 
   beforeEach(async () => {

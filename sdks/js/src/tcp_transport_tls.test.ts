@@ -207,8 +207,8 @@ class FakeTLSAgent extends FrameFeed {
   }
 
   /**
-   * TLS 1.3 中客户端 secureConnect 早于服务端 secureConnection 触发：
-   * 断言服务端捕获（SNI / 客户端证书）前必须等本端握手记录落袋。
+   * In TLS 1.3 the client's secureConnect fires before the server's secureConnection:
+   * asserting server-side capture (SNI / client certificate) requires waiting for this side's handshake records to land first.
    */
   waitHandshake(timeoutMs = 3000): Promise<void> {
     if (this.handshakeCount > 0) {
@@ -302,10 +302,10 @@ describe("TCPTransport TLS (AUD-074)", () => {
     expect(t.isConnected()).toBe(true);
     const sock = internalSocket(t);
     expect(sock).toBeInstanceOf(TLSSocket);
-    // 校验真的发生了：证书被 CA 钉住并通过校验（真握手而非明文）。
+    // Verification really happened: the certificate was pinned to the CA and passed (a real handshake, not plaintext).
     expect((sock as TLSSocket).authorized).toBe(true);
-    // serverName 配置作为 SNI 发出（TLS 1.3 下服务端记录晚于客户端
-    // secureConnect，先等服务端握手记录落袋再断言）。
+    // The serverName option is sent as SNI (under TLS 1.3 the server records land later than the client's
+    // secureConnect, so wait for the server handshake records to land before asserting).
     await agent.waitHandshake();
     expect(agent.servername).toBe("localhost");
 
@@ -319,7 +319,7 @@ describe("TCPTransport TLS (AUD-074)", () => {
   });
 
   it("blocks establishment with a clear error when the CA does not validate the server cert", async () => {
-    // server2 由 ca2 签发；客户端只钉 ca1 —— 校验必须失败并阻断。
+    // server2 is signed by ca2; the client pins ca1 only - verification must fail and block.
     const agent = await startTLSAgent({
       certFile: SERVER2_CERT,
       keyFile: SERVER2_KEY,

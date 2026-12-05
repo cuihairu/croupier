@@ -1,9 +1,9 @@
 /**
- * CR-FIX-05 跨 SDK 行为级契约 golden 向量测试（JavaScript SDK 面）。
+ * CR-FIX-05 cross-SDK behavioral contract golden vector tests (JavaScript SDK face).
  *
- * 读取 proto/contracts/golden_vectors.json（语言中立字节向量），断言本 SDK 的
- * newMessage 产出与向量 frame 逐字节一致，且 parseMessage 能还原出
- * (version, msgId, reqId, body)。任一 wire 语义漂移即失败。
+ * Reads proto/contracts/golden_vectors.json (language-neutral byte vectors) and asserts that
+ * this SDK's newMessage output matches the vector frame byte for byte and that parseMessage
+ * recovers (version, msgId, reqId, body). A drift in wire semantics fails the test.
  */
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
@@ -22,7 +22,7 @@ interface GoldenFile {
 }
 
 function loadGolden(): GoldenFile {
-  // 测试位于 sdks/js/src/，向上 3 层到仓库根。
+  // The tests live in sdks/js/src/, three levels up to the repo root.
   const p = resolve(__dirname, '..', '..', '..', 'proto', 'contracts', 'golden_vectors.json');
   return JSON.parse(readFileSync(p, 'utf8')) as GoldenFile;
 }

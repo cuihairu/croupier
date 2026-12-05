@@ -1,15 +1,15 @@
 /**
- * 空闲连接撕帧回归（2026-09-11 线上 node demo 90s 重连循环根因）：
+ * Idle-connection frame tearing regression (root cause of the 2026-09-11 production node demo 90s reconnect loop):
  *
- * 读循环此前用 readFrameWithTimeout（1s 空转超时）包装 readFrame——超时
- * 只是让本轮等待退出，挂起的 readFrame→readExact 不可取消，空闲连接每秒
- * 多挂一个并发读；数据帧到达时多个 readMore 竞争 socket.read(n)，一个读走
- * 4 字节长度前缀、其余把 payload 前 4 字节当长度前缀，帧解析彻底错乱。
- * 后果：agent keepalive 探针/心跳响应丢失 → 会话被判死 → SDK 重连 →
- * 90s 循环重注册。
+ * The read loop previously wrapped readFrame with readFrameWithTimeout (a 1s idle timeout). The timeout only let
+ * the current wait round exit; the pending readFrame -> readExact could not be cancelled, so an idle connection
+ * accumulated one more concurrent read every second. When a data frame arrived, several readMore calls raced
+ * socket.read(n): one read consumed the 4-byte length prefix while the rest treated the first 4 payload bytes
+ * as a length prefix, and frame parsing fell apart completely. Consequence: agent keepalive probes and
+ * heartbeat responses got lost, the session was declared dead, and the SDK re-registered in a 90s loop.
  *
- * 修复：读循环单读者直接阻塞在 readFrame 上；readExact 挂起读可被
- * close/error 唤醒且 resolve 路径清理监听。以下用例在修复前失败、修复后通过。
+ * Fix: the read loop became a single reader blocking directly on readFrame; pending readExact reads can be
+ * woken by close/error and the resolve path cleans up listeners. The cases below failed before the fix and pass after it.
  */
 
 import { createServer, Server, Socket } from "net";
@@ -42,7 +42,7 @@ function frame(payload: Buffer): Buffer {
   return Buffer.concat([prefix, payload]);
 }
 
-/** 真 TCP fake agent：只做帧协议解析/回写，不掺业务语义 */
+/** A real-TCP fake agent: frame protocol parsing and echo only, no business semantics */
 class FrameAgent {
   private server: Server;
   private socket: Socket | null = null;
@@ -130,7 +130,7 @@ class FrameAgent {
     this.socket?.write(frame(encodeMessage(msgId, reqId, body)));
   }
 
-  /** 模拟 agent keepalive 探针：发心跳请求并等 pong */
+  /** Simulates the agent keepalive probe: sends a heartbeat request and waits for the pong */
   async probe(reqId: number): Promise<DecodedFrame> {
     this.send(MSG_PROVIDER_HEARTBEAT_REQUEST, reqId, Buffer.alloc(0));
     return this.waitFrame(
@@ -170,8 +170,8 @@ describe("TCPTransport idle-connection frame integrity", () => {
   it("answers a keepalive probe after an idle period (no concurrent-read tearing)", async () => {
     transport.setHandler(() => Buffer.alloc(0));
 
-    // 空闲 3s：修复前会挂 2-3 个并发 readExact（1s 超时各泄漏一个），
-    // 探针帧到达即被并发读撕裂；修复后读循环单读者阻塞，帧完整。
+    // Idle for 3s: before the fix 2-3 concurrent readExact calls piled up (each 1s timeout leaked one),
+    // and the probe frame was torn apart by the concurrent reads; after the fix the read loop has a single blocking reader and frames stay intact.
     await new Promise((r) => setTimeout(r, 3000));
 
     const pong = await agent.probe(9001);
@@ -180,7 +180,7 @@ describe("TCPTransport idle-connection frame integrity", () => {
   });
 
   it("round-trips a call after an idle period", async () => {
-    // 空闲后再发起请求-响应：读路径仍完整、pending 路由不受空闲影响。
+    // Starting a request-response round after idling: the read path is still intact and pending routing is unaffected by the idle period.
     await new Promise((r) => setTimeout(r, 1500));
 
     const callPromise = transport.call(
@@ -198,8 +198,8 @@ describe("TCPTransport idle-connection frame integrity", () => {
   });
 
   it("fails pending calls promptly when the peer drops the connection", async () => {
-    // 远端断开时读循环必须立即退出并唤醒挂起调用（而不是等到请求超时），
-    // 上层心跳才能快速触发重连。
+    // On remote disconnect the read loop must exit immediately and wake pending calls (instead of waiting for the request timeout),
+    // so the heartbeat layer above can trigger a reconnect quickly.
     const callPromise = transport.call(
       MSG_PROVIDER_HEARTBEAT_REQUEST,
       Buffer.alloc(0),

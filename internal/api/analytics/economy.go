@@ -571,7 +571,7 @@ func economyQuery(ctx context.Context, svcCtx *svc.ServiceContext, req *EconomyR
 	}
 
 	// Inventory: only (user, currency) pairs with authoritative snapshots
-	// appear at all (库存趋势仅在有权威快照时展示).
+	// appear at all (the inventory trend section renders only when an authoritative snapshot exists).
 	inventoryKeys := make([]snapKey, 0, len(snapshotsByKey))
 	for key := range snapshotsByKey {
 		if userNarrow != "" && key.user != userNarrow {
