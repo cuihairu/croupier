@@ -128,23 +128,23 @@ void main() {
     await pumpPage(tester, PageSpecModel.fromJson(loadFixture()));
     await tester.pumpAndSettle();
 
-    // 标题 + 卡片主列（前 4 列）。
+    // title + card main columns (the first 4).
     expect(find.text('玩家管理'), findsOneWidget);
     expect(find.textContaining('玩家 ID: p1'), findsOneWidget);
     expect(find.textContaining('昵称: 阿柴'), findsOneWidget);
     expect(find.textContaining('等级: 5'), findsOneWidget);
-    // 其余列在次行（status enum → displayText）。
+    // the remaining columns wrap to a second row (status enum maps to displayText).
     expect(find.textContaining('状态: 正常'), findsOneWidget);
-    // 操作按钮 + 工具栏 + 过滤区。
+    // action buttons + toolbar + filter area.
     expect(find.text('新建'), findsOneWidget);
     expect(find.text('详情'), findsOneWidget);
     expect(find.text('充值'), findsOneWidget);
     expect(find.text('邮件'), findsOneWidget);
     expect(find.text('编辑'), findsOneWidget);
     expect(find.text('封禁'), findsOneWidget);
-    // 分页条（total=2, pageSize=10 → 1 页）。
+    // pager (total=2, pageSize=10 = 1 page).
     expect(find.textContaining('第 1 / 1 页 · 共 2 条'), findsOneWidget);
-    // wire：自动加载的查询体只带过滤字段（默认空串）与分页。
+    // wire: the auto-load query body carries only filter fields (default empty string) and pagination.
     final context =
         decodedBody(bodies, listPath)['context'] as Map<String, Object?>;
     expect(context['form'], <String, Object?>{
@@ -180,12 +180,12 @@ void main() {
     await pumpPage(tester, PageSpecModel.fromJson(raw));
     await tester.pumpAndSettle();
 
-    // 渲染完全由已发布 spec 驱动：新列无需改移动端代码即可出现。
+    // rendering is fully driven by the published spec: new columns appear without touching mobile code.
     expect(find.textContaining('公会: 苍穹'), findsOneWidget);
   });
 
   testWidgets('未知页面类型与显式降级记账，不静默', (tester) async {
-    // 未知类型：显式提示、零渲染块。
+    // unknown type: explicit hint, zero rendered blocks.
     await pumpPage(
       tester,
       PageSpecModel.fromJson(<String, Object?>{
@@ -197,7 +197,7 @@ void main() {
     await tester.pump();
     expect(find.textContaining('页面类型 mystery 移动端未支持'), findsOneWidget);
 
-    // composite（web 专属画布）：模型侧合成降级记账并渲染台账。
+    // composite (web-only canvas): the model layer synthesizes degradation accounting and renders the ledger.
     await tester.pumpWidget(const SizedBox.shrink());
     await pumpPage(
       tester,
@@ -235,14 +235,14 @@ void main() {
     await tester.tap(find.text('详情'));
     await tester.pumpAndSettle();
 
-    // wire：detail 绑定带 row 上下文（按 selector 投影只剩 id）。
+    // wire: the detail binding carries row context (only id survives selector projection).
     final context =
         decodedBody(bodies, detailPath)['context'] as Map<String, Object?>;
     expect(context['row'], <String, Object?>{'id': 'p1'});
-    // detailView 8 字段渲染（detailView.title 与卡片值同屏）。
+    // detailView renders 8 fields (detailView.title on screen with the card value).
     expect(find.text('金币余额（金）'), findsOneWidget);
     expect(find.text('2026-01-01 09:00:00'), findsOneWidget);
-    // deleteAction 存在 → 删除按钮可见。
+    // deleteAction present = delete button visible.
     expect(find.text('删除'), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.close));
@@ -271,7 +271,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    // wire：createForm 值经 selector 投影出网。
+    // wire: createForm values go out through selector projection.
     final context =
         decodedBody(bodies, bindingPath('player-manage', 'create'))['context']
             as Map<String, Object?>;
@@ -281,7 +281,7 @@ void main() {
       'vip': 1,
     });
     expect(find.textContaining('创建成功'), findsOneWidget);
-    // 成功后刷新列表（第二次 list POST）。
+    // after success the list is refreshed (second list POST).
     expect(decodedBody(bodies, listPath)['context'], isNotNull);
 
     await flushSnackbars(tester);
@@ -301,7 +301,7 @@ void main() {
 
     await tester.tap(find.text('编辑'));
     await tester.pumpAndSettle();
-    // 编辑无自带 form → 路由到 resource.updateForm（与 web 同规则）。
+    // edit has no own form, routed to resource.updateForm (same rule as web).
     await tester.enterText(find.byKey(const ValueKey('field-nickname')), '改名');
     await tester.tap(
       find.descendant(of: find.byType(AlertDialog), matching: find.text('提交')),
@@ -345,7 +345,7 @@ void main() {
               bindingPath('player-manage', 'action.batchUnban'),
             )['context']
             as Map<String, Object?>;
-    // selection 按 /id 投影（逐行回包）。
+    // selection projects by /id (row-by-row response).
     expect(context['selection'], <Object?>[
       <String, Object?>{'id': 'p1'},
     ]);
@@ -417,9 +417,9 @@ void main() {
             },
           },
         },
-        // 生成器默认形态（page_state 无 path）：与 generator_task.go 一致。
-        // 客户端投影按 web parity 跳过无 path 的 page_state（taskId 不出网，
-        // 服务端按自身任务账目解析状态）—— 见 pagespec_runtime_test 的投影用例。
+        // generator default shape (page_state without path): same as generator_task.go.
+        // the client projection skips page_state entries without path per web parity (taskId stays off the wire,
+        // the server resolves state from its own task ledger) - see the projection cases in pagespec_runtime_test.
         {
           'id': 'status',
           'functionId': 'job.status',
@@ -472,25 +472,25 @@ void main() {
     expect(find.text('补发任务'), findsOneWidget);
 
     await tester.enterText(find.byKey(const ValueKey('field-count')), '5');
-    // task.form 存在时按钮文案取 presentation.submitText（默认『提交』）。
+    // when task.form exists the button text comes from presentation.submitText (default "Submit").
     await tester.tap(find.text('提交'));
-    // task 结果不弹 snackbar，但轮询 Timer 立即启动 —— 禁用 pumpAndSettle。
+    // a task result shows no snackbar, but the polling Timer starts at once - avoid pumpAndSettle.
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
 
-    // 任务卡 + 进度条（第一次轮询 running/40）。
+    // task card + progress bar (first poll running/40).
     expect(find.text('任务 t-9'), findsOneWidget);
     expect(find.textContaining('状态：running'), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
-    // wire：pageState 桶带 taskId 出请求，但无 path 的 page_state assignment
-    // 被客户端投影跳过（web parity）→ 出网 context 为空。
+    // wire: the pageState bucket carries taskId in the request, but page_state assignments without path
+    // are skipped by client projection (web parity) = the out-going context is empty.
     final pollContext =
         decodedBody(bodies, bindingPath(pageKey, 'status'))['context']
             as Map<String, Object?>;
     expect(pollContext, <String, Object?>{});
 
-    // 轮询期间可取消。
+    // cancellable while polling.
     await tester.tap(find.text('取消任务'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -499,7 +499,7 @@ void main() {
             as Map<String, Object?>;
     expect(cancelContext, <String, Object?>{});
 
-    // 3s 轮询命中 success → 终态 → 结果绑定跟进。
+    // the 3s poll hits success = terminal state, and the result binding follows up.
     await tester.pump(const Duration(seconds: 3));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
@@ -582,7 +582,7 @@ void main() {
     await pumpPage(tester, spec);
     await tester.pump();
 
-    // 图表类型显式降级（不静默）。
+    // chart type explicitly degraded (not silently).
     expect(find.textContaining('图表（line/bar）移动端未支持'), findsOneWidget);
 
     await tester.enterText(find.byKey(const ValueKey('field-days')), '7');
@@ -593,7 +593,7 @@ void main() {
         decodedBody(bodies, bindingPath(pageKey, 'query'))['context']
             as Map<String, Object?>;
     expect(context['form'], <String, Object?>{'days': 7});
-    // 数据表：dimension × metric 列，percent ×100 格式化。
+    // data table: dimension x metric columns, percent formatted with x100.
     expect(find.text('日期'), findsOneWidget);
     expect(find.text('充值率'), findsOneWidget);
     expect(find.text('12-01'), findsOneWidget);
@@ -661,11 +661,11 @@ void main() {
     await tester.pump();
 
     await tester.enterText(find.byKey(const ValueKey('field-content')), '维护公告');
-    // 页面提交按钮与对话框提交按钮同文案 —— 取对话框内的那个。
+    // the page submit button and the dialog submit button share one copy - take the one inside the dialog.
     await tester.tap(find.text('提交').first);
     await tester.pumpAndSettle();
 
-    // 确认框（operation.confirm）。
+    // confirm dialog (operation.confirm).
     expect(find.text('确认发布'), findsOneWidget);
     expect(find.text('将向全服玩家推送'), findsOneWidget);
     await tester.tap(find.text('确认'));
@@ -676,9 +676,9 @@ void main() {
         decodedBody(bodies, bindingPath(pageKey, 'publish'))['context']
             as Map<String, Object?>;
     expect(context['form'], <String, Object?>{'content': '维护公告'});
-    // 成功文案双位：snackbar + resultView 绿色 successMessage。
+    // success copy in two places: snackbar + the green successMessage in resultView.
     expect(find.textContaining('公告已发布'), findsNWidgets(2));
-    // resultView 渲染输出 state 键（result ← 整个 data）。
+    // resultView renders into the state key (result <- the whole data).
     expect(find.textContaining('触达人数: 4200'), findsOneWidget);
 
     await flushSnackbars(tester);

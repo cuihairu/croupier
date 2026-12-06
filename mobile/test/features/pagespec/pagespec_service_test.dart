@@ -168,15 +168,15 @@ void main() {
       adapter.lastRequest?.uri.path,
       '/api/v1/console/pages/p1/bindings/list/execute',
     );
-    // scoped 头经拦截器注入（console 前缀在 scoped 清单里）。
+    // the scoped header is injected by the interceptor (the console prefix is in the scoped list).
     expect(adapter.lastRequest?.headers['X-Game-ID'], 'demo');
     expect(adapter.lastRequest?.headers['X-Env'], 'prod');
     final body = adapter.lastBody!;
     expect(body, contains('"current":1'));
     expect(body, contains('"pageSize":10'));
-    // 未被 selector 引用的字段不出网（secret 不在 payload）。
+    // fields not referenced by the selector stay off the wire (secret is not in the payload).
     expect(body, isNot(contains('secret')));
-    // Idempotency-Key 头在请求上。
+    // the Idempotency-Key header rides on the request.
     expect(
       adapter.lastRequest?.headers['Idempotency-Key'],
       startsWith('page-exec-'),
@@ -196,7 +196,7 @@ void main() {
     final afterSync = adapter.lastRequest?.headers['Idempotency-Key'];
     expect(afterSync, startsWith('page-exec-'));
 
-    // sync 成功 → 释放；同 scope 再发 = 新 intent = 新 key。
+    // sync success = release; a repeat on the same scope = new intent = new key.
     await service.executeBinding(
       pageKey: 'p1',
       bindingId: 'list',
@@ -208,7 +208,7 @@ void main() {
     final afterSync2 = adapter.lastRequest?.headers['Idempotency-Key'];
     expect(afterSync2, isNot(afterSync));
 
-    // task 结果 → 不释放；同内容重试复用同 key。
+    // task result = no release; a retry with identical content reuses the same key.
     adapter.handler = (options, _) => jsonResponse(200, {
       'result': {'kind': 'task', 'taskId': 't-1'},
     });
@@ -230,7 +230,7 @@ void main() {
       },
     );
     expect(adapter.lastRequest?.headers['Idempotency-Key'], taskKey1);
-    // 不同内容 = 不同 intent = 新 key。
+    // different content = different intent = new key.
     await service.executeBinding(
       pageKey: 'p1',
       bindingId: 'job.start',

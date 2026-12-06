@@ -36,7 +36,7 @@ type Store interface {
 // Cohorts whose windows are all immature are skipped: they carry no computed
 // rate yet and will be persisted by a later run once they mature. Cohorts
 // that vanished from the sample are left in place — pruning cohorts the feed
-// no longer reports is a policy decision that belongs to the approved 口径,
+// no longer reports is a policy decision that belongs to the approved definition,
 // not to the mechanism.
 //
 // The persisted Retention column holds the computed-window rates in ascending
@@ -45,7 +45,7 @@ type Store interface {
 // a reader cannot distinguish "window not yet mature" from "window missing".
 // The reader (internal/api/analytics) applies the same projection today; the
 // richer per-window State stays available in Compute for the eventual
-// 口径-approved schema.
+// the approved schema.
 func Backfill(ctx context.Context, store Store, sample Sample, spec Spec, now time.Time, scope Scope) (int, error) {
 	rows := Compute(sample, spec, now)
 

@@ -7,13 +7,13 @@ import (
 
 // Boundary visit samples (DGR-010): a deterministic, anchor-derived event
 // sample set with deliberate month / year / DST-boundary timestamps, so the
-// DATA-005 retention 口径 (cohort day = business day in a Spec.Location) can
+// DATA-005 retention definition (cohort day = business day in a Spec.Location) can
 // be validated for split-no-loss-no-duplication across month boundaries,
 // business timezones (UTC+8 / UTC-5) and DST transition days.
 //
 // The samples are independent of the seeded dataset on purpose: buildSeed's
 // structure is drift-locked (row counts and fixture IDs that executor
-// scenarios depend on), while these rows are a pull-on-demand 靶场 dataset —
+// scenarios depend on), while these rows are a pull-on-demand sandbox dataset -
 // the platform half of DATA-005 maps them onto its replay feed, the demo
 // never imports internal packages (dogfood red line).
 //

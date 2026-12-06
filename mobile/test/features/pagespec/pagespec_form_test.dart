@@ -23,7 +23,7 @@ void main() {
     final build = buildPagespecForm(presentation({'layout': 'vertical'}));
     expect(build.sections, hasLength(1));
     expect(build.merged.rawEditor, isTrue);
-    expect(build.unsupported, isEmpty); // 内建降级已可见，无需额外记账
+    expect(build.unsupported, isEmpty); // built-in degradation is already visible, no extra accounting needed
   });
 
   test(
@@ -146,7 +146,7 @@ void main() {
         ],
       }),
     );
-    expect(build.merged.fields, hasLength(4)); // 字段都在，只是形态降级
+    expect(build.merged.fields, hasLength(4)); // all fields are present, only the shape is degraded
     expect(build.unsupported, hasLength(4));
     expect(build.unsupported.any((n) => n.contains('多行输入')), isTrue);
     expect(build.unsupported.any((n) => n.contains('多选')), isTrue);
@@ -203,7 +203,7 @@ void main() {
     expect(build.sections[0].spec.fields.map((f) => f.name), ['a', 'b']);
     expect(build.sections[1].title, isEmpty);
     expect(build.sections[1].spec.fields.map((f) => f.name), ['c']);
-    // merged 跨节完整，controller 由此构建。
+    // merged is complete across sections; the controller is built from it.
     expect(build.merged.fields, hasLength(3));
   });
 
@@ -243,12 +243,12 @@ void main() {
     expect(channel.kind, FieldKind.enumSegmented);
     expect(channel.enumLabelOf('official'), '官方');
     expect(channel.enumLabelOf('ios'), 'iOS');
-    // 非字符串 value / 无 label 条目跳过，回落原始值。
+    // non-string value / unlabeled entries are skipped and fall back to the raw value.
     expect(channel.enumLabelOf('ghost'), 'ghost');
   });
 
   test('demo-game playerManage createForm：纯 schema 渲染必填校验字段', () {
-    // 由 widget 测试覆盖完整链路；此处确认 fold 不产生降级记账。
+    // the widget tests cover the full path; this confirms fold produces no degradation accounting.
     final build = buildPagespecForm(
       presentation({
         'jsonSchema': {

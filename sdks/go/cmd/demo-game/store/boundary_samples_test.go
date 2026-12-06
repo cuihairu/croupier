@@ -8,7 +8,7 @@ import (
 	"github.com/cuihairu/croupier/sdks/go/cmd/demo-game/store"
 )
 
-// DGR-010: the boundary sample dataset for the DATA-005 retention 口径.
+// DGR-010: the boundary sample dataset for the DATA-005 retention definition.
 // The demo only produces the rows (dogfood red line: no internal imports);
 // these tests prove the dataset itself is boundary-clean — month/year splits
 // land where the business timezones dictate, DST days keep every row in
@@ -35,7 +35,7 @@ func parseSampleAt(t *testing.T, s store.VisitSample) time.Time {
 }
 
 // bucketByBusinessDay collapses samples into (dayKey → count) for one zone —
-// the same collapse the retention 口径 does with Spec.Location.
+// the same collapse the retention definition does with Spec.Location.
 func bucketByBusinessDay(t *testing.T, samples []store.VisitSample, tz string) map[string]int {
 	t.Helper()
 	loc, err := time.LoadLocation(tz)
@@ -180,7 +180,7 @@ func TestBoundarySamplesDSTTransitions(t *testing.T) {
 		t.Fatalf("fall-back NY repeat = %s, want 01:30-05:00", got)
 	}
 	// Adjacent in absolute time (1 min / 30 min apart) yet the wall hour
-	// repeats — the ambiguity the 口径 must collapse into ONE business day.
+	// repeats - the ambiguity the definition must collapse into ONE business day.
 	if f1.Sub(f0) != time.Minute || f2.Sub(f1) != 30*time.Minute {
 		t.Fatalf("fall-back NY rows not adjacent: %v / %v", f1.Sub(f0), f2.Sub(f1))
 	}
@@ -208,7 +208,7 @@ func TestBoundarySamplesDSTTransitions(t *testing.T) {
 		t.Fatalf("spring-forward NY post = %s, want 03:00-04:00", got)
 	}
 	// One absolute minute apart, wall clock jumps a full hour — the
-	// nonexistent 2:00-2:59 span the 口径 must not fabricate rows for.
+	// nonexistent 2:00-2:59 span the definition must not fabricate rows for.
 	if s1.Sub(s0) != time.Minute {
 		t.Fatalf("spring-forward NY rows not adjacent: %v", s1.Sub(s0))
 	}
@@ -219,7 +219,7 @@ func TestBoundarySamplesDSTTransitions(t *testing.T) {
 }
 
 // TestBoundarySamplesBucketNoLossNoDuplication: collapsing the whole set into
-// per-zone business-day buckets — the retention 口径's day-key step — must
+// per-zone business-day buckets - the retention definition day-key step - must
 // preserve the exact total per zone and split the boundary days exactly as
 // the zones dictate.
 //

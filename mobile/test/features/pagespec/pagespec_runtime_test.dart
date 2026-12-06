@@ -54,9 +54,9 @@ void main() {
           },
         },
       );
-      // 缺失路径 → null（调用方跳过该 assignment）。
+      // a missing path = null (the caller skips that assignment).
       expect(projectValueAtPointer({'a': 1}, '/missing'), isNull);
-      // 假值必须保留（web parity：0 / false / '' 不等于缺失）。
+      // falsy values must be kept (web parity: 0 / false / '' is not missing).
       expect(projectValueAtPointer({'n': 0}, '/n'), {'n': 0});
       expect(projectValueAtPointer({'f': false}, '/f'), {'f': false});
     });
@@ -123,13 +123,13 @@ void main() {
         'selectors': {
           'input': {
             'assignments': [
-              // 生成器默认形态（无 path）：web 客户端 !source.path 直接跳过，
-              // 不外发 pageState —— 移动端与 web 行为一致。
+              // generator default shape (no path): the web client !source.path skips it directly,
+              // no pageState goes out - mobile matches web behavior.
               {
                 'target': '/taskId',
                 'source': {'kind': 'page_state', 'key': 'taskId', 'path': ''},
               },
-              // 编辑器显式联动形态（page_state + 全路径）。
+              // the editor explicit link form (page_state + full path).
               {
                 'target': '/since',
                 'source': {
@@ -210,8 +210,8 @@ void main() {
       final projected = projectBindingContext(binding, {
         'form': <String, Object?>{'y': null, 'z': 1},
       });
-      // /y 命中（值为显式 null）：null ≠ 缺失，按 web `value !== undefined`
-      // 语义包装后保留；literal / 未知 kind 跳过。
+      // /y hits (value explicitly null): null is not missing, per web `value !== undefined`
+      // kept after the semantic wrapper; literal / unknown kinds are skipped.
       expect(projected, {
         'form': {'y': null},
       });
@@ -325,7 +325,7 @@ void main() {
           }),
         ),
       );
-      // 同内容 = 同 scope（byte-identical intent）。
+      // same content = same scope (byte-identical intent).
       expect(
         ExecuteIdempotency.scopeKey('p1', 'b1', {
           'form': {'a': 1},
@@ -359,12 +359,12 @@ void main() {
       for (var i = 2; i < ExecuteIdempotency.cacheLimit; i++) {
         cache.acquire('s$i');
       }
-      // 第 cacheLimit+1 个：最旧的 s0 被逐出（插入序）。
+      // the cacheLimit+1 entry: the oldest s0 is evicted (insertion order).
       final extra = cache.acquire('extra');
-      // 未被逐出的 scope 仍复用同 key。
+      // scopes not evicted keep reusing the same key.
       expect(cache.acquire('extra'), extra);
       expect(cache.acquire('s1'), s1Key);
-      // 被逐出的 s0 重新 acquire 拿到新 key。
+      // an evicted s0 acquires a fresh key on re-acquire.
       expect(cache.acquire('s0'), isNot(s0Key));
     });
   });

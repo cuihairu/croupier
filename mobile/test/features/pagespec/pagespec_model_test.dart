@@ -55,7 +55,7 @@ void main() {
     expect(status.displayTextOf('active'), '正常');
     expect(status.displayTextOf('banned'), '已封禁');
     expect(status.colorOf('banned'), 'red');
-    // 未声明的值回落原始文本。
+    // an undeclared value falls back to the raw text.
     expect(status.displayTextOf('frozen'), 'frozen');
     expect(status.colorOf('frozen'), isEmpty);
   });
@@ -93,7 +93,7 @@ void main() {
     final detail = spec.byUsage('detail')!;
     expect(detail.inputAssignments.single.sourceKind, 'row');
     expect(detail.inputAssignments.single.sourcePath, '/id');
-    // 空 source 指针 = 整个结果落 detail 状态键。
+    // an empty source pointer = the whole result lands in the detail state key.
     expect(detail.outputAssignments.single.source, '');
 
     final batchBan = spec.binding('action.batchBan')!;
@@ -116,7 +116,7 @@ void main() {
     expect(ban.form, isNotNull);
     final edit = resource.listView!.rowActions[2];
     expect(edit.bindingId, 'update');
-    expect(edit.form, isNull); // edit 无内联表单，路由到 updateForm
+    expect(edit.form, isNull); // edit has no inline form, routed to updateForm
     expect(resource.listView!.toolbarActions, isEmpty);
     expect(resource.listView!.batchActions, hasLength(3));
     expect(resource.listView!.batchActions[1].form, isNotNull);
@@ -135,7 +135,7 @@ void main() {
     expect(resource.deleteAction!.bindingId, 'delete');
     expect(resource.deleteAction!.confirmText, '确认删除');
 
-    // createForm/updateForm 是纯 jsonSchema（无 fields 表现层元数据）。
+    // createForm/updateForm are pure jsonSchema (no field-presentation metadata).
     expect(resource.createForm!.schema, isNotNull);
     expect(resource.createForm!.fields, isEmpty);
     expect(resource.createForm!.schema!['properties'], isNotNull);
@@ -160,7 +160,7 @@ void main() {
       'type': 'resource',
       'bindings': [],
     });
-    expect(fallback.pageKey, ''); // pageKey 缺失 → 空（service 层拒绝）
+    expect(fallback.pageKey, ''); // a missing pageKey yields empty (rejected at the service layer)
   });
 
   test('composite 页型进入显式降级 ledger', () {
@@ -286,7 +286,7 @@ void main() {
     expect(view.showProgress, isTrue);
     expect(view.cancelable, isTrue);
     expect(spec.task!.resultView!.fields.single.key, 'summary');
-    // usage 回落面存在（task_status/task_cancel/task_result）。
+    // the usage fallback surface exists (task_status/task_cancel/task_result).
     expect(spec.byUsage('task_status'), isNotNull);
     expect(spec.byUsage('task_cancel'), isNotNull);
     expect(spec.byUsage('task_result'), isNotNull);
@@ -415,7 +415,7 @@ void main() {
     expect(fields[1].hasVisibleWhen, isTrue);
     expect(fields[1].required, isTrue);
     expect(fields[1].defaultValue, 's1');
-    // ghost 不在 schema properties 中：仍解析，由 form 层显式记账。
+    // a ghost field not in schema properties: still parsed, accounted explicitly by the form layer.
     expect(fields[2].key, 'ghost');
   });
 }

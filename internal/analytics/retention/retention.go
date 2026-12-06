@@ -19,7 +19,7 @@
 //
 // This package is mechanism-only. Production wiring (event mapping from the
 // ingest pipeline, a scheduled backfill task) belongs to DATA-002 and the
-// 口径-approved half of DATA-005; nothing here is called from live paths.
+// the approved half of DATA-005; nothing here is called from live paths.
 package retention
 
 import (
