@@ -6,7 +6,10 @@ overrides:
   vite@<=6.4.3: ">=6.4.4 <7.0.0" # 2026-11-04 VULN-CROUPIER-001：GHSA-587h-7wmj-h5pm patched 6.4.4（跨 5→6，vitepress 1.6.4 声明 vite ^5，需实测构建）
   esbuild@<=0.24.2: "~0.25.0"
   postcss@<=8.5.17: ">=8.5.18"
-  dompurify@<3.4.17: ">=3.4.17 <4.0.0" # 2026-10-23 抬（critical DOM XSS 后续修复，patched 3.4.17；含并此前 <=3.4.11/<3.4.16 两条）
+  # 抬至 3.5.0 线（2026-12-06）：GHSA-hrxw-jjj6-2g2j（high，SAFE_FOR_TEMPLATES 绕过，
+  # patched 3.5.0）、GHSA-qm7q-q8h9-jg8q（moderate，同类绕过，patched 3.4.18）；
+  # 沿用单包单选择器（web/ 侧曾出现四条重叠键致 Dependabot updater 报错，勿复现）。
+  dompurify@<3.5.0: ">=3.5.0 <4.0.0" # 2026-12-06 抬（此前 <3.4.17 线含并 <=3.4.11/<3.4.16 两条）
   # 2026-10-07 安全补丁：Dependabot #419/#420（GHSA-g2v6-rqmx-r4w6 /
   # GHSA-68fv-2mgg-jv7q）；vue 与 @vue/server-renderer 同源锁步发布，两键须同步
   vue: ">=3.5.42 <4.0.0"
