@@ -16,3 +16,9 @@ overrides:
   "@vue/server-renderer": ">=3.5.42 <4.0.0"
   source-map-js: ">=1.2.2 <2.0.0"
   immutable@>=5.0.0-beta.1 <5.1.8: ">=5.1.8"
+
+# 保留不修复（2026-12-06 评估）：katex@0.16.47 落在 GHSA-238p-pmpm-9mq7（audit 1241206，
+# low，已有 prototype pollution 可绕过 trust 限制，受影响 >=0.11.0 <0.18.2，patched >=0.18.2）。
+# 唯一修复版跨 0.16 → 0.18+ major，而 mermaid@11.16.1 声明 katex ^0.16.45，0.x 线不接受；
+# 实例链为 vitepress-plugin-mermaid(devDep) → mermaid → katex，纯文档构建期，不进产物。
+# 与 web/ 同日 katex 备注同一处置；等 mermaid 自身升 katex 线再抬。

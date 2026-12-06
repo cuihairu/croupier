@@ -34,3 +34,13 @@ overrides:
   # 保留不修复（2026-11-07 评估，Dependabot #482，GHSA-gcqx-w48m-w2h4 deepmerge
   # prototype poisoning）：上游无补丁版本（npm latest 4.3.1 即 last_affected，
   # 5.x 未发布），无可钳目标，等待上游修复；完整处置见 web/pnpm-workspace.yaml 同日备注
+  # 保留不修复（2026-12-06 评估，Dependabot Updates 1760984014 的 /sdks/js glob 项）：
+  # 锁内 glob@10.5.0 同时落在两条 moderate 告警的受影响范围——
+  #   GHSA-3g3m-2fjr-6pw4（audit 1250742，AbortSignal 取消绕过致超时后文件系统遍历，
+  #     受影响 >=9.0.0 <13.0.7，patched >=13.0.7）
+  #   GHSA-c6wh-w8c3-cv3g（audit 1251594，root/cwd 含花括号时绝对 ignore 模式被静默
+  #     绕过，受影响 <=14.0.5，patched >=14.0.6）
+  # 两条要同时闭合只有 >=14.0.6，即跨 4 个 major；实例归 eslint 链的 rimraf@5.0.1 所有
+  # （flat-cache → rimraf@5 声明 glob ^10.2.5），纯 devDependency 构建/测试面，不进
+  # SDK 运行时产物（runtime deps 仅 ajv + protobufjs）。无兼容修复版可钳，与 web/ 同日
+  # glob 备注同一处置；等 rimraf/jest 自身升 glob 线再抬。完整处置见 web/pnpm-workspace.yaml
