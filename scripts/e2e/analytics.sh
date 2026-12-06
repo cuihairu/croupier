@@ -131,6 +131,19 @@ if [ "${SKIP_COMPOSE_UP:-0}" != "1" ]; then
     cleanup_down; exit 1
   fi
   ok "upgrade migration 011 executes over existing tables"
+  # DATA-004: the 011 rebuild above restores the aggregate tables to the
+  # pre-currency daily_revenue shape (no currency column). Migration 012
+  # re-adds the currency dimension by rebuilding daily_revenue from the
+  # payments detail. Fresh path: payments is empty, so 012's recompute is a
+  # lossless no-op and the worker's currency-aware INSERT succeeds. Required
+  # here so the e2e schema matches the currency-aware initdb 010 table; not
+  # applied against shared stacks for the same stopped-worker reason as 011.
+  if ! docker exec -i "$CH_CONTAINER" clickhouse-client --multiquery \
+    < scripts/clickhouse/012_daily_revenue_currency.sql; then
+    fail "upgrade migration 012"
+    cleanup_down; exit 1
+  fi
+  ok "upgrade migration 012 (daily_revenue currency) executes over existing tables"
 fi
 
 # --- 3. Build worker (or reuse a prebuilt binary via WORKER_BIN) ---
