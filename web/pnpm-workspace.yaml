@@ -164,6 +164,10 @@ overrides:
   #   #491（serveStatic 二次解码，patched 2.1.3）随 2.x 闭合。回滚 = 删掉两条 @hono/node-* override 后 pnpm install --lockfile-only
   # - glob 10.5.0 GHSA-3g3m-2fjr-6pw4（moderate，AbortSignal 取消绕过，patched 13.0.7）→ 2026-12-01 评估保留不修复：同时满足它与 #531 的只有 >=14.0.6，
   #   但实例归 jest 30（^10.x）与 rimraf@5（^10.2.5）所有，跨 4 个 major，jest 运行面不接受；等 jest/rimraf 自身升 glob 线再抬
+  #   （2026-12-06 复核：glob 当前共两条 moderate——GHSA-c6wh-w8c3-cv3g（audit 1251594，root/cwd 含花括号时
+  #     绝对 ignore 模式被静默绕过，受影响 <=14.0.5，patched 14.0.6）与上述 AbortSignal 条（audit 1250742，
+  #     受影响 >=9.0.0 <13.0.7，patched 13.0.7）；两条同时闭合只有 >=14.0.6，结论不变。
+  #     /sdks/js 与 /sdks/plugins/js 的同一 glob 处置见各自 pnpm-workspace.yaml 备注）
   # - deepmerge（2026-11-07 评估，Dependabot #482/#483/#487，GHSA-gcqx-w48m-w2h4 prototype poisoning）：
   #   上游无补丁版本（npm latest 4.3.1 即 last_affected，5.x 未发布），Dependabot security_update_not_possible，等待上游修复
   # 保留不修复（2026-08-15 评估）：
@@ -174,3 +178,8 @@ overrides:
   # - react-router（moderate×2，open redirect/构造注入）：修复版 7.18.0 需 react-router 7，
   #   umi 4.x（@umijs/renderer-react）锁 6.x 且 6.x 线无 backport，跨两个 major 不可行；
   #   6.30.6（2026-08-19 回移版）为 6.x 末版。待 umi 官方支持 rr7 后再评估。
+  # 保留不修复（2026-12-06 评估）：
+  # - katex@0.16.47（GHSA-238p-pmpm-9mq7 / audit 1241206，low，已有 prototype pollution
+  #   可绕过 trust 限制，受影响 >=0.11.0 <0.18.2，patched >=0.18.2）：唯一修复版跨 0.16 → 0.18+ major，
+  #   mermaid@11.16.1 声明 katex ^0.16.45（0.x 线不接受）；链为 mermaid → katex，文档构建期。
+  #   docs/ 同一条告警的处置见 docs/pnpm-workspace.yaml 备注。
