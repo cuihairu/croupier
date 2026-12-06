@@ -23,7 +23,10 @@ void main() {
     final build = buildPagespecForm(presentation({'layout': 'vertical'}));
     expect(build.sections, hasLength(1));
     expect(build.merged.rawEditor, isTrue);
-    expect(build.unsupported, isEmpty); // built-in degradation is already visible, no extra accounting needed
+    expect(
+      build.unsupported,
+      isEmpty,
+    ); // built-in degradation is already visible, no extra accounting needed
   });
 
   test(
@@ -146,7 +149,10 @@ void main() {
         ],
       }),
     );
-    expect(build.merged.fields, hasLength(4)); // all fields are present, only the shape is degraded
+    expect(
+      build.merged.fields,
+      hasLength(4),
+    ); // all fields are present, only the shape is degraded
     expect(build.unsupported, hasLength(4));
     expect(build.unsupported.any((n) => n.contains('多行输入')), isTrue);
     expect(build.unsupported.any((n) => n.contains('多选')), isTrue);

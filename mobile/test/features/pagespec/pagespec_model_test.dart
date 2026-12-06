@@ -160,7 +160,10 @@ void main() {
       'type': 'resource',
       'bindings': [],
     });
-    expect(fallback.pageKey, ''); // a missing pageKey yields empty (rejected at the service layer)
+    expect(
+      fallback.pageKey,
+      '',
+    ); // a missing pageKey yields empty (rejected at the service layer)
   });
 
   test('composite 页型进入显式降级 ledger', () {
