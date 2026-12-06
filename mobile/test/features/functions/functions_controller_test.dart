@@ -166,7 +166,8 @@ void main() {
       });
     };
     final notifier = container.read(functionsControllerProvider.notifier);
-    final oldRefresh = notifier.refresh(); // request A in flight (held by the gate)
+    final oldRefresh = notifier
+        .refresh(); // request A in flight (held by the gate)
     while (!oldSeen) {
       await Future<void>.delayed(const Duration(milliseconds: 1));
     }

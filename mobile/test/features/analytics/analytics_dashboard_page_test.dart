@@ -330,7 +330,10 @@ void main() {
       gate.complete(jsonResponse(200, summaryBody('demo', 'overview')));
       await tester.pumpAndSettle();
 
-      expect(find.text('宏观大盘'), findsNothing); // stale response did not overwrite
+      expect(
+        find.text('宏观大盘'),
+        findsNothing,
+      ); // stale response did not overwrite
       expect(find.text('玩家行为'), findsOneWidget);
     });
   });

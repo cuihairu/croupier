@@ -208,7 +208,10 @@ class _FieldTile extends StatelessWidget {
           key: ValueKey('field-${field.name}'),
           segments: [
             for (final o in options)
-              ButtonSegment<String>(value: o, label: Text(field.enumLabelOf(o))),
+              ButtonSegment<String>(
+                value: o,
+                label: Text(field.enumLabelOf(o)),
+              ),
           ],
           selected: current != null && options.contains(current)
               ? {current}
@@ -238,7 +241,10 @@ class _FieldTile extends StatelessWidget {
           ),
           items: [
             for (final o in options)
-              DropdownMenuItem<String>(value: o, child: Text(field.enumLabelOf(o))),
+              DropdownMenuItem<String>(
+                value: o,
+                child: Text(field.enumLabelOf(o)),
+              ),
           ],
           onChanged: (v) => controller.setValue(field.name, v ?? ''),
         ),

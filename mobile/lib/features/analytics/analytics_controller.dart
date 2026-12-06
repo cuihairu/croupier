@@ -66,7 +66,9 @@ class AnalyticsController extends Notifier<AnalyticsState> {
   Future<void> refresh() async {
     final seq = ++_requestSeq;
     final session = await ref.read(sessionStoreProvider).load();
-    if (seq != _requestSeq) return; // scope changed while the session was loading: discard
+    if (seq != _requestSeq) {
+      return; // scope changed while the session was loading: discard
+    }
     final serverUrl = session?.serverUrl ?? '';
     if (serverUrl.isEmpty) {
       state = state.copyWith(loading: false, error: '未登录或缺少服务器地址');
@@ -86,7 +88,9 @@ class AnalyticsController extends Notifier<AnalyticsState> {
         gameId: gameId,
         env: session?.env.trim() ?? '',
       );
-      if (seq != _requestSeq) return; // discard stale responses (out of order / scope already switched)
+      if (seq != _requestSeq) {
+        return; // discard stale responses (out of order / scope already switched)
+      }
       state = state.copyWith(summary: summary, loading: false);
     } on ApiError catch (e) {
       if (seq != _requestSeq) return;

@@ -292,7 +292,9 @@ void main() {
     // misses (only the root is hit) and the range is never set. ensureVisible to scroll it into view first, then tap.
     // the current-month grid is adjacent to the opened page; the ListView cacheExtent has necessarily built it, so ensureVisible can reach it.
     Future<void> tapDayCell(String dayNo) async {
-      final cell = find.text(dayNo).last; // later in tree order = the current-month grid's same-named cell
+      final cell = find
+          .text(dayNo)
+          .last; // later in tree order = the current-month grid's same-named cell
       await tester.ensureVisible(cell);
       await tester.pumpAndSettle();
       await tester.tap(cell);

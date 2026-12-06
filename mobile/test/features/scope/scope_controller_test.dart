@@ -230,8 +230,14 @@ void main() {
     );
     final notifier = container.read(scopeControllerProvider.notifier);
 
-    final oldSwitch = notifier.select('demo', 'prod'); // old switch in flight (gated)
-    await notifier.select('beta', 'prod'); // the new switch completes immediately and writes back
+    final oldSwitch = notifier.select(
+      'demo',
+      'prod',
+    ); // old switch in flight (gated)
+    await notifier.select(
+      'beta',
+      'prod',
+    ); // the new switch completes immediately and writes back
 
     oldAck.complete(); // the old switch completes late, only now
     await oldSwitch;

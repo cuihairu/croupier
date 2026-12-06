@@ -189,7 +189,8 @@ void main() {
     final notifier = container.read(approvalsControllerProvider.notifier);
 
     await notifier.refresh(); // pending page 1
-    final oldAppend = notifier.loadMore(); // old page append in flight (held by the gate)
+    final oldAppend = notifier
+        .loadMore(); // old page append in flight (held by the gate)
     while (!oldSeen) {
       await Future<void>.delayed(const Duration(milliseconds: 1));
     }
@@ -233,7 +234,8 @@ void main() {
     final container = makeContainer();
     final notifier = container.read(approvalsControllerProvider.notifier);
 
-    final oldFirst = notifier.refresh(); // pending first page in flight (held by the gate)
+    final oldFirst = notifier
+        .refresh(); // pending first page in flight (held by the gate)
     while (!oldSeen) {
       await Future<void>.delayed(const Duration(milliseconds: 1));
     }
@@ -301,7 +303,8 @@ void main() {
     final notifier = container.read(approvalsControllerProvider.notifier);
 
     await notifier.refresh(); // demo page 1
-    final oldAppend = notifier.loadMore(); // demo page 2 in flight (held by the gate)
+    final oldAppend = notifier
+        .loadMore(); // demo page 2 in flight (held by the gate)
     while (!oldSeen) {
       await Future<void>.delayed(const Duration(milliseconds: 1));
     }
@@ -376,7 +379,8 @@ void main() {
     final container = makeContainer();
     final notifier = container.read(approvalsControllerProvider.notifier);
 
-    final oldDesc = notifier.loadDescriptors(); // demo descriptors in flight (held by the gate)
+    final oldDesc = notifier
+        .loadDescriptors(); // demo descriptors in flight (held by the gate)
     while (!oldSeen) {
       await Future<void>.delayed(const Duration(milliseconds: 1));
     }
