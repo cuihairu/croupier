@@ -168,6 +168,10 @@ overrides:
   #     绝对 ignore 模式被静默绕过，受影响 <=14.0.5，patched 14.0.6）与上述 AbortSignal 条（audit 1250742，
   #     受影响 >=9.0.0 <13.0.7，patched 13.0.7）；两条同时闭合只有 >=14.0.6，结论不变。
   #     /sdks/js 与 /sdks/plugins/js 的同一 glob 处置见各自 pnpm-workspace.yaml 备注）
+  #   2026-12-06 闭合：本目录该条对应 Dependabot 告警 #551（GHSA-c6wh-w8c3-cv3g），已以
+  #   tolerable_risk dismissed（同批 #549 sdks/js、#550 sdks/plugins/js），关闭 Updates
+  #   run 47667066725 的 security_update_not_possible 错误。同日 dompurify 两条告警
+  #   （#546/#548）已随 068a09fbf 抬版转 fixed，Updates 侧已无可更新项。
   # - deepmerge（2026-11-07 评估，Dependabot #482/#483/#487，GHSA-gcqx-w48m-w2h4 prototype poisoning）：
   #   上游无补丁版本（npm latest 4.3.1 即 last_affected，5.x 未发布），Dependabot security_update_not_possible，等待上游修复
   # 保留不修复（2026-08-15 评估）：
@@ -183,3 +187,4 @@ overrides:
   #   可绕过 trust 限制，受影响 >=0.11.0 <0.18.2，patched >=0.18.2）：唯一修复版跨 0.16 → 0.18+ major，
   #   mermaid@11.16.1 声明 katex ^0.16.45（0.x 线不接受）；链为 mermaid → katex，文档构建期。
   #   docs/ 同一条告警的处置见 docs/pnpm-workspace.yaml 备注。
+  #   本目录该条对应 Dependabot 告警 #426，早已以 tolerable_risk dismissed（与 docs/ #421 同日）。

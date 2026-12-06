@@ -22,3 +22,5 @@ overrides:
 # 唯一修复版跨 0.16 → 0.18+ major，而 mermaid@11.16.1 声明 katex ^0.16.45，0.x 线不接受；
 # 实例链为 vitepress-plugin-mermaid(devDep) → mermaid → katex，纯文档构建期，不进产物。
 # 与 web/ 同日 katex 备注同一处置；等 mermaid 自身升 katex 线再抬。
+# 2026-12-06 复核：本目录该条对应 Dependabot 告警 #421，早已以 tolerable_risk dismissed（与 web/ #426 同日）；
+# 本次仅补台账，不改变告警状态。dompurify 两条告警（#545/#547）已随 068a09fbf 抬版转 fixed。
