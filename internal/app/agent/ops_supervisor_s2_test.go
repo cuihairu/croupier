@@ -176,7 +176,7 @@ func TestSuperviseExitBreakerTrips(t *testing.T) {
 	})
 	require.NoError(t, s.Start())
 
-	broken := waitProcessState(t, s, "boom", opsv1.ProcessState_PROCESS_STATE_BROKEN, 5*time.Second)
+	broken := waitProcessState(t, s, "boom", opsv1.ProcessState_PROCESS_STATE_BROKEN, 30*time.Second)
 	assert.GreaterOrEqual(t, broken.RestartCount, int32(1))
 
 	// BROKEN snapshot flags always carry breaker_tripped.
@@ -215,7 +215,7 @@ func TestSuperviseExitAutoRestartSequence(t *testing.T) {
 	})
 	require.NoError(t, s.Start())
 
-	require.NotNil(t, waitSupervisorEvent(t, s, supervisorEventAutoRestart, 5*time.Second))
+	require.NotNil(t, waitSupervisorEvent(t, s, supervisorEventAutoRestart, 30*time.Second))
 	stopManaged(t, s, "flaky")
 
 	evs := s.SupervisorEventsSince(0)
@@ -267,7 +267,7 @@ func TestSuperviseExitManualStopSuppressesRestart(t *testing.T) {
 		},
 	})
 	require.NoError(t, s.Start())
-	waitProcessState(t, s, "victim", opsv1.ProcessState_PROCESS_STATE_RUNNING, 5*time.Second)
+	waitProcessState(t, s, "victim", opsv1.ProcessState_PROCESS_STATE_RUNNING, 30*time.Second)
 	stopManaged(t, s, "victim")
 
 	procs, err := s.ListProcesses(context.Background(), nil)
@@ -305,7 +305,11 @@ func TestManualStartResetsBreaker(t *testing.T) {
 	}, "a", "v", nil)
 	t.Cleanup(func() { stopManaged(t, s, "rebuilt") })
 	require.NoError(t, s.Start())
-	waitProcessState(t, s, "rebuilt", opsv1.ProcessState_PROCESS_STATE_BROKEN, 5*time.Second)
+	// 30s ceiling: the transition is OS-timing bound (fork/exec + exit + monitor
+	// scheduling) and CI runs this package under full -race saturation; the wait
+	// returns on the first poll when healthy, so the ceiling only costs time on
+	// genuine breakage.
+	waitProcessState(t, s, "rebuilt", opsv1.ProcessState_PROCESS_STATE_BROKEN, 30*time.Second)
 
 	// manual restart swaps in a command that does not exit.
 	s.mu.RLock()
@@ -319,7 +323,7 @@ func TestManualStartResetsBreaker(t *testing.T) {
 	resp, err := s.StartProcess(context.Background(), &opsv1.StartProcessRequest{ProcessName: "rebuilt"})
 	require.NoError(t, err)
 	assert.True(t, resp.Success)
-	waitProcessState(t, s, "rebuilt", opsv1.ProcessState_PROCESS_STATE_RUNNING, 3*time.Second)
+	waitProcessState(t, s, "rebuilt", opsv1.ProcessState_PROCESS_STATE_RUNNING, 30*time.Second)
 
 	var sawManual bool
 	for _, ev := range s.SupervisorEventsSince(0) {

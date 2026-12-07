@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"log/slog"
 	"os"
 
 	opsv1 "github.com/cuihairu/croupier/pkg/pb/croupier/ops/v1"
@@ -30,7 +31,9 @@ func (s *OpsServer) Start() error {
 		p := newManagedProcess(name, cfg)
 
 		if err := s.startProcess(p); err != nil {
-			// Log but don't fail
+			// A failed boot spawn leaves the process unregistered (invisible to
+			// every state read), so log it loudly instead of skipping silently.
+			slog.Warn("managed process boot start failed; skipped", "process", name, "error", err)
 			continue
 		}
 
