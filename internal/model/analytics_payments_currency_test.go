@@ -2,6 +2,7 @@ package model
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -19,11 +20,19 @@ import (
 func data004PaymentsModel(t *testing.T, name string) *PaymentsModel {
 	t.Helper()
 
-	// A distinct in-memory DB per test: cache=shared would leak rows (and
-	// unique transaction IDs) between tests in the same package run.
-	db, err := gorm.Open(sqlite.Open("file:"+name+"?mode=memory&cache=shared"), &gorm.Config{})
+	// A distinct in-memory DB per call: a stable cache=shared name leaks
+	// rows (and unique transaction IDs) across tests and across -count
+	// iterations, because pooled connections keep the named database alive
+	// after the test returns. Mirror setupPaymentsTestDB: unique DSN per
+	// call plus a cleanup close so every iteration starts empty.
+	dsn := fmt.Sprintf("file:data004_%s_%d.db?mode=memory&cache=shared", name, time.Now().UnixNano())
+	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&PaymentTransaction{}))
+	t.Cleanup(func() {
+		sqlDB, _ := db.DB()
+		_ = sqlDB.Close()
+	})
 	return NewPaymentsModel(db)
 }
 
