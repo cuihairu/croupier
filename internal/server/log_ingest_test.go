@@ -13,12 +13,23 @@ import (
 	"gorm.io/gorm"
 )
 
+// newLogIngestTestService builds a ControlService and stops it when the test
+// ends. SetMetricsDB starts hourly cleanup goroutines on the service context;
+// left running they touch the closed TempDir database from the next -count
+// iteration and can recreate the directory under RemoveAll.
+func newLogIngestTestService(t *testing.T) *ControlService {
+	t.Helper()
+	cs := NewControlService(registry.NewStore(), nil)
+	t.Cleanup(cs.Stop)
+	return cs
+}
+
 func TestControlService_HandleMetricEvent_IngestsLogs(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/logs.db"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&registry.AgentLogEntryRecord{}))
 
-	cs := NewControlService(registry.NewStore(), nil)
+	cs := newLogIngestTestService(t)
 	cs.SetMetricsDB(db)
 
 	report := &opsv1.MetricsReport{
@@ -42,8 +53,8 @@ func TestControlService_HandleMetricEvent_IngestsLogs(t *testing.T) {
 func TestControlService_HandleMetricEvent_NoLogs(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/logs.db"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&registry.AgentLogEntryRecord{}))
-	cs := NewControlService(registry.NewStore(), nil)
+	require.NoError(t, db.AutoMigrate(&registry.AgentLogEntryRecord{}, &registry.AgentMetricsHistory{}))
+	cs := newLogIngestTestService(t)
 	cs.SetMetricsDB(db)
 
 	report := &opsv1.MetricsReport{AgentId: "agent-y"}
