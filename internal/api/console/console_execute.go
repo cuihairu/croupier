@@ -592,6 +592,9 @@ func buildBindingPayloadFromSelectors(binding spec.PageFunctionBinding, execCtx 
 			return nil, err
 		}
 		if !found {
+			if assignment.Source.Kind == spec.SourceSelection {
+				return nil, selectionNotProvidedError(binding, assignment)
+			}
 			continue
 		}
 		if err := setJSONPointerValue(payload, assignment.Target, value); err != nil {
@@ -608,6 +611,22 @@ func buildBindingPayloadFromSelectors(binding spec.PageFunctionBinding, execCtx 
 	// unreachable err branch was removed.
 	raw, _ := json.Marshal(payload)
 	return json.RawMessage(raw), nil
+}
+
+// selectionNotProvidedError refuses a binding whose selection source has no
+// value in the execution context. Without it the assignment is skipped, the
+// function runs with a missing argument (for {"ids":[...]} that became
+// {"ids":[]}) and reports a misleading success: demo-game's ban.batch_unban
+// answered lifted=0 success=true, or lifted the whole active set when the
+// function treats a missing list as "all". An empty selection has its own
+// context already, so "absent" must never be read as a caller choice.
+func selectionNotProvidedError(binding spec.PageFunctionBinding, assignment spec.InputAssignment) error {
+	return errorx.NewValidationErrorWithDetails("binding selection was not provided in the execution context", map[string]string{
+		"bindingId":  binding.ID,
+		"functionId": binding.FunctionID,
+		"target":     assignment.Target,
+		"path":       assignment.Source.Path,
+	})
 }
 
 func resolveSelectorValue(source spec.ValueSource, execCtx ConsoleBindingExecutionContext) (json.RawMessage, bool, error) {
