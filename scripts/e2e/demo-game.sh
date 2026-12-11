@@ -12,7 +12,10 @@
 #      TSX templates, DGR-007) → publish → published snapshots serve the
 #      console; each page's list binding executes against the demo store.
 #   4. Binding execution over the published page: list / create / detail
-#      against the demo store with authoritative re-reads; the
+#      against the demo store with authoritative re-reads; the player
+#      workbench adds the GAME-002 chain (list filter → update → recharge →
+#      mail, each re-read via player.get, missing player never shown as
+#      success); the
 #      mail-compensation page adds the GAME-003 chain (send → per-recipient
 #      credential read-back → partial failure → retry → duplicate no-resend →
 #      idempotent replay → approval receipt → cancel).
@@ -249,6 +252,68 @@ curl -s -X POST "${AUTH[@]}" \
   -d "{\"context\":{\"row\":{\"id\":\"$NEW_ID\"}}}" > "$WORK/exe-detail.json"
 jq -e '.result.data.nickname == "e2e-binding-player"' "$WORK/exe-detail.json" > /dev/null \
   && ok "binding detail.execute (authoritative re-read)" || { fail "binding detail.execute"; cat "$WORK/exe-detail.json"; }
+
+# --- 8a. GAME-002 player workbench (demo-game acceptance) ---
+# List/detail/actions over the published template--player-manage page; every
+# write is checked against an authoritative player.get re-read, and failures
+# must not surface as success.
+execute_binding() { # $1 = binding id, $2 = context json, $3 = out file
+  curl -s -X POST "${AUTH[@]}" \
+    "$SERVER_URL/api/v1/console/pages/$PAGE_KEY/bindings/$1/execute" \
+    -H "Content-Type: application/json" -d "{\"context\":$2}" > "$3"
+}
+player_get() { # $1 = player id
+  curl -s -X POST "${AUTH[@]}" "$SERVER_URL/api/v1/functions/player.get/invoke" \
+    -H "Content-Type: application/json" -d "{\"params\":{\"id\":\"$1\"},\"mode\":\"sync\"}"
+}
+
+# List filter: a nickname that cannot exist returns total=0 (not the full list).
+execute_binding list '{"form":{"current":1,"pageSize":20,"nickname":"no-such-player-g002"}}' "$WORK/exe-g002-list-miss.json"
+G002_MISS_TOTAL=$(jq -r '.result.data.total // -1' "$WORK/exe-g002-list-miss.json")
+if [ "$G002_MISS_TOTAL" = "0" ] && jq -e '.result.data.items | length == 0' "$WORK/exe-g002-list-miss.json" > /dev/null; then
+  ok "GAME-002 list filter (nickname miss → total=0)"
+else
+  fail "GAME-002 list filter (total=$G002_MISS_TOTAL)"; cat "$WORK/exe-g002-list-miss.json"
+fi
+execute_binding list '{"form":{"current":1,"pageSize":20,"nickname":"e2e-binding-player"}}' "$WORK/exe-g002-list-hit.json"
+if jq -e --arg id "$NEW_ID" '.result.data.items | map(.id) | index($id) != null' "$WORK/exe-g002-list-hit.json" > /dev/null; then
+  ok "GAME-002 list filter (nickname hit contains $NEW_ID)"
+else
+  fail "GAME-002 list filter (nickname hit)"; cat "$WORK/exe-g002-list-hit.json"
+fi
+
+# Update: binding args land in the store — authoritative re-read matches form.
+execute_binding update "{\"row\":{\"id\":\"$NEW_ID\"},\"form\":{\"nickname\":\"WB renamed\",\"level\":9,\"vip\":3}}" "$WORK/exe-g002-update.json"
+G002_UPD=$(player_get "$NEW_ID" | jq -c '.result | {nickname, level, vip}')
+assert_eq "GAME-002 update applied (authoritative re-read)" '{"nickname":"WB renamed","level":9,"vip":3}' "$G002_UPD"
+
+# Recharge: binding action credits exactly the amount; authoritative balance.
+G002_BAL0=$(player_get "$NEW_ID" | jq -r '.result.balanceGold')
+execute_binding action.recharge "{\"row\":{\"id\":\"$NEW_ID\"},\"form\":{\"amount\":120,\"channel\":\"e2e\"}}" "$WORK/exe-g002-recharge.json"
+G002_BAL1=$(player_get "$NEW_ID" | jq -r '.result.balanceGold')
+if jq -e '.result.data.success == true' "$WORK/exe-g002-recharge.json" > /dev/null; then
+  assert_eq "GAME-002 recharge credited via binding" "$((G002_BAL0 + 120))" "$G002_BAL1"
+else
+  fail "GAME-002 recharge binding"; cat "$WORK/exe-g002-recharge.json"
+fi
+
+# Mail: binding action reaches the game store.
+execute_binding action.mail "{\"row\":{\"id\":\"$NEW_ID\"},\"form\":{\"title\":\"e2e g002 mail\",\"content\":\"GAME-002 mail\"}}" "$WORK/exe-g002-mail.json"
+jq -e '.result.data.success == true' "$WORK/exe-g002-mail.json" > /dev/null \
+  && ok "GAME-002 mail sent via binding" || { fail "GAME-002 mail binding"; cat "$WORK/exe-g002-mail.json"; }
+
+# Missing player: detail returns null data (no fabricated row) and update
+# reports success=false — neither is a success.
+execute_binding detail '{"row":{"id":"g002-missing-player"}}' "$WORK/exe-g002-detail-miss.json"
+jq -e '.result.kind == "sync" and .result.data == null' "$WORK/exe-g002-detail-miss.json" > /dev/null \
+  && ok "GAME-002 missing player detail is empty, not a fake row" \
+  || { fail "GAME-002 missing player detail"; cat "$WORK/exe-g002-detail-miss.json"; }
+execute_binding update '{"row":{"id":"g002-missing-player"},"form":{"nickname":"ghost","level":1,"vip":0}}' "$WORK/exe-g002-update-miss.json"
+if jq -e '.result.data != null and .result.data.success != true' "$WORK/exe-g002-update-miss.json" > /dev/null; then
+  ok "GAME-002 missing player update not reported as success"
+else
+  fail "GAME-002 missing player update shown as success"; cat "$WORK/exe-g002-update-miss.json"
+fi
 
 # --- 8b. GAME-003 mail & compensation chain (demo-game acceptance) ---
 # Template/approval/task reuse, per-recipient credential verification,
