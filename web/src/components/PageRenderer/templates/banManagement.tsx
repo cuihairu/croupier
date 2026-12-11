@@ -371,7 +371,9 @@ export const banManagementPageSpec: PageSpec = {
       usage: 'action',
       selectors: {
         input: {
-          assignments: [{ target: '/ids', source: { kind: 'selection', path: '/id' } }],
+          // pick: the selection arrives as a row array; the server needs the
+          // id list (a bare pointer is refused rather than run as {"ids":[]}).
+          assignments: [{ target: '/ids', source: { kind: 'selection', path: '/id', transform: { type: 'pick' } } }],
         },
         output: [{ stateKey: 'result', source: '', shape: 'object' }],
       },

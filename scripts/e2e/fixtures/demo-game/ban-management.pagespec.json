@@ -771,7 +771,10 @@
               "target": "/ids",
               "source": {
                 "kind": "selection",
-                "path": "/id"
+                "path": "/id",
+                "transform": {
+                  "type": "pick"
+                }
               }
             }
           ]
