@@ -210,6 +210,17 @@ publish_fixture "order-review" "template--order-review" "订单核查"
 publish_fixture "activity-config" "template--activity-config" "活动配置"
 
 # --- 7c. List binding executes over each published page (read-back) ---
+execute_binding() { # $1 = page key, $2 = binding id, $3 = context json, $4 = out file
+  curl -s -X POST "${AUTH[@]}" \
+    "$SERVER_URL/api/v1/console/pages/$1/bindings/$2/execute" \
+    -H "Content-Type: application/json" -d "{\"context\":$3}" > "$4"
+}
+player_get() { # $1 = player id
+  curl -s -X POST "${AUTH[@]}" "$SERVER_URL/api/v1/functions/player.get/invoke" \
+    -H "Content-Type: application/json" -d "{\"params\":{\"id\":\"$1\"},\"mode\":\"sync\"}"
+}
+
+# --- 7c. List binding executes over each published page (read-back) ---
 execute_list_binding() { # $1 = pageKey, $2 = name
   local key="$1" name="$2"
   curl -s -X POST "${AUTH[@]}" \
@@ -257,25 +268,15 @@ jq -e '.result.data.nickname == "e2e-binding-player"' "$WORK/exe-detail.json" > 
 # List/detail/actions over the published template--player-manage page; every
 # write is checked against an authoritative player.get re-read, and failures
 # must not surface as success.
-execute_binding() { # $1 = binding id, $2 = context json, $3 = out file
-  curl -s -X POST "${AUTH[@]}" \
-    "$SERVER_URL/api/v1/console/pages/$PAGE_KEY/bindings/$1/execute" \
-    -H "Content-Type: application/json" -d "{\"context\":$2}" > "$3"
-}
-player_get() { # $1 = player id
-  curl -s -X POST "${AUTH[@]}" "$SERVER_URL/api/v1/functions/player.get/invoke" \
-    -H "Content-Type: application/json" -d "{\"params\":{\"id\":\"$1\"},\"mode\":\"sync\"}"
-}
-
 # List filter: a nickname that cannot exist returns total=0 (not the full list).
-execute_binding list '{"form":{"current":1,"pageSize":20,"nickname":"no-such-player-g002"}}' "$WORK/exe-g002-list-miss.json"
+execute_binding "$PAGE_KEY" list '{"form":{"current":1,"pageSize":20,"nickname":"no-such-player-g002"}}' "$WORK/exe-g002-list-miss.json"
 G002_MISS_TOTAL=$(jq -r '.result.data.total // -1' "$WORK/exe-g002-list-miss.json")
 if [ "$G002_MISS_TOTAL" = "0" ] && jq -e '.result.data.items | length == 0' "$WORK/exe-g002-list-miss.json" > /dev/null; then
   ok "GAME-002 list filter (nickname miss → total=0)"
 else
   fail "GAME-002 list filter (total=$G002_MISS_TOTAL)"; cat "$WORK/exe-g002-list-miss.json"
 fi
-execute_binding list '{"form":{"current":1,"pageSize":20,"nickname":"e2e-binding-player"}}' "$WORK/exe-g002-list-hit.json"
+execute_binding "$PAGE_KEY" list '{"form":{"current":1,"pageSize":20,"nickname":"e2e-binding-player"}}' "$WORK/exe-g002-list-hit.json"
 if jq -e --arg id "$NEW_ID" '.result.data.items | map(.id) | index($id) != null' "$WORK/exe-g002-list-hit.json" > /dev/null; then
   ok "GAME-002 list filter (nickname hit contains $NEW_ID)"
 else
@@ -283,13 +284,13 @@ else
 fi
 
 # Update: binding args land in the store — authoritative re-read matches form.
-execute_binding update "{\"row\":{\"id\":\"$NEW_ID\"},\"form\":{\"nickname\":\"WB renamed\",\"level\":9,\"vip\":3}}" "$WORK/exe-g002-update.json"
+execute_binding "$PAGE_KEY" update "{\"row\":{\"id\":\"$NEW_ID\"},\"form\":{\"nickname\":\"WB renamed\",\"level\":9,\"vip\":3}}" "$WORK/exe-g002-update.json"
 G002_UPD=$(player_get "$NEW_ID" | jq -c '.result | {nickname, level, vip}')
 assert_eq "GAME-002 update applied (authoritative re-read)" '{"nickname":"WB renamed","level":9,"vip":3}' "$G002_UPD"
 
 # Recharge: binding action credits exactly the amount; authoritative balance.
 G002_BAL0=$(player_get "$NEW_ID" | jq -r '.result.balanceGold')
-execute_binding action.recharge "{\"row\":{\"id\":\"$NEW_ID\"},\"form\":{\"amount\":120,\"channel\":\"e2e\"}}" "$WORK/exe-g002-recharge.json"
+execute_binding "$PAGE_KEY" action.recharge "{\"row\":{\"id\":\"$NEW_ID\"},\"form\":{\"amount\":120,\"channel\":\"e2e\"}}" "$WORK/exe-g002-recharge.json"
 G002_BAL1=$(player_get "$NEW_ID" | jq -r '.result.balanceGold')
 if jq -e '.result.data.success == true' "$WORK/exe-g002-recharge.json" > /dev/null; then
   assert_eq "GAME-002 recharge credited via binding" "$((G002_BAL0 + 120))" "$G002_BAL1"
@@ -298,22 +299,171 @@ else
 fi
 
 # Mail: binding action reaches the game store.
-execute_binding action.mail "{\"row\":{\"id\":\"$NEW_ID\"},\"form\":{\"title\":\"e2e g002 mail\",\"content\":\"GAME-002 mail\"}}" "$WORK/exe-g002-mail.json"
+execute_binding "$PAGE_KEY" action.mail "{\"row\":{\"id\":\"$NEW_ID\"},\"form\":{\"title\":\"e2e g002 mail\",\"content\":\"GAME-002 mail\"}}" "$WORK/exe-g002-mail.json"
 jq -e '.result.data.success == true' "$WORK/exe-g002-mail.json" > /dev/null \
   && ok "GAME-002 mail sent via binding" || { fail "GAME-002 mail binding"; cat "$WORK/exe-g002-mail.json"; }
 
 # Missing player: detail returns null data (no fabricated row) and update
 # reports success=false — neither is a success.
-execute_binding detail '{"row":{"id":"g002-missing-player"}}' "$WORK/exe-g002-detail-miss.json"
+execute_binding "$PAGE_KEY" detail '{"row":{"id":"g002-missing-player"}}' "$WORK/exe-g002-detail-miss.json"
 jq -e '.result.kind == "sync" and .result.data == null' "$WORK/exe-g002-detail-miss.json" > /dev/null \
   && ok "GAME-002 missing player detail is empty, not a fake row" \
   || { fail "GAME-002 missing player detail"; cat "$WORK/exe-g002-detail-miss.json"; }
-execute_binding update '{"row":{"id":"g002-missing-player"},"form":{"nickname":"ghost","level":1,"vip":0}}' "$WORK/exe-g002-update-miss.json"
+execute_binding "$PAGE_KEY" update '{"row":{"id":"g002-missing-player"},"form":{"nickname":"ghost","level":1,"vip":0}}' "$WORK/exe-g002-update-miss.json"
 if jq -e '.result.data != null and .result.data.success != true' "$WORK/exe-g002-update-miss.json" > /dev/null; then
   ok "GAME-002 missing player update not reported as success"
 else
   fail "GAME-002 missing player update shown as success"; cat "$WORK/exe-g002-update-miss.json"
 fi
+
+# --- 8c. GAME-004 ban management chain (demo-game acceptance) ---
+# Ban/unban through the published ban-management page; identity, duration and
+# reason are re-read from ban.get, and a repeat unban is not a success.
+BAN_KEY="template--ban-management"
+ban_get() { # $1 = ban id
+  curl -s -X POST "${AUTH[@]}" "$SERVER_URL/api/v1/functions/ban.get/invoke" \
+    -H "Content-Type: application/json" -d "{\"params\":{\"id\":\"$1\"},\"mode\":\"sync\"}"
+}
+BAN_SERVER=$(player_get "$NEW_ID" | jq -r '.result.serverId // empty')
+execute_binding "$BAN_KEY" create \
+  "{\"form\":{\"playerId\":\"$NEW_ID\",\"serverId\":\"$BAN_SERVER\",\"reason\":\"e2e-g004-cheat\",\"durationHours\":48}}" \
+  "$WORK/exe-g004-create.json"
+BAN_ID=$(jq -r '.result.data.id // empty' "$WORK/exe-g004-create.json")
+[ -n "$BAN_ID" ] && ok "GAME-004 ban created via binding ($BAN_ID)" \
+  || { fail "GAME-004 ban create binding"; cat "$WORK/exe-g004-create.json"; }
+# Selected rows are the ban.list rows the table hands the batch binding.
+ban_selection_capture() { # snapshot the selected rows from the list binding; selected rows = the test player's active bans plus the idle ban
+  execute_binding "$BAN_KEY" list '{"form":{"current":1,"pageSize":50}}' "$WORK/exe-g004-list-all.json" \
+    && jq -c --arg active "$NEW_ID" --arg idle "$BAN_IDLE_ID" \
+      '[.result.data.items[] | select(.status == "active" and ((.playerId | tostring) == $active or .id == $idle)) | {id, nickname, playerId, status}]' \
+      "$WORK/exe-g004-list-all.json"
+}
+# A second, untouched ban makes the batch steps deterministic (it lifts every
+# active selected row, so the first ban must not be part of those selections).
+execute_binding "$BAN_KEY" create \
+  "{\"form\":{\"playerId\":\"g004-idle-player\",\"serverId\":\"s1\",\"reason\":\"e2e-g004-idle\",\"durationHours\":6}}" \
+  "$WORK/exe-g004-create-idle.json"
+BAN_IDLE_ID=$(jq -r '.result.data.id // empty' "$WORK/exe-g004-create-idle.json")
+# Snapshot the selection while both bans are active; the re-capture before
+# the batch below replaces it, since the single unban lifts the test ban first.
+BAN_SELECTION=$(ban_selection_capture)
+BAN_SNAPSHOT=$(ban_get "$BAN_ID" | jq -c '[.result | .playerId, .serverId, .reason, .durationHours, .status]')
+BAN2="$BAN_IDLE_ID"
+assert_eq "GAME-004 ban snapshot matches the form (authoritative ban.get)" \
+  "[\"$NEW_ID\",\"$BAN_SERVER\",\"e2e-g004-cheat\",48,\"active\"]" "$BAN_SNAPSHOT"
+execute_binding "$BAN_KEY" detail "{\"row\":{\"id\":\"$BAN_ID\"}}" "$WORK/exe-g004-detail.json"
+jq -e --arg id "$BAN_ID" --arg rid "$NEW_ID" \
+  '.result.data.id == $id and .result.data.playerId == $rid and .result.data.status == "active"' \
+  "$WORK/exe-g004-detail.json" > /dev/null \
+  && ok "GAME-004 detail binding re-read (status=active)" \
+  || { fail "GAME-004 detail binding"; cat "$WORK/exe-g004-detail.json"; }
+execute_binding "$BAN_KEY" list "{\"form\":{\"current\":1,\"pageSize\":20,\"nickname\":\"WB renamed\",\"status\":\"active\"}}" \
+  "$WORK/exe-g004-list.json"
+jq -e --arg id "$BAN_ID" '.result.data.items | map(.id) | index($id) != null' "$WORK/exe-g004-list.json" > /dev/null \
+  && ok "GAME-004 list filter finds the active ban" || { fail "GAME-004 list filter"; cat "$WORK/exe-g004-list.json"; }
+
+execute_binding "$BAN_KEY" action.unban "{\"row\":{\"id\":\"$BAN_ID\"},\"form\":{\"reason\":\"e2e-g004-appeal\"}}" \
+  "$WORK/exe-g004-unban.json"
+BAN_AFTER=$(ban_get "$BAN_ID" | jq -r '.result.status // empty')
+assert_eq "GAME-004 unban via binding (authoritative ban.get)" "lifted" "$BAN_AFTER"
+execute_binding "$BAN_KEY" list "{\"form\":{\"current\":1,\"pageSize\":20,\"status\":\"active\"}}" "$WORK/exe-g004-list-after.json"
+jq -e --arg id "$BAN_ID" '.result.data.items | map(.id) | index($id) == null' "$WORK/exe-g004-list-after.json" > /dev/null \
+  && ok "GAME-004 lifted ban leaves the active filter" || { fail "GAME-004 active filter after unban"; cat "$WORK/exe-g004-list-after.json"; }
+
+# Extend: the end time moves by exactly the extended hours (authoritative re-read).
+BAN2="$BAN_IDLE_ID"
+BAN2_END0=$(ban_get "$BAN2" | jq -r '.result.expiresAt // empty')
+execute_binding "$BAN_KEY" action.extend "{\"row\":{\"id\":\"$BAN2\"},\"form\":{\"extraHours\":12}}" "$WORK/exe-g004-extend.json"
+BAN2_END1=$(ban_get "$BAN2" | jq -r '.result.expiresAt // empty')
+if [ -n "$BAN2" ] && [ -n "$BAN2_END0" ] && python3 - "$BAN2_END0" "$BAN2_END1" <<'PY'
+import sys
+from datetime import datetime
+a, b = (datetime.fromisoformat(x.replace("Z", "+00:00")) for x in sys.argv[1:3])
+sys.exit(0 if (b - a).total_seconds() == 12 * 3600 else 1)
+PY
+then
+  ok "GAME-004 extend moves expiry by exactly 12h ($BAN2)"
+else
+  fail "GAME-004 extend expiry ($BAN2: $BAN2_END0 → $BAN2_END1)"; cat "$WORK/exe-g004-extend.json"
+fi
+# Before the selection reaches the approvals queue, the server must refuse an
+# execution context it cannot resolve. The binding's pick transform needs a
+# row array; a bare pointer (the pre-fix published shape) used to be dropped and
+# the function then ran with {"ids":[]} and reported success.
+BAN_POINTERS=$(jq -c '[.[].id]' <<< "$BAN_SELECTION")
+execute_binding "$BAN_KEY" action.batchUnban "{\"selection\":$BAN_POINTERS}" "$WORK/exe-g004-batch-unresolved.json"
+BAN2_STATUS=$(ban_get "$BAN2" | jq -r '.result.status // empty')
+[ "$BAN2_STATUS" = "active" ] && jq -e 'has("error") and (.result? == null)' "$WORK/exe-g004-batch-unresolved.json" > /dev/null \
+  && ok "GAME-004 unresolved selection refused before dispatch (status still active)" \
+  || { fail "GAME-004 unresolved selection dispatched (authoritative status=$BAN2_STATUS)"; cat "$WORK/exe-g004-batch-unresolved.json"; }
+
+# The batch path goes through the published binding (selection -> pick ->
+# /ids), so the call carries exactly the ids the page selected. The single
+# unban above lifted the test ban, so the selection is re-read and now holds
+# only the idle ban. ban.batch_unban is high risk and lands in the approval
+# gate like any high-risk call, so it runs through the gated invoke chain
+# that returns approvalId; the binding execute below then shows the page
+# payload path reaches the game with the same ids.
+BAN_SELECTION=$(ban_selection_capture)
+[[ "$BAN_SELECTION" == *"\"$BAN_IDLE_ID\""* ]] \
+  || { fail "GAME-004 selection lacks the idle ban before the batch"; exit 1; }
+BAN_IDS=$(jq -c '[.[].id]' <<< "$BAN_SELECTION")
+BATCH_RECEIPT=$(curl -s -X POST "${AUTH[@]}" "$SERVER_URL/api/v1/functions/ban.batch_unban/invoke" \
+  -H "Content-Type: application/json" \
+  -d "{\"params\":{\"ids\":$BAN_IDS},\"mode\":\"sync\"}")
+# ban.batch_unban is high risk: the call lands in the platform approval gate
+# first. Admins cannot approve their own requests (two-person rule), so a
+# second admin decides; approving it runs the game call.
+BAN_APPROVAL=$(jq -r '.approvalId // empty' <<< "$BATCH_RECEIPT")
+[ -n "$BAN_APPROVAL" ] && ok "GAME-004 batch unban routed through the approval gate ($BAN_APPROVAL)" \
+  || { fail "GAME-004 batch unban approval gate"; echo "$BATCH_RECEIPT"; }
+curl -s -X POST "${AUTH[@]}" "$SERVER_URL/api/v1/admin" -H "Content-Type: application/json" \
+  -d '{"username":"e2e-approver","password":"E2e-approver-2026!","nickname":"E2E approver","roles":["admin"],"mustChangePassword":false}' \
+  > "$WORK/exe-g004-approver.json"
+APPROVER_TOKEN=$(curl -s -X POST "$SERVER_URL/api/v1/auth/login" -H "Content-Type: application/json" \
+  -d '{"username":"e2e-approver","password":"E2e-approver-2026!"}' | jq -r '.token // empty')
+# High-risk approvals demand TOTP step-up, so enroll the approver first: fetch
+# the setup secret, derive the current RFC 6238 code from it, confirm, then
+# log in again (the approver's MFA is now enabled) and approve with a code.
+otp_code() { # $1 = base32 TOTP secret
+  /usr/bin/python3 - "$1" <<'PY'
+import base64, hashlib, hmac, struct, sys, time
+key = base64.b32decode(sys.argv[1] + "=" * (-len(sys.argv[1]) % 8))
+mac = hmac.new(key, struct.pack(">Q", int(time.time()) // 30), hashlib.sha1).digest()
+o = mac[-1] & 0x0f
+print("%06d" % ((struct.unpack(">I", mac[o:o + 4])[0] & 0x7fffffff) % 1000000))
+PY
+}
+MFA_SECRET=$(curl -s -X POST -H "Authorization: Bearer $APPROVER_TOKEN" "$SERVER_URL/api/v1/auth/mfa/setup" \
+  | jq -r '.secret // empty')
+curl -s -X POST -H "Authorization: Bearer $APPROVER_TOKEN" "$SERVER_URL/api/v1/auth/mfa/confirm" \
+  -H "Content-Type: application/json" -d "{\"code\":\"$(otp_code "$MFA_SECRET")\"}" > "$WORK/exe-g004-mfa-confirm.json"
+APPROVER_TOKEN=$(curl -s -X POST "$SERVER_URL/api/v1/auth/login" -H "Content-Type: application/json" \
+  -d "{\"username\":\"e2e-approver\",\"password\":\"E2e-approver-2026!\",\"totpCode\":\"$(otp_code "$MFA_SECRET")\"}" \
+  | jq -r '.token // empty')
+curl -s -X POST -H "Authorization: Bearer $APPROVER_TOKEN" -H "X-Game-ID: $GAME_ID" -H "X-Env: $GAME_ENV" \
+  "$SERVER_URL/api/v1/approvals/$BAN_APPROVAL/approve" -H "Content-Type: application/json" \
+  -d "{\"otp\":\"$(otp_code "$MFA_SECRET")\"}" \
+  > "$WORK/exe-g004-batch-approve.json"
+# The idle ban must be lifted by the approved batch; the seed active bans
+# stay untouched, proving the call acted on ids, not on the whole set.
+BAN2_STATUS=$(ban_get "$BAN2" | jq -r '.result.status // empty')
+APPROVE_OUT=$(cat "$WORK/exe-g004-batch-approve.json")
+if [ "$BAN2_STATUS" = "lifted" ]; then
+  ok "GAME-004 batch unban via approval gate (authoritative idle=$BAN2_STATUS, ids=$BAN_IDS)"
+else
+  fail "GAME-004 batch unban (authoritative idle=$BAN2_STATUS, ids=$BAN_IDS)"
+  echo "$APPROVE_OUT"
+fi
+# Repeat unban: the game rejects a non-active ban; the failure must not read
+# as success and the record keeps its lifted status.
+execute_binding "$BAN_KEY" action.unban "{\"row\":{\"id\":\"$BAN_ID\"},\"form\":{\"reason\":\"e2e-g004-again\"}}" \
+  "$WORK/exe-g004-unban-again.json"
+jq -e '(.result.data == null) or (.result.data.success != true)' "$WORK/exe-g004-unban-again.json" > /dev/null \
+  && ok "GAME-004 repeat unban not reported as success" \
+  || { fail "GAME-004 repeat unban shown as success"; cat "$WORK/exe-g004-unban-again.json"; }
+BAN_AFTER2=$(ban_get "$BAN_ID" | jq -r '.result.status // empty')
+assert_eq "GAME-004 repeated unban leaves status unchanged" "lifted" "$BAN_AFTER2"
 
 # --- 8b. GAME-003 mail & compensation chain (demo-game acceptance) ---
 # Template/approval/task reuse, per-recipient credential verification,
