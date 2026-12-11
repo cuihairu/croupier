@@ -530,6 +530,33 @@ else
   fail "fingerprint conflict not rejected"; cat "$WORK/recharge-conflict.json"
 fi
 
+# --- 10. GAME-002 execution credentials (operation log) ---
+# Every page-bound write appends exactly one demo_oplog row (DGR-006) keyed by
+# its resolved operationId — the game-side execution credential that the
+# authoritative player.get re-reads above are joined against. player.update
+# receipts carry no object id, so its row is located by the id in its input
+# summary; the log's operator is the demo's own audit column ("admin") since
+# the platform user is not forwarded across the SDK boundary.
+oplog_rows() { # $1 = op, $2 = out file
+  curl -s -X POST "${AUTH[@]}" "$SERVER_URL/api/v1/functions/oplog.list/invoke" \
+    -H "Content-Type: application/json" \
+    -d "{\"params\":{\"op\":\"$1\",\"current\":1,\"pageSize\":100},\"mode\":\"sync\"}" > "$2"
+}
+check_credential() { # $1 = op, $2 = out file
+  oplog_rows "$1" "$2"
+  G002_CRED=$(jq --arg id "$NEW_ID" -c \
+    '[.result.items[] | select(.target == $id or (.inputSummary | contains($id)))
+      | {entryId: .id, operationId, operator, target, inputSummary, result}] | last // empty' "$2")
+  if [ -n "$G002_CRED" ] && jq -e '.result != "failed" and (.operationId | length > 0)' <<< "$G002_CRED" > /dev/null; then
+    ok "GAME-002 $1 execution credential ($G002_CRED)"
+  else
+    fail "GAME-002 $1 execution credential missing"; cat "$2"
+  fi
+}
+check_credential player.update "$WORK/g002-oplog-update.json"
+check_credential player.recharge "$WORK/g002-oplog-recharge.json"
+check_credential player.mail "$WORK/g002-oplog-mail.json"
+
 # --- Summary ---
 echo ""
 echo "==> Demo-game E2E result: $PASS passed, $FAIL failed"
