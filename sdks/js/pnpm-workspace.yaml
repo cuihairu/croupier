@@ -5,44 +5,51 @@ allowBuilds:
 onlyBuiltDependencies:
   - esbuild
 
+# Supply-chain policy exception: Dependabot PR #88 re-resolved @types/node to
+# 22.20.8 (published 2026-12-10T11:36:52Z), which the 24h minimumReleaseAge
+# policy rejects until 2026-12-11T11:36:52Z. It is a dev-only types package
+# already merged into the lockfile; exempt this exact version only.
+minimumReleaseAgeExclude:
+  - "@types/node@22.20.8"
+
 overrides:
-  # 2026-10-10 抬至 4.7.10（Dependabot #429/#430/#431 critical/medium，patched 4.7.10）
+  # Raised to 4.7.10 on 2026-10-10 (Dependabot #429/#430/#431 critical/medium, patched in 4.7.10)
   handlebars: ^4.7.10
-  # 2026-09-30 安全补丁：brace-expansion ReDoS/DoS 链（2.x 线修复 2.1.7）
+  # Security patch on 2026-09-30: brace-expansion ReDoS/DoS chain (2.x line fixed in 2.1.7)
   brace-expansion: ^2.1.7
   flatted: ^3.4.2
   picomatch: ^2.3.2
   "@babel/core": ^7.29.6
   js-yaml: ">=4.3.2 <5.0.0"
-  # 2026-09-04 安全补丁：fast-uri SSRF/host confusion；2026-09-30 补 3.x 线
-  # inconsistent host 解析修复（patched 3.1.8）；2026-11-07 抬至 3.1.9
-  # （Dependabot #471-#474 四条，GHSA-333x/-w74x/-xhq7/-wjr9，patched 3.1.9）
+  # Security patch on 2026-09-04: fast-uri SSRF/host confusion; 3.x line added on 2026-09-30
+  # for the inconsistent host parsing fix (patched in 3.1.8); raised to 3.1.9 on 2026-11-07
+  # (four Dependabot alerts #471-#474, GHSA-333x/-w74x/-xhq7/-wjr9, patched in 3.1.9)
   fast-uri: ">=3.1.9 <4.0.0"
-  # 2026-11-07 抬（Dependabot #496，GHSA-g3hv-75wg-m249 globparts amplification，
-  # patched 11.0.1；3.1.5 实例在受影响范围 >=7.0.0 之外，不钳）；
-  # 2026-12-03 抬至 11.0.7（Dependabot #540，GHSA-cf2h-pxjq-68xw 11.0.0
-  # mergeRows 回归致长通配二次方编译，patched 11.0.7）
+  # Raised on 2026-11-07 (Dependabot #496, GHSA-g3hv-75wg-m249 globparts amplification,
+  # patched in 11.0.1; the 3.1.5 instance is outside the affected range >=7.0.0 and is not pinned);
+  # raised to 11.0.7 on 2026-12-03 (Dependabot #540, GHSA-cf2h-pxjq-68xw, 11.0.0
+  # mergeRows regression causing quadratic compilation of long globs, patched in 11.0.7)
   minimatch@>=7.0.0 <11.0.1: ">=11.0.7 <12.0.0"
-  # 2026-12-01 抬（Dependabot #533 critical，GHSA-ghv9-86vm-4v8m Windows batch 注入，patched 7.1.0；
-  # 仅 eslint/execa 链引入，6.x 线消费者不在受影响范围 >=7.0.0 内）
+  # Raised on 2026-12-01 (Dependabot #533 critical, GHSA-ghv9-86vm-4v8m Windows batch injection, patched in 7.1.0;
+  # only pulled in by the eslint/execa chain; 6.x consumers are outside the affected range >=7.0.0)
   cross-spawn@>=7.0.0 <7.1.0: ">=7.1.0 <8.0.0"
-  # 2026-09-30 安全补丁：semver 6.x ReDoS（patched 6.3.1）。裸键 `semver:` 会把
-  # make-dir@4（jest 链）所需的 semver ^7 也钳进 6.x——`semver/functions/gte`
-  # 是 v7 专有子路径，require 直接 Cannot find module（2388c30 引入、CI-JS-SDK
-  # 9-30 起爆）。版本线限定：仅 6.x 线消费者抬 6.3.1，7.x 消费者自然解析。
+  # Security patch on 2026-09-30: semver 6.x ReDoS (patched in 6.3.1). A bare `semver:` key would also
+  # pin semver ^7 required by make-dir@4 (jest chain) into 6.x - `semver/functions/gte`
+  # is a v7-only subpath and require fails with Cannot find module (introduced in 2388c30, CI-JS-SDK
+  # started failing on 9-30). Version-range scoped: only 6.x consumers move to 6.3.1, 7.x consumers resolve naturally.
   semver@<7.0.0: ">=6.3.1 <7.0.0"
-  # 保留不修复（2026-11-07 评估，Dependabot #482，GHSA-gcqx-w48m-w2h4 deepmerge
-  # prototype poisoning）：上游无补丁版本（npm latest 4.3.1 即 last_affected，
-  # 5.x 未发布），无可钳目标，等待上游修复；完整处置见 web/pnpm-workspace.yaml 同日备注
-  # 保留不修复（2026-12-06 评估，Dependabot Updates 1760984014 的 /sdks/js glob 项）：
-  # 锁内 glob@10.5.0 同时落在两条 moderate 告警的受影响范围——
-  #   GHSA-3g3m-2fjr-6pw4（audit 1250742，AbortSignal 取消绕过致超时后文件系统遍历，
-  #     受影响 >=9.0.0 <13.0.7，patched >=13.0.7）
-  #   GHSA-c6wh-w8c3-cv3g（audit 1251594，root/cwd 含花括号时绝对 ignore 模式被静默
-  #     绕过，受影响 <=14.0.5，patched >=14.0.6）
-  # 两条要同时闭合只有 >=14.0.6，即跨 4 个 major；实例归 eslint 链的 rimraf@5.0.1 所有
-  # （flat-cache → rimraf@5 声明 glob ^10.2.5），纯 devDependency 构建/测试面，不进
-  # SDK 运行时产物（runtime deps 仅 ajv + protobufjs）。无兼容修复版可钳，与 web/ 同日
-  # glob 备注同一处置；等 rimraf/jest 自身升 glob 线再抬。完整处置见 web/pnpm-workspace.yaml
-  # 2026-12-06 闭合：Dependabot 告警 #549（GHSA-c6wh-w8c3-cv3g）以 tolerable_risk dismissed，
-  # 关闭 Updates run 47667066725 的 security_update_not_possible 错误；#550/#551 为另两个工作区同条。
+  # Left unfixed (assessed 2026-11-07, Dependabot #482, GHSA-gcqx-w48m-w2h4 deepmerge
+  # prototype poisoning): upstream has no patched version (npm latest 4.3.1 is the last_affected,
+  # 5.x is unpublished), no target to pin, waiting for upstream; full disposition in the same-day note in web/pnpm-workspace.yaml
+  # Left unfixed (assessed 2026-12-06, the /sdks/js glob item of Dependabot Updates 1760984014):
+  # the locked glob@10.5.0 falls inside the affected range of two moderate advisories -
+  #   GHSA-3g3m-2fjr-6pw4 (audit 1250742, AbortSignal cancellation bypass causes filesystem traversal after timeout,
+  #     affected >=9.0.0 <13.0.7, patched >=13.0.7)
+  #   GHSA-c6wh-w8c3-cv3g (audit 1251594, absolute ignore patterns are silently skipped when root/cwd
+  #     contain braces, affected <=14.0.5, patched >=14.0.6)
+  # Closing both at once requires >=14.0.6, a jump across 4 majors; the instance belongs to rimraf@5.0.1 in the eslint chain
+  # (flat-cache -> rimraf@5 declares glob ^10.2.5), purely devDependency build/test surface, not in
+  # the SDK runtime artifact (runtime deps are only ajv + protobufjs). No compatible fix version to pin; same disposition
+  # as the same-day glob note in web/; raise again once rimraf/jest move their glob line. Full disposition in web/pnpm-workspace.yaml
+  # Closed on 2026-12-06: Dependabot alert #549 (GHSA-c6wh-w8c3-cv3g) was dismissed as tolerable_risk,
+  # closing the security_update_not_possible error of Updates run 47667066725; #550/#551 are the same alert in the other two workspaces.
