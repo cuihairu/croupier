@@ -204,6 +204,12 @@ docker restart docker-demo-game-1   # 重放演练：余额必须纹丝不动
    不变，operationId 切到重试的）；平台 D4 幂等对重复 `Idempotency-Key` 重放 binding 结果且任务
    只建一次；compensation create 透出游戏侧审批回执（`pending_approval` + `approvalId`），
    `action.cancelTask` 经页面 binding 取消；
+2c. 已发布 ban-management 页上的 GAME-004 封禁管理：`action.create` 封禁玩家（原因、时长、
+   区服）后 `detail` binding 权威回读身份/期限/原因一致；`list` 筛选中可查到；`action.unban`
+   解封（`ban.get` 权威回读为 lifted，活动筛选中消失）；`action.extend` 恰好顺延 12h；批量选中
+   若传的是行数组而非 id 列表，在派发前被拒（服务端不再把 `{"ids":[]}` 当成功执行）；高风险
+   `ban.batch_unban` 的审批链路由第二个已注册 TOTP 的管理员批准，恰好解除选中的空闲封禁，
+   种子活动封禁原样保留；重复解封不报成功且状态保持 lifted；
 3. 跨重启 exactly-once：杀掉 demo-game，同 DSN 重启，重放同充值 payload + operationId →
    回执逐字节一致、余额不变；同 operationId 换 payload → 指纹冲突拒绝。
 
@@ -275,9 +281,11 @@ demo-game 内置确定性故障注入面，供平台侧重试 / 幂等 / 未知�
 2. GAME-002/004/005/006 的游戏半边可对 demo-game 验收；**项关闭**仍等平台半边
    （GAME-010 持久凭据、GAME-009 用户拍板、ARCH-024）。
 3. GAME-003 关闭额外等 GAME-012（批次账本）；UI-001 等 GAME-002 + GAME-010 + ARCH-024。
-4. 五个 gameOps 模板在 E2E 里都有已发布页 fixture（DGR-007），但只有 player-manage 在那里
-   跰写动作；其余四模板只执行 `list` binding，写动作由单测层覆盖（模板组件测试与
-   `gameOpsPagespecRender.test.tsx`）。
+4. 五个 gameOps 模板在 E2E 里都有已发布页 fixture（DGR-007）；player-manage 与
+   ban-management 在那里经已发布页执行写动作，其余三模板只执行 `list` binding，写动作由单测层
+   覆盖（模板组件测试与 `gameOpsPagespecRender.test.tsx`）。封禁管理的高风险批量在 E2E 里走
+   审批门控的 invoke 链：console binding 路径不会把高风险调用挂起待审，审批门只对
+   invoke/审批路径生效。
 5. 分析事件发射已接通（DGR-008）：登录 / 支付 / 活动发布业务节点在后台 goroutine 发签名事件
    （有界重试：3 次线性退避，超限静默丢弃），绝不阻塞或拖垮业务主链。未设
    `ANALYTICS_INGEST_ENDPOINT` 即禁用；服务端对游戏侧 HMAC 摄取契约的校验器尚不存在——平台

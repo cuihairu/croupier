@@ -246,6 +246,15 @@ demo-game) and asserts the chain end to end:
    for a repeated `Idempotency-Key` and creates the task only once; the compensation create
    surfaces the game-side approval reference (`pending_approval` + `approvalId`), and
    `action.cancelTask` cancels it through the page binding;
+2c. GAME-004 ban management over the published ban-management page: `action.create` bans a
+   player (reason, durationHours, serverId) and the `detail` binding re-reads it with the same
+   identity/expiry/reason; the `list` filter finds it while active; `action.unban` lifts it
+   (authoritative `ban.get` says lifted, the active filter drops it); `action.extend` moves the
+   expiry by exactly 12h; a batch selection that is a row array instead of the id list is
+   refused before dispatch (the server no longer runs `{"ids":[]}` as a success); the approval-gated
+   batch path (`ban.batch_unban` is high risk) runs through a second TOTP-enrolled admin and lifts
+   exactly the selected idle ban, leaving the seeded active bans intact; a repeated unban is
+   reported as not-success and the status stays lifted;
 3. exactly-once across restart: kill demo-game, restart on the same DSN, replay the same
    recharge payload + operationId → identical receipt, balance unchanged; same operationId with a
    different payload → fingerprint conflict rejected.
@@ -332,10 +341,12 @@ needs a connection-reset hook the public SDK client does not expose;
    waits for the platform halves (GAME-010 durable credentials, GAME-009 sign-off, ARCH-024).
 3. GAME-003 additionally waits for GAME-012 (batch ledger); UI-001 waits for GAME-002 + GAME-010 +
    ARCH-024.
-4. All five gameOps templates have published-page fixtures in the E2E (DGR-007), but only
-   player-manage exercises write actions over its published page there; the other four execute
-   their `list` binding and are otherwise covered at unit level (template component tests and
-   `gameOpsPagespecRender.test.tsx`).
+4. All five gameOps templates have published-page fixtures in the E2E (DGR-007); player-manage
+   and ban-management exercise write actions over their published pages there, the other three
+   execute their `list` binding and are otherwise covered at unit level (template component tests
+   and `gameOpsPagespecRender.test.tsx`). Ban management's high-risk batch runs through the
+   approval-gated invoke chain in the E2E: the console binding path does not stage high-risk calls
+   for approval, so the gate holds only for the invoke/approval path.
 5. Analytics event emission is real (DGR-008): the login / pay / activity business nodes fire
    signed events in a background goroutine (bounded retry: 3 attempts with linear backoff, then
    the event is dropped silently) and never block or fail the business chain. Disabled without
