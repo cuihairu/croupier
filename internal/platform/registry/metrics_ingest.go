@@ -39,8 +39,13 @@ func (s *MetricsStore) Add(agentID string, report *opsv1.MetricsReport) {
 	onSupEvent := s.onSupervisorEvent
 	s.mu.Unlock()
 
-	// Persist to database asynchronously
-	go s.persistToDB(agentID, report)
+	// Persist to database asynchronously; the waitgroup lets shutdown drain
+	// writes before the DB handle is torn down.
+	s.persistWG.Add(1)
+	go func() {
+		defer s.persistWG.Done()
+		s.persistToDB(agentID, report)
+	}()
 
 	// Report callback (async; evaluation failure must not affect storage).
 	if onReport != nil {

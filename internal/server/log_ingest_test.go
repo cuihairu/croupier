@@ -20,7 +20,13 @@ import (
 func newLogIngestTestService(t *testing.T) *ControlService {
 	t.Helper()
 	cs := NewControlService(registry.NewStore(), nil)
-	t.Cleanup(cs.Stop)
+	// Stop first, then drain async DB writes: persistToDB runs detached, so
+	// without draining a late write recreates the TempDir after removal
+	// ("directory not empty" cleanup failure).
+	t.Cleanup(func() {
+		cs.Stop()
+		cs.MetricsStore().WaitPersists()
+	})
 	return cs
 }
 

@@ -137,6 +137,10 @@ type MetricsStore struct {
 	supEvents  map[string][]*opsv1.SupervisorEvent
 	supLastSeq map[string]int64
 	supLastTs  map[string]int64
+	// persistWG tracks in-flight async DB persistence so callers can drain
+	// writes before the database is closed or removed (e.g. tests using
+	// t.TempDir).
+	persistWG sync.WaitGroup
 }
 
 // SetOnReport sets the post-report callback (e.g. alert rule evaluation).
@@ -185,4 +189,11 @@ func NewMetricsStoreWithConfig(config MetricsStoreConfig) *MetricsStore {
 // SetDB sets the database connection for persistence.
 func (s *MetricsStore) SetDB(db *gorm.DB) {
 	s.db.Store(db)
+}
+
+// WaitPersists blocks until all in-flight async persistence writes finish.
+// Callers must stop accepting new reports first (ctx cancel + Stop), then
+// drain before closing the DB.
+func (s *MetricsStore) WaitPersists() {
+	s.persistWG.Wait()
 }
