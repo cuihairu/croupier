@@ -225,6 +225,13 @@ demo-game) and asserts the chain end to end:
    order-review 3, activity-config 7) → publish → published console snapshots serve each page;
    each page's `list` binding then executes against the demo store (player-manage additionally
    runs create/detail with authoritative re-reads);
+2a. GAME-002 player workbench over the published player-manage page: the `list` binding
+   filter narrows by nickname (a miss yields total=0, a hit contains the created player);
+   `update` / `action.recharge` / `action.mail` each execute through the page binding and
+   are checked against an authoritative `player.get` re-read (nickname/level/vip match the
+   form, the balance grows by exactly the recharge amount, the mail is accepted);
+   a missing player never shows as success — `detail` returns null data (no fabricated row)
+   and `update` reports success=false;
 2b. GAME-003 mail & compensation chain over the published mail-compensation page: create via
    the page binding → authoritative re-read; one `mail_task.send` pass with an operationId →
    receipt cross-checked row by row against `mail_task.recipients` (every credential row

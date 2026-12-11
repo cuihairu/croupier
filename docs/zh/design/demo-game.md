@@ -190,6 +190,10 @@ docker restart docker-demo-game-1   # 重放演练：余额必须纹丝不动
    11 个 binding、mail-compensation 6、ban-management 6、order-review 3、activity-config 7）→
    发布 → 已发布 console 快照逐页可读；每页的 `list` binding 随后对 demo 存储执行
    （player-manage 额外跑 create/detail 权威回读）；
+2a. 已发布 player-manage 页上的 GAME-002 玩家工作台：`list` binding 按昵称筛选（未命中
+   total=0，命中含新建玩家）；`update` / `action.recharge` / `action.mail` 均经页面 binding
+   执行并以 `player.get` 权威回读核对（昵称/等级/VIP 与表单一致、余额恰增充值金额、邮件被受理）；
+   不存在的玩家绝不显示成功——`detail` 返回 null 数据（不伪造行），`update` 返回 success=false；
 2b. 已发布 mail-compensation 页上的 GAME-003 邮件与补偿链：页面 binding create → 权威回读；
    一次带 operationId 的 `mail_task.send` → 回执与 `mail_task.recipients` 逐行对账（每行凭据
    delivered、operationId 一致）；重复操作不重发——同 operationId 原样重放已提交回执
