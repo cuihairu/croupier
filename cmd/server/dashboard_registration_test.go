@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -235,8 +236,9 @@ func newDashboardRegistrationServiceContext(t *testing.T, db *gorm.DB, responseP
 	caller := &dashboardRegistrationSessionCaller{payload: responsePayload}
 	dispatcher.SetSessionResolver(dashboardRegistrationSessionResolver{caller: caller})
 	menuModel := model.NewMenuItemModel(db)
-	menuSeeds, seedErr := svc.LoadSeedMenus(filepath.Join("..", "..", "configs"))
+	menuSeeds, seedErr := svc.LoadSeedMenus(dashboardRegistrationConfigsDir(t))
 	require.NoError(t, seedErr)
+	require.NotEmpty(t, menuSeeds, "default-menus seed must load from dashboardRegistrationConfigsDir")
 	return &svc.ServiceContext{
 		Config:                    config.Config{},
 		DB:                        db,
@@ -284,6 +286,18 @@ func mountDashboardRegistrationPage(
 		MenuID:  &targetID,
 	})
 	require.NoError(t, err)
+}
+
+// dashboardRegistrationConfigsDir is the repo configs dir anchored to this
+// source file, not to the process CWD: sibling tests chdir into deleted
+// directories (they restore it only at cleanup), so a relative path here
+// resolves differently under -shuffle depending on test order.
+func dashboardRegistrationConfigsDir(t *testing.T) string {
+	t.Helper()
+	_, file, _, ok := runtime.Caller(0)
+	require.True(t, ok)
+	// dashboard_registration_test.go → cmd/server → cmd → repository root.
+	return filepath.Join(filepath.Dir(filepath.Dir(filepath.Dir(file))), "configs")
 }
 
 func findConsoleMenuCategory(t *testing.T, items []spec.ConsoleMenuItem, key string) spec.ConsoleMenuItem {
