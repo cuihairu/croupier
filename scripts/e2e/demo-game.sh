@@ -574,6 +574,88 @@ jq -e '.result.kind == "sync" and .result.data == null' "$WORK/exe-g005-detail-m
 # Template/approval/task reuse, per-recipient credential verification,
 # partial-failure retry and duplicate-no-resend, all through the published
 # mail-compensation page bindings and the platform invoke chain.
+# --- 8a4. GAME-006 activity config chain (demo-game acceptance) ---
+# Create/publish/rollback over the published activity-config page: every step
+# is checked against the authoritative activity.get read-back (current
+# version + version history), a failed transition keeps the old state and
+# leaves an audit row.
+ACT_KEY="template--activity-config"
+activity_get() { # $1 = activity id
+  curl -s -X POST "${AUTH[@]}" "$SERVER_URL/api/v1/functions/activity.get/invoke" \
+    -H "Content-Type: application/json" -d "{\"params\":{\"id\":\"$1\"},\"mode\":\"sync\"}"
+}
+activity_state() { # $1 = activity id -> [status, currentVersion, versions]
+  activity_get "$1" | jq -c '.result | [.status, .currentVersion, (.versions | length)]'
+}
+activity_oplog() { # $1 = activity id -> [[action, result], ...]
+  curl -s -X POST "${AUTH[@]}" "$SERVER_URL/api/v1/functions/oplog.list/invoke" \
+    -H "Content-Type: application/json" \
+    -d "{\"params\":{\"current\":1,\"pageSize\":500},\"mode\":\"sync\"}" \
+    | jq -c --arg id "$1" '[.result.items[] | select(.target == $id) | [.op, .result]]'
+}
+
+execute_binding "$ACT_KEY" list '{"form":{"current":1,"pageSize":100,"status":"published"}}' "$WORK/exe-g006-list.json"
+G006_LIST_OK=$(jq -e '[.result.data.items[] | select(.status != "published")] | length == 0' "$WORK/exe-g006-list.json" > /dev/null \
+  && [ "$(jq -r '.result.data.total' "$WORK/exe-g006-list.json")" -gt 0 ] && echo yes || echo no)
+if [ "$G006_LIST_OK" = "yes" ]; then
+  ok "GAME-006 status filter lists only published activities ($(jq -r '.result.data.total' "$WORK/exe-g006-list.json"))"
+else
+  fail "GAME-006 status filter"; cat "$WORK/exe-g006-list.json"
+fi
+
+execute_binding "$ACT_KEY" create '{"form":{"name":"e2e g006 activity","type":"rank_reward","timezone":"UTC"}}' \
+  "$WORK/exe-g006-create.json"
+ACT_ID=$(jq -r '.result.data.id // empty' "$WORK/exe-g006-create.json")
+[ -n "$ACT_ID" ] && ok "GAME-006 activity created via binding ($ACT_ID)" \
+  || { fail "GAME-006 activity create"; cat "$WORK/exe-g006-create.json"; }
+execute_binding "$ACT_KEY" detail "{\"row\":{\"id\":\"$ACT_ID\"}}" "$WORK/exe-g006-detail.json"
+assert_eq "GAME-006 detail matches the create form" \
+  '["e2e g006 activity","rank_reward","UTC","draft",1,1]' \
+  "$(jq -c '.result.data | [.name, .type, .timezone, .status, .currentVersion, (.versions | length)]' "$WORK/exe-g006-detail.json")"
+
+# Publishing appends a version and flips to published; the detail binding
+# re-reads the same version and history.
+execute_binding "$ACT_KEY" action.publish "{\"row\":{\"id\":\"$ACT_ID\"},\"form\":{\"note\":\"e2e g006 v2\"}}" \
+  "$WORK/exe-g006-publish.json"
+assert_eq "GAME-006 publish returns the new version" "2" "$(jq -r '.result.data.version // -1' "$WORK/exe-g006-publish.json")"
+assert_eq "GAME-006 authoritative state after publish" '["published",2,2]' "$(activity_state "$ACT_ID")"
+execute_binding "$ACT_KEY" detail "{\"row\":{\"id\":\"$ACT_ID\"}}" "$WORK/exe-g006-detail2.json"
+G006_HIST=$(jq -r '.result.data.versionHistory // ""' "$WORK/exe-g006-detail2.json")
+[[ "$G006_HIST" == v2\ e2e\ g006\ v2* && "$G006_HIST" == *"v1 初版配置"* ]] \
+  && ok "GAME-006 detail version history keeps both versions" \
+  || fail "GAME-006 detail version history ($G006_HIST)"
+
+# Activate after publish goes live.
+execute_binding "$ACT_KEY" action.activate "{\"row\":{\"id\":\"$ACT_ID\"}}" "$WORK/exe-g006-activate.json"
+assert_eq "GAME-006 activate after publish" '["active",2,2]' "$(activity_state "$ACT_ID")"
+
+# Rejected rollbacks (unknown target, non-numeric target) and the accepted
+# rollback: status rolled_back, version pinned to v1, history still holds v2.
+execute_binding "$ACT_KEY" action.rollback "{\"row\":{\"id\":\"$ACT_ID\"},\"form\":{\"targetVersion\":9}}" \
+  "$WORK/exe-g006-rollback-unknown.json"
+execute_binding "$ACT_KEY" action.rollback "{\"row\":{\"id\":\"$ACT_ID\"},\"form\":{\"targetVersion\":\"v1\"}}" \
+  "$WORK/exe-g006-rollback-bad.json"
+for f in unknown bad; do
+  jq -e '(.result.data == null) or (.result.data.success != true)' "$WORK/exe-g006-rollback-$f.json" > /dev/null \
+    && ok "GAME-006 rejected rollback ($f) not reported as success" \
+    || fail "GAME-006 rejected rollback ($f) shown as success"
+done
+assert_eq "GAME-006 rejected rollbacks keep the live version" '["active",2,2]' "$(activity_state "$ACT_ID")"
+execute_binding "$ACT_KEY" action.rollback "{\"row\":{\"id\":\"$ACT_ID\"},\"form\":{\"targetVersion\":1}}" \
+  "$WORK/exe-g006-rollback.json"
+assert_eq "GAME-006 rollback pins v1 and keeps history" '["rolled_back",1,2]' "$(activity_state "$ACT_ID")"
+G006_ROLLBACK_NOTE=$(activity_get "$ACT_ID" | jq -r '[.result.versions[] | select(.version == 2)][0].note // ""')
+assert_eq "GAME-006 rolled-back v2 row is preserved" "e2e g006 v2" "$G006_ROLLBACK_NOTE"
+
+# Audit: every accepted step left its credential, rejected ones left none.
+G006_OPS=$(activity_oplog "$ACT_ID")
+if [ "$(jq -r -c 'map(select(.[1] == "success") | .[0]) | sort' <<< "$G006_OPS")" = \
+     '["activity.activate","activity.create","activity.publish_version","activity.rollback"]' ]; then
+  ok "GAME-006 audit rows for publish/activate/rollback ($G006_OPS)"
+else
+  fail "GAME-006 audit rows ($G006_OPS)"
+fi
+
 MAIL_KEY="template--mail-compensation"
 invoke_fn() { # $1 = function id, $2 = params JSON
   curl -s -X POST "${AUTH[@]}" "$SERVER_URL/api/v1/functions/$1/invoke" \
