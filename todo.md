@@ -578,6 +578,7 @@
 - [ ] **GAME-007 · P1 · 方案决策 · 评审游戏权威归属与统一目标引用**
   - 依赖：GAME-001。交付与验收：复用已有 game-authority-ownership 和 player-identity-target-model 设计，决定本地 Player/Balance 的演示/副本定位以及账号/角色/区服/渠道/合服映射来源；交付批准的映射与迁移边界，禁止另建平台游戏经济真值
   - 状态／条件：BLOCKED（2026-11-13 复核）：决策记录已落 docs——ADR 0002（docs/architecture/adr/0002-game-authority-target-ref.md，Proposed 2026-11-13，D1-D8 + 签核清单；中文镜像 docs/zh/architecture/adr/0002-*.md；双索引已挂；docs `CI=true pnpm build` 过）。LOCAL VERIFIED。仍待用户拍板（签核清单 3 项）翻 Accepted。缺用户签核批准。
+  - 状态／条件（续）：**BLOCKED（2026-12-11 复核）**——注记（2026-12-11，派单期补验）：已按本 ADR 决策 3/4 实现并验收——`internal/platform/targetref` 机制包（commit `eec4dfaf5`，GAME-008 条）与 `scripts/e2e/demo-game.sh` 的 GAME-002..006 五链（五页 binding + 权威回读 + 执行凭据）。决策 2（本地 Player/Balance 只作演示/副本、五阶段收口边界）中的**阶段 A 守卫尚未落地**：`internal/model/player.go` 的 `UpdateBalance/BanPlayer` 写路径仍无 demo-only 标记，新页面只要不接它们即合规（GAME-002..006 均走游戏函数）。本项翻 Accepted 仍需用户签核决策 2/5/6 三项与真实接入方身份映射样本（demo-game 不抵扣）。
 
 - [x] **GAME-008 · P1 · 实现 · 统一游戏目标引用与歧义阻断**
   - 依赖：GAME-007。交付与验收：实现已批准的 TargetRef 解析并供页面/审批/任务/审计复用；同角色 ID 多区服、账号多角色、合服旧引用明确解析，歧义拒绝，不以 gameId/env 或主机代替业务区服
@@ -596,6 +597,7 @@
 - [ ] **GAME-011 · P1 · 方案决策 · 评审批量运营冻结与预算恢复规则**
   - 依赖：GAME-009。交付与验收：复用 batch-operations-compensation-design，评审名单快照、预演人数/预算、审批后变化处理、单位/倍率、速率并发、失败阈值、暂停恢复和逐对象凭据；冻结后的对象/金额变更重新审批
   - 状态／条件：评审稿已起草（fec08c27c）：docs/design/batch-operations-review.md（zh 镜像同步）。确认 batch-operations-compensation-design 八项裁定为约束性（名单快照/预演/审批后变化/速率并发/失败阈值/暂停恢复/逐对象凭据/冻结后重审批）+ §9 五问推荐（先邮件+补偿、5,000 上限、独立 batch_operations/batch_items 表且事件不进 TaskEvent、预演 24h、值班运营持 batch.retry、补偿仅草稿创建）+ 设计留白收口（单位=整数最小单位/十进制串、倍率冻结前解析、单币种批次）+ 验收场景 8 增补。实现现状核实=代码零批次面。仍 BLOCKED：待用户批准 D1-D6。
+  - 状态／条件（续）：**BLOCKED（2026-12-11 复核）**：评审稿 `docs/design/batch-operations-review.md` §6 的 D1-D6 与验收场景 8 均未勾，无用户批准记录；且 GAME-012 已先行落地 `internal/platform/batchops` 台账（todo 同项 commit `093dcfb32`），评审稿第 14-17 行「zero batch surface / 实现门控在本评审批准之后」已过时——本单翻 Accepted 时须先由用户确认：先行实现与 D1/D2 裁定的一致点与偏差点（领域顺序、5,000 上限、独立表与事件表形态），再勾 D1-D6。demo-game 五链（GAME-002..006）不抵扣本单。
 
 - [x] **GAME-012 · P1 · 实现 · 服务端批次对象账本与受控恢复**
   - 依赖：GAME-011, GAME-010。交付与验收：复用任务体系实施批准的快照/逐对象状态与预算约束；变更名单不可偷换批准范围，部分失败只重试可确认未执行对象；暂停恢复/阈值停止/最终核对可验，不以一次 onExecute 返回成功代替批次完成
