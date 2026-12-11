@@ -264,6 +264,17 @@ demo-game) and asserts the chain end to end:
    the same `Idempotency-Key` replays the first receipt (`replayed: true`, same requestId) and
    ships once; re-crediting a delivered order is not-success and keeps its credit ref; a
    missing order's `detail` returns null;
+2e. GAME-006 activity config over the published activity-config page: the `list` status filter
+   returns only published activities; `create` (name/type/timezone) yields a draft at v1 and the
+   `detail` binding re-reads the same shape; `action.publish` appends v2 (authoritative
+   `activity.get`: published, currentVersion=2, two versions) and the detail's version history
+   keeps both; `action.activate` moves it to active; rejected rollbacks never show as success
+   and keep the live version — a non-numeric targetVersion is refused before dispatch by the
+   input schema, an unknown target returns `target_version_not_found` — and an accepted
+   `action.rollback` pins currentVersion to v1 while the v2 row stays in the history
+   (rolled_back, v1, two versions); the `oplog.list` rows for the activity hold exactly the
+   accepted steps (order create/publish/activate/rollback: create, publish_version, activate,
+   rollback);
 3. exactly-once across restart: kill demo-game, restart on the same DSN, replay the same
    recharge payload + operationId → identical receipt, balance unchanged; same operationId with a
    different payload → fingerprint conflict rejected.
@@ -350,14 +361,14 @@ needs a connection-reset hook the public SDK client does not expose;
    waits for the platform halves (GAME-010 durable credentials, GAME-009 sign-off, ARCH-024).
 3. GAME-003 additionally waits for GAME-012 (batch ledger); UI-001 waits for GAME-002 + GAME-010 +
    ARCH-024.
-4. All five gameOps templates have published-page fixtures in the E2E (DGR-007); player-manage,
-   ban-management and order-review exercise write actions over their published pages there, the
-   other two execute their `list` binding and are otherwise covered at unit level (template
-   component tests and `gameOpsPagespecRender.test.tsx`). The console binding path does not
-   enforce `requireConfirm` server-side (the template-level risk flag drives the UI modal only)
-   and does not stage high-risk calls for approval. Order re-credit is warning risk and runs
-   directly through its binding; the ban batch gate therefore holds only on the invoke/approval
-   path. Ban management's high-risk batch runs through the
+4. All five gameOps templates have published-page fixtures in the E2E (DGR-007) and every one
+   exercises write actions over its published page there (player-manage, ban-management,
+   order-review, activity-config write through bindings; mail-compensation through its bindings
+   and the invoke chain), with the template component tests and `gameOpsPagespecRender.test.tsx`
+   covering the rendered pages. The console binding path does not enforce `requireConfirm`
+   server-side (the template-level risk flag drives the UI modal only) and does not stage
+   high-risk calls for approval: order re-credit is warning risk and runs directly through its
+   binding, and the ban batch approval gate therefore holds only on the invoke/approval path. Ban management's high-risk batch runs through the
    approval-gated invoke chain in the E2E: the console binding path does not stage high-risk calls
    for approval, so the gate holds only for the invoke/approval path.
 5. Analytics event emission is real (DGR-008): the login / pay / activity business nodes fire
