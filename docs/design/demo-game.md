@@ -232,6 +232,8 @@ demo-game) and asserts the chain end to end:
    form, the balance grows by exactly the recharge amount, the mail is accepted);
    a missing player never shows as success — `detail` returns null data (no fabricated row)
    and `update` reports success=false;
+   each write leaves one `oplog.list` execution-credential row (op, resolved operationId,
+   result=success) locatable for the player;
 2b. GAME-003 mail & compensation chain over the published mail-compensation page: create via
    the page binding → authoritative re-read; one `mail_task.send` pass with an operationId →
    receipt cross-checked row by row against `mail_task.recipients` (every credential row
