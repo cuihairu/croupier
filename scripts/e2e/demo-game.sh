@@ -465,6 +465,111 @@ jq -e '(.result.data == null) or (.result.data.success != true)' "$WORK/exe-g004
 BAN_AFTER2=$(ban_get "$BAN_ID" | jq -r '.result.status // empty')
 assert_eq "GAME-004 repeated unban leaves status unchanged" "lifted" "$BAN_AFTER2"
 
+# --- 8a3. GAME-005 order review chain (demo-game acceptance) ---
+# Order list/detail and re-credit over the published order-review page; the
+# authoritative order.reconcile read-back decides every assertion, and a
+# repeated re-credit must not ship twice.
+ORDER_KEY="template--order-review"
+order_reconcile() { # $1 = order number
+  curl -s -X POST "${AUTH[@]}" "$SERVER_URL/api/v1/functions/order.reconcile/invoke" \
+    -H "Content-Type: application/json" -d "{\"params\":{\"orderNo\":\"$1\"},\"mode\":\"sync\"}"
+}
+order_recredit_credential() { # $1 = order number; prints the recredit credential row or empty
+  curl -s -X POST "${AUTH[@]}" "$SERVER_URL/api/v1/functions/oplog.list/invoke" \
+    -H "Content-Type: application/json" \
+    -d "{\"params\":{\"op\":\"order.recredit\",\"current\":1,\"pageSize\":100},\"mode\":\"sync\"}" \
+    | jq -c --arg o "$1" '[.result.items[] | select(.target == $o)] | last // empty'
+}
+# Seed shape: 2026102308/2026102317 miss the game credit (missing_credit),
+# 2026102303 is delivered (match).
+ORDER_MISS=2026102308
+ORDER_MISS2=2026102317
+ORDER_OK=2026102303
+
+execute_binding "$ORDER_KEY" list '{"form":{"current":1,"pageSize":100,"reconciliation":"missing_credit"}}' \
+  "$WORK/exe-g005-list-miss.json"
+G005_MISS_IDS=$(jq -c '[.result.data.items[].orderNo] | sort' "$WORK/exe-g005-list-miss.json")
+if [ "$G005_MISS_IDS" = "[\"$ORDER_MISS\",\"$ORDER_MISS2\"]" ] \
+   && [ "$(jq -r '.result.data.total' "$WORK/exe-g005-list-miss.json")" = "2" ]; then
+  ok "GAME-005 reconciliation filter lists exactly the missing-credit orders ($G005_MISS_IDS)"
+else
+  fail "GAME-005 reconciliation filter (total=$(jq -r '.result.data.total // -1' "$WORK/exe-g005-list-miss.json"))"
+fi
+execute_binding "$ORDER_KEY" list '{"form":{"current":1,"pageSize":100,"nickname":"no-such-order-g005"}}' \
+  "$WORK/exe-g005-list-none.json"
+[ "$(jq -r '.result.data.total // -1' "$WORK/exe-g005-list-none.json")" = "0" ] \
+  && ok "GAME-005 list filter miss yields total=0" \
+  || fail "GAME-005 list filter miss (total=$(jq -r '.result.data.total // -1' "$WORK/exe-g005-list-none.json"))"
+execute_binding "$ORDER_KEY" detail "{\"row\":{\"orderNo\":\"$ORDER_MISS\"}}" "$WORK/exe-g005-detail.json"
+G005_DETAIL_ROW=$(order_reconcile "$ORDER_MISS" | jq -c '.result.order | [.orderNo, .gameCredit, .reconciliation, (.amount | tostring)]')
+G005_BINDING_ROW=$(jq -c '.result.data | [.orderNo, .gameCredit, .reconciliation, (.amount | tostring)]' "$WORK/exe-g005-detail.json")
+assert_eq "GAME-005 detail binding equals the authoritative order row" "$G005_DETAIL_ROW" "$G005_BINDING_ROW"
+
+# Re-credit through the page binding: the order moves to credited/match with a
+# game credit ref, and the execution leaves one oplog credential row.
+execute_binding "$ORDER_KEY" action.recredit \
+  "{\"row\":{\"orderNo\":\"$ORDER_MISS\"},\"form\":{\"reason\":\"e2e g005 missing credit\"}}" \
+  "$WORK/exe-g005-recredit.json"
+RECR1=$(order_reconcile "$ORDER_MISS")
+RECR1_ROW=$(jq -c '[.result.order.gameCredit, .result.order.status, .result.order.reconciliation, (.result.order.gameCreditRef | startswith("credit-re-")), (.result.order.creditedAt != null)]' <<< "$RECR1")
+if jq -e '.result.data.success == true' "$WORK/exe-g005-recredit.json" > /dev/null \
+   && [ "$RECR1_ROW" = '["credited","credited","match",true,true]' ]; then
+  ok "GAME-005 recredit binding (authoritative gameCredit=credited, reconciliation=match, ref=$(jq -r '.result.order.gameCreditRef' <<< "$RECR1"))"
+else
+  fail "GAME-005 recredit binding (row=$RECR1_ROW)"; cat "$WORK/exe-g005-recredit.json"
+fi
+ORDER_CRED=$(order_recredit_credential "$ORDER_MISS")
+if [ -n "$ORDER_CRED" ] && jq -e '.result == "success" and (.operationId | length > 0)' <<< "$ORDER_CRED" > /dev/null; then
+  ok "GAME-005 recredit execution credential ($ORDER_CRED)"
+else
+  fail "GAME-005 recredit credential missing"
+fi
+
+# Repeat: the re-credit must not ship twice — not-success and no new ref.
+REF1=$(jq -r '.result.order.gameCreditRef' <<< "$RECR1")
+execute_binding "$ORDER_KEY" action.recredit \
+  "{\"row\":{\"orderNo\":\"$ORDER_MISS\"},\"form\":{\"reason\":\"e2e g005 again\"}}" \
+  "$WORK/exe-g005-recredit-again.json"
+jq -e '(.result.data == null) or (.result.data.success != true)' "$WORK/exe-g005-recredit-again.json" > /dev/null \
+  && ok "GAME-005 repeat recredit not reported as success" \
+  || { fail "GAME-005 repeat recredit shown as success"; cat "$WORK/exe-g005-recredit-again.json"; }
+REF2=$(order_reconcile "$ORDER_MISS" | jq -r '.result.order.gameCreditRef')
+assert_eq "GAME-005 repeat recredit keeps the credit credential" "$REF1" "$REF2"
+ORDER_CRED2=$(order_recredit_credential "$ORDER_MISS")
+assert_eq "GAME-005 repeat recredit leaves the credential unchanged" "$(jq -c '.operationId' <<< "$ORDER_CRED")" "$(jq -c '.operationId' <<< "$ORDER_CRED2")"
+
+# Platform idempotency (D4): the same Idempotency-Key replays the binding result
+# and ships only once; a fresh key on a delivered order is refused.
+curl -s -X POST "${AUTH[@]}" "$SERVER_URL/api/v1/console/pages/$ORDER_KEY/bindings/action.recredit/execute" \
+  -H "Content-Type: application/json" -H "Idempotency-Key: e2e-g005-idem-1" \
+  -d "{\"context\":{\"row\":{\"orderNo\":\"$ORDER_MISS2\"},\"form\":{\"reason\":\"e2e g005 idem\"}}}" \
+  > "$WORK/exe-g005-idem-1.json"
+curl -s -X POST "${AUTH[@]}" "$SERVER_URL/api/v1/console/pages/$ORDER_KEY/bindings/action.recredit/execute" \
+  -H "Content-Type: application/json" -H "Idempotency-Key: e2e-g005-idem-1" \
+  -d "{\"context\":{\"row\":{\"orderNo\":\"$ORDER_MISS2\"},\"form\":{\"reason\":\"e2e g005 idem\"}}}" \
+  > "$WORK/exe-g005-idem-2.json"
+REF3=$(order_reconcile "$ORDER_MISS2" | jq -r '.result.order.gameCreditRef')
+ORDER_CRED3=$(order_recredit_credential "$ORDER_MISS2")
+if [ "$REF3" = "credit-re-$ORDER_MISS2" ] && [ "$(jq -r '.operationId' <<< "$ORDER_CRED3")" != "" ]; then
+  ok "GAME-005 idempotency key replay ships once ($REF3, credentials=1)"
+else
+  fail "GAME-005 idempotency key replay (ref=$REF3, credential=$ORDER_CRED3)"
+fi
+execute_binding "$ORDER_KEY" action.recredit \
+  "{\"row\":{\"orderNo\":\"$ORDER_OK\"},\"form\":{\"reason\":\"e2e g005 fresh\"}}" \
+  "$WORK/exe-g005-recredit-delivered.json"
+jq -e '(.result.data == null) or (.result.data.success != true)' "$WORK/exe-g005-recredit-delivered.json" > /dev/null \
+  && ok "GAME-005 recredit on a delivered order not reported as success" \
+  || { fail "GAME-005 recredit on a delivered order shown as success"; cat "$WORK/exe-g005-recredit-delivered.json"; }
+G005_OK_REF=$(order_reconcile "$ORDER_OK" | jq -r '.result.order.gameCreditRef')
+[ "$G005_OK_REF" = "credit-$(printf '%d' $((10#$ORDER_OK - 2026102300 + 7000)))" ] \
+  && ok "GAME-005 delivered order keeps its game credit ref ($G005_OK_REF)" \
+  || fail "GAME-005 delivered order credit ref changed ($G005_OK_REF)"
+execute_binding "$ORDER_KEY" detail "{\"row\":{\"orderNo\":\"g005-no-such-order\"}}" "$WORK/exe-g005-detail-miss.json"
+jq -e '.result.kind == "sync" and .result.data == null' "$WORK/exe-g005-detail-miss.json" > /dev/null \
+  && ok "GAME-005 missing order detail returns null (no fabricated row)" \
+  || { fail "GAME-005 missing order detail"; cat "$WORK/exe-g005-detail-miss.json"; }
+
 # --- 8b. GAME-003 mail & compensation chain (demo-game acceptance) ---
 # Template/approval/task reuse, per-recipient credential verification,
 # partial-failure retry and duplicate-no-resend, all through the published
