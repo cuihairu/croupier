@@ -356,6 +356,10 @@ func upsertAll[T any](tx *gorm.DB, rows []T) error {
 	return tx.Clauses(clause.OnConflict{UpdateAll: true}).Create(&rows).Error
 }
 
+// pruneSession only lifts gorm's guard against a delete without conditions;
+// the prune below always carries its NOT IN clause.
+var pruneSession = &gorm.Session{AllowGlobalUpdate: true}
+
 // upsertAndPrune writes one table as "upsert all current rows, delete rows
 // missing from the current set" — the snapshot diff supplies delete
 // detection without an explicit delete list. An empty set clears the table
@@ -371,7 +375,13 @@ func upsertAndPrune[T any](tx *gorm.DB, rows []T, keyCol string, keyOf func(T) s
 	for i := range rows {
 		keep = append(keep, keyOf(rows[i]))
 	}
-	return tx.Where(keyCol+" NOT IN ?", keep).Delete(new(T)).Error
+	if len(keep) == 0 {
+		// A WriteSet row without a key leaves an empty keeps slice, and
+		// gorm turns NOT IN () into an always-true condition. There is no
+		// row to keep, so clearing the table is the correct prune.
+		return tx.Session(pruneSession).Delete(new(T)).Error
+	}
+	return tx.Session(pruneSession).Where(keyCol+" NOT IN ?", keep).Delete(new(T)).Error
 }
 
 // compile-time interface check
