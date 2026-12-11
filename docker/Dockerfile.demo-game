@@ -5,7 +5,7 @@
 # 不得 import internal/（scripts/check_dependency_boundary.sh 守卫）。
 # 无版本注入（demo 进程无 Version 变量）；compose 用 command 覆盖
 # -agent/-game-id/-env/-dsn/-seed。
-ARG GO_IMAGE=golang:1.27.4
+ARG GO_IMAGE=golang:1.27.5
 ARG RUNTIME_IMAGE=gcr.io/distroless/static:nonroot
 ARG GOPROXY_URL=https://goproxy.cn,direct
 FROM ${GO_IMAGE} AS build
