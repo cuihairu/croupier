@@ -1,40 +1,23 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Card, Space, DatePicker, Select, Button, Table } from 'antd';
+import { Card, Space, DatePicker, Select, Button, Table, Typography, Tooltip } from 'antd';
 import type { Dayjs } from 'dayjs';
 import { PageContainer } from '@ant-design/pro-components';
 import { FormattedMessage, useIntl } from '@umijs/max';
 import { exportToXLSX } from '@/utils/export';
 import { fetchAnalyticsRetention } from '@/services/api/analytics';
-
-type RetentionRow = {
-  key: number;
-  cohort: string;
-  users: number;
-  d1: number | null;
-  d3: number | null;
-  d7: number | null;
-  d14: number | null;
-  d30: number | null;
-};
+import type { AnalyticsRetentionResponse } from '@/services/api/analytics';
+import { buildRetentionTable, formatRetentionRate, retentionCellKind } from '../retentionModel';
+import type { RetentionCellKind, RetentionRow } from '../retentionModel';
+import AnalyticsContextBar from '../queryContext';
 
 type ExportCell = string | number | null;
-
-type CohortData = {
-  cohort: string;
-  users: number;
-  retention: number[];
-};
-
-type RetentionResponse = {
-  cohorts: CohortData[];
-};
 
 export default function AnalyticsRetentionPage() {
   const intl = useIntl();
   const [loading, setLoading] = useState(false);
   const [range, setRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
   const [cohort, setCohort] = useState<'signup' | 'first_active'>('signup');
-  const [data, setData] = useState<RetentionResponse>({ cohorts: [] });
+  const [data, setData] = useState<AnalyticsRetentionResponse>({ cohorts: [] });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -52,21 +35,59 @@ export default function AnalyticsRetentionPage() {
     load();
   }, [load]);
 
-  // Process the data structure returned by the backend
-  const rowsData: RetentionRow[] = (data?.cohorts || []).map((c, idx) => {
-    // retention array format: [Day1, Day3, Day7, Day14, Day30]
-    const retention = c.retention || [];
-    return {
-      key: idx,
-      cohort: c.cohort,
-      users: c.users,
-      d1: retention[0] || null,
-      d3: retention[1] || null,
-      d7: retention[2] || null,
-      d14: retention[3] || null,
-      d30: retention[4] || null,
-    };
-  });
+  // DATA-007: rows are built from the per-window states (DATA-005), so an
+  // immature/unavailable window renders an explicit label and a computed zero
+  // renders 0.00% — the two are never the same cell.
+  const table = buildRetentionTable(data?.cohorts);
+  const windows = table.windows.length > 0 ? table.windows : [1, 7, 30];
+  const timezone = table.rows.find((r) => r.timezone)?.timezone || '';
+  const computedAt = table.rows.find((r) => r.computedAt)?.computedAt || '';
+
+  const cellText = (kind: RetentionCellKind): string => {
+    switch (kind) {
+      case 'immature':
+        return intl.formatMessage({
+          id: 'pages.analyticsRetention.cell.immature',
+          defaultMessage: '未成熟',
+        });
+      case 'unavailable':
+        return intl.formatMessage({
+          id: 'pages.analyticsRetention.cell.unavailable',
+          defaultMessage: '不可用',
+        });
+      default:
+        return '-';
+    }
+  };
+
+  const renderCell = (row: RetentionRow, window: number) => {
+    const cell = row.cells[window];
+    const kind = retentionCellKind(cell);
+    if (kind === 'computed') {
+      return formatRetentionRate(cell.rate);
+    }
+    const label = cellText(kind);
+    const tooltip =
+      cell?.reason ||
+      (kind === 'immature'
+        ? intl.formatMessage({
+            id: 'pages.analyticsRetention.tooltip.immature',
+            defaultMessage: '窗口尚未成熟（cohort + 窗口 + T+3 未到），不是 0%',
+          })
+        : kind === 'unavailable'
+          ? intl.formatMessage({
+              id: 'pages.analyticsRetention.tooltip.unavailable',
+              defaultMessage: '窗口已成熟但数据源不覆盖该观察日，不是 0%',
+            })
+          : undefined);
+    return tooltip ? (
+      <Tooltip title={tooltip}>
+        <Typography.Text type="secondary">{label}</Typography.Text>
+      </Tooltip>
+    ) : (
+      <Typography.Text type="secondary">{label}</Typography.Text>
+    );
+  };
 
   return (
     <PageContainer>
@@ -76,7 +97,7 @@ export default function AnalyticsRetentionPage() {
           defaultMessage: '留存分析',
         })}
         extra={
-          <Space>
+          <Space wrap>
             <Select
               value={cohort}
               onChange={(val) => setCohort(val)}
@@ -107,8 +128,15 @@ export default function AnalyticsRetentionPage() {
             <Button
               onClick={async () => {
                 const rows: ExportCell[][] = [
-                  ['cohort', 'users', 'd1', 'd3', 'd7', 'd14', 'd30'],
-                  ...rowsData.map((r) => [r.cohort, r.users, r.d1, r.d3, r.d7, r.d14, r.d30]),
+                  ['cohort', 'users', ...windows.map((w) => `d${w}`)],
+                  ...table.rows.map((r) => [
+                    r.cohort,
+                    r.users,
+                    ...windows.map((w) => {
+                      const cell = r.cells[w];
+                      return retentionCellKind(cell) === 'computed' ? cell.rate : null;
+                    }),
+                  ]),
                 ];
                 await exportToXLSX('retention.csv', [{ sheet: 'retention', rows }]);
               }}
@@ -121,58 +149,45 @@ export default function AnalyticsRetentionPage() {
           </Space>
         }
       >
-        <Table
-          loading={loading}
-          dataSource={rowsData}
-          pagination={{ pageSize: 10 }}
-          columns={[
-            { title: 'Cohort', dataIndex: 'cohort', key: 'cohort' },
-            {
-              title: intl.formatMessage({
-                id: 'pages.analyticsRetention.column.users',
-                defaultMessage: '用户数',
-              }),
-              dataIndex: 'users',
-              key: 'users',
-              render: (v: number) => v?.toLocaleString() || 0,
-            },
-            {
-              title: 'D1',
-              dataIndex: 'd1',
-              key: 'd1',
-              render: (v: number) => (v != null ? `${(v * 100).toFixed(2)}%` : '-'),
-              sorter: (a: RetentionRow, b: RetentionRow) => (a.d1 || 0) - (b.d1 || 0),
-            },
-            {
-              title: 'D3',
-              dataIndex: 'd3',
-              key: 'd3',
-              render: (v: number) => (v != null ? `${(v * 100).toFixed(2)}%` : '-'),
-              sorter: (a: RetentionRow, b: RetentionRow) => (a.d3 || 0) - (b.d3 || 0),
-            },
-            {
-              title: 'D7',
-              dataIndex: 'd7',
-              key: 'd7',
-              render: (v: number) => (v != null ? `${(v * 100).toFixed(2)}%` : '-'),
-              sorter: (a: RetentionRow, b: RetentionRow) => (a.d7 || 0) - (b.d7 || 0),
-            },
-            {
-              title: 'D14',
-              dataIndex: 'd14',
-              key: 'd14',
-              render: (v: number) => (v != null ? `${(v * 100).toFixed(2)}%` : '-'),
-              sorter: (a: RetentionRow, b: RetentionRow) => (a.d14 || 0) - (b.d14 || 0),
-            },
-            {
-              title: 'D30',
-              dataIndex: 'd30',
-              key: 'd30',
-              render: (v: number) => (v != null ? `${(v * 100).toFixed(2)}%` : '-'),
-              sorter: (a: RetentionRow, b: RetentionRow) => (a.d30 || 0) - (b.d30 || 0),
-            },
-          ]}
-        />
+        <Space orientation="vertical" size={8} style={{ width: '100%' }}>
+          {/* DATA-007: the disclosure strip is the shared context bar, so the
+              timezone / recompute stamp / legacy flag read exactly like every
+              other analytics page. */}
+          <AnalyticsContextBar
+            ctx={{
+              from: range && range[0] ? range[0].toISOString() : undefined,
+              to: range && range[1] ? range[1].toISOString() : undefined,
+              timezone: timezone || undefined,
+              unit: '%',
+              computedAt: computedAt || undefined,
+              legacy: table.legacy,
+            }}
+          />
+          <Table
+            loading={loading}
+            dataSource={table.rows}
+            pagination={{ pageSize: 10 }}
+            columns={[
+              { title: 'Cohort', dataIndex: 'cohort', key: 'cohort' },
+              {
+                title: intl.formatMessage({
+                  id: 'pages.analyticsRetention.column.users',
+                  defaultMessage: '用户数',
+                }),
+                dataIndex: 'users',
+                key: 'users',
+                render: (v: number) => (v == null ? 0 : v.toLocaleString()),
+              },
+              ...windows.map((window) => ({
+                title: `D${window}`,
+                key: `d${window}`,
+                render: (_: unknown, row: RetentionRow) => renderCell(row, window),
+                sorter: (a: RetentionRow, b: RetentionRow) =>
+                  (a.cells[window]?.rate ?? -1) - (b.cells[window]?.rate ?? -1),
+              })),
+            ]}
+          />
+        </Space>
       </Card>
     </PageContainer>
   );

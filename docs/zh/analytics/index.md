@@ -77,6 +77,18 @@ tag:
 - **币种**：营收点按 `(date, currency)` 取键，`revenue`/`refunds`/`net` 均为整数最小货币单位；多币种窗口按币种分列返回，信封 note 明确声明不做任何汇率折算、也没有跨币种合计。
 - **新鲜度**：实际读到的最新桶（日级为业务日，在线为 RFC3339 分钟，留存为 cohort 起始日），管道停摆会表现为数据陈旧，而不是一条看起来健康的平线。
 
+### 控制台披露契约（DATA-007）
+
+Web 控制台的每个分析页共用同一条披露条（`web/src/pages/Analytics/queryContext.tsx` 的 `AnalyticsContextBar`），背后是同一套状态词表（`metricState.ts`：`ok` / `no_data` / `unavailable` / `disabled` / `unknown`）。披露条按固定顺序给出：作用域（范围）、业务日区间、业务时区（D4）、单位、指标状态、数据截至、最近回算、旧版数据标记，以及一个「口径说明」悬浮框，内容为后端 `source` / `table` / `approximation` / `scope` 技术标识。
+
+- **只渲染响应真正披露的字段**：响应没给的字段就不出现——披露条绝不把缺失时区补成 `UTC`、也不把缺失状态补成 `ok`，否则两个口径不同的数字会被看成可比。`provenanceLines` 对 `authoritative: false` 显式输出，而不是悄悄省略这个不利标记。
+- **缺测不等于 0**：`hasAuthoritativeNumber` 只对 `ok` 返回真。`no_data` / `unavailable` / `disabled` 一律渲染标签而非数字，仓库页还在图上加一条「该指标当前无可用数据（不是 0）」提示，而不是画一条空轴让人读成「全为 0」。
+- **留存列由数据决定**：`retentionModel.buildRetentionTable` 以 `windowStates` 建列，持久化了 D1/D30（没有 D7）就只渲染两列，不会整体错位。单元格分类为 `computed` / `immature` / `unavailable` / `missing`；`computed` 的 0 渲染为 `0.00%` 并导出为 `0`，未成熟窗口导出为空单元格。旧版行（无 `windowStates`）回退到「仅已算窗口」数组并映射到 `[1,7,30]`，同时亮出旧版数据标记。
+- **仓库页逐指标披露来源**：每张图各自带 meta（状态 / 时区 / 新鲜度 / 近似），一个指标失败不会把邻近的健康指标标错。
+- **支付与留存现在也声明来源**：`PaymentsResponse.sources.payments` 与 `RetentionResponse.sources.retention`（`internal/api/analytics/source_meta.go` 的 `relationalMeta`）输出 `source`、`authoritativeTable`、`authoritative`、`scope`、`timezone`、`approximation`、`state`，于是这两页也能给出时区，并把「窗口为空」（`no_data`）与「真零」区分开。
+- **实时大屏把流状态映射到同一词表**：`connected` → `ok`，`stale` → `no_data`（连接仍在但没有新帧），`error` → `unavailable`，`connecting` → 不声明状态；`lastMessageAt` 作为数据截至，服务端的 `windowSeconds` 与逐指标定义串进入口径说明。
+- **测试**：`queryContext.test.tsx`、`retentionModel.test.ts`、`metricState.test.ts`、留存/仓库/概览/支付页面套件与 `Realtime/__tests__/contextBar.test.tsx` 锁定标签、顺序与「缺失字段保持缺失」这条规则。
+
 ### 批次校验与重试语义
 
 - ingest 对整批先校验后发布（DATA-016）：任一条目非法返回 `400` 并携带 `details.index`，全批入队数为 0。

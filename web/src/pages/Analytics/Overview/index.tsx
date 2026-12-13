@@ -9,7 +9,10 @@ import type {
   AnalyticsCurrencyAmount,
   AnalyticsPeakOnlineMeta,
   AnalyticsRetentionMetric,
+  CoreMetricSourceMeta,
 } from '@/services/api/analytics';
+import { getScope } from '@/stores/scope';
+import AnalyticsContextBar from '../queryContext';
 
 interface OverviewData {
   dau?: number;
@@ -39,6 +42,10 @@ interface OverviewData {
   currencyState?: string;
   currency?: string;
   revenueByCurrency?: AnalyticsCurrencyAmount[];
+  // DATA-002/D9: per metric group source declaration ("activity" /
+  // "newUsers" / "payments"). The page shows it instead of letting a
+  // relational mirror look like a warehouse aggregate.
+  sources?: Record<string, CoreMetricSourceMeta>;
   series?: {
     newUsers?: [string | number, number][];
     peakOnline?: [string | number, number][];
@@ -155,6 +162,54 @@ export default function AnalyticsOverviewPage() {
   };
   const peakMeta = data?.peakOnlineMeta;
 
+  // DATA-007: one disclosure strip for the whole page. Every field comes from
+  // the payload — the business timezone and the "where is this from" lines
+  // belong to the backend (D9), not to the page's guesswork.
+  const scope = getScope();
+  const activitySource = data?.sources?.activity;
+  const trendDates = (data?.series?.newUsers || [])
+    // `point[0] || ''` would drop a legitimate 0 timestamp; only a missing
+    // value is missing.
+    .map((point) => (point[0] == null ? '' : String(point[0])))
+    .filter(Boolean);
+  const unitText = revenueMixed
+    ? intl.formatMessage({
+        id: 'pages.analyticsOverview.unit.mixed',
+        defaultMessage: '人 · % · 金额（多币种）',
+      })
+    : intl.formatMessage(
+        {
+          id: 'pages.analyticsOverview.unit.single',
+          defaultMessage: '人 · % · 金额（{currency}）',
+        },
+        { currency: currencyLabel || '未声明' },
+      );
+  const overviewNotes: string[] = [];
+  if (revenueMixed) {
+    overviewNotes.push(
+      intl.formatMessage({
+        id: 'pages.analyticsOverview.note.mixedCurrency',
+        defaultMessage: '混合币种：不提供合并收入总额，收入按币种分列',
+      }),
+    );
+  }
+  if (peakMeta) {
+    overviewNotes.push(
+      intl.formatMessage(
+        {
+          id: 'pages.analyticsOverview.spark.peakOnlineCoverage',
+          defaultMessage: '{timezone} · {granularity} 采样 · {covered}/{total} 天',
+        },
+        {
+          timezone: peakMeta.timezone || 'UTC',
+          granularity: formatGranularity(peakMeta.granularitySeconds),
+          covered: peakMeta.coveredDays ?? 0,
+          total: peakMeta.totalDays ?? 0,
+        },
+      ),
+    );
+  }
+
   const Spark: React.FC<{ data?: [string | number, number][] }> = ({ data }) => {
     const w = 300,
       h = 60,
@@ -192,6 +247,19 @@ export default function AnalyticsOverviewPage() {
         })}
       >
         <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+          <AnalyticsContextBar
+            ctx={{
+              gameId: scope.gameId,
+              env: scope.env,
+              from: trendDates[0],
+              to: trendDates[trendDates.length - 1],
+              timezone: activitySource?.timezone || peakMeta?.timezone,
+              unit: unitText,
+              state: activitySource?.state,
+              notes: overviewNotes,
+            }}
+            provenance={[activitySource, data?.sources?.newUsers, data?.sources?.payments]}
+          />
           <Row gutter={[16, 16]}>
             <Col span={4}>
               <StatisticCard

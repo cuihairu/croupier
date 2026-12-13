@@ -1,4 +1,5 @@
 import type { JSONValue } from '@/types/dashboard';
+import type { CoreMetricSourceMeta } from '@/services/api/analytics';
 
 /** Shared types for the payment analytics page. */
 
@@ -76,6 +77,10 @@ export interface PaymentSummary {
     users: number;
     currency?: string;
   }>;
+  // DATA-007/D9: origin, scope, business timezone and availability of the
+  // payments figures, so the page can disclose them instead of showing a
+  // number of unknown provenance.
+  sources?: Record<string, CoreMetricSourceMeta>;
 }
 
 export interface Transaction {

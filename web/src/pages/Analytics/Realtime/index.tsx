@@ -3,9 +3,11 @@ import { Alert, Card, Space, Typography, theme as antdTheme } from 'antd';
 import { PageContainer } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
 import { DASHBOARD_PAGE_TOKENS } from '@/components';
+import { getScope } from '@/stores/scope';
 import { useRealtimeStream } from './useRealtimeStream';
 import Toolbar from './Toolbar';
 import StatCard from './StatCard';
+import AnalyticsContextBar from '../queryContext';
 
 // The metric grid: auto-fit + minmax adaptive column count (4 columns on wide screens, auto-reduced on narrow ones),
 // replacing fixed-span Row/Col (the CSS Grid idiom precedent is SdkDistribution).
@@ -63,6 +65,21 @@ export default function AnalyticsRealtimePage() {
   ): React.CSSProperties | undefined =>
     threshold > 0 && value < threshold ? { color: token.colorError } : undefined;
 
+  // DATA-007: the realtime screen's "state" is the stream's, not a metric
+  // envelope's — connecting/connected/stale/error map onto the same
+  // vocabulary (unavailable / ok / no_data) so the strip reads identically to
+  // the batch pages, and the last frame time is the freshness stamp.
+  const streamState =
+    streamStatus === 'error'
+      ? 'unavailable'
+      : streamStatus === 'stale'
+        ? 'no_data'
+        : streamStatus === 'connected'
+          ? 'ok'
+          : undefined;
+  const windowSeconds = Number(data?.source?.windowSeconds || 0);
+  const scope = getScope();
+
   return (
     <PageContainer>
       <Card
@@ -116,6 +133,35 @@ export default function AnalyticsRealtimePage() {
           size={DASHBOARD_PAGE_TOKENS.sectionGap}
           style={{ width: '100%' }}
         >
+          <AnalyticsContextBar
+            ctx={{
+              gameId: scope.gameId,
+              env: scope.env,
+              unit: intl.formatMessage({
+                id: 'pages.analyticsRealtime.unit',
+                defaultMessage: '人 · 元 · %',
+              }),
+              state: streamState,
+              freshness: lastMessageAt != null ? new Date(lastMessageAt).toISOString() : undefined,
+              notes: [
+                windowSeconds
+                  ? intl.formatMessage(
+                      {
+                        id: 'pages.analyticsRealtime.note.window',
+                        defaultMessage: '滚动窗口 {seconds}s；窗口内没有业务事件时指标为真实 0',
+                      },
+                      { seconds: windowSeconds },
+                    )
+                  : '',
+                // The backend sends one definition string per metric: those are
+                // the definitions the numbers were computed with, so they are
+                // reproduced verbatim rather than paraphrased.
+                data?.source?.onlineUsers ? `online: ${data.source.onlineUsers}` : '',
+                data?.source?.activeSessions ? `active: ${data.source.activeSessions}` : '',
+                data?.source?.eventsPerMinute ? `events/min: ${data.source.eventsPerMinute}` : '',
+              ].filter(Boolean),
+            }}
+          />
           <StatGroup
             title={intl.formatMessage({
               id: 'pages.analyticsRealtime.stat.group.live',

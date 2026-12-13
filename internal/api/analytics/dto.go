@@ -336,6 +336,11 @@ type PaymentsMetrics struct {
 type PaymentsResponse struct {
 	Metrics PaymentsMetrics        `json:"metrics"`
 	Trends  map[string]interface{} `json:"trends"`
+	// Sources declares the origin, scope, business timezone and availability
+	// of the payments figures (DATA-002 / D9). The relational payments table
+	// is not automatically synchronised with the ClickHouse warehouse, so a
+	// client must not present the two as interchangeable.
+	Sources map[string]MetricSourceMeta `json:"sources,omitempty"`
 }
 
 type PaymentsIngestRequest struct {
@@ -475,6 +480,11 @@ type RetentionRecomputeResponse struct {
 
 type RetentionResponse struct {
 	Cohorts []RetentionCohort `json:"cohorts"`
+	// Sources declares the cohort table's origin, scope, business timezone and
+	// availability (DATA-002 / D9). Rows written before migration 0071 carry no
+	// per-row timezone, so this page-level declaration is the only timezone a
+	// legacy row can be interpreted with.
+	Sources map[string]MetricSourceMeta `json:"sources,omitempty"`
 }
 
 type LevelsRequest struct {

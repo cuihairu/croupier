@@ -1,0 +1,33 @@
+// pages.analytics.context.* / pages.analytics.metricState.* -- shared analytics
+// disclosure vocabulary (DATA-007)
+export default {
+  'pages.analytics.context.scope': '范围',
+  'pages.analytics.context.range': '日期',
+  'pages.analytics.context.timezone': '业务时区',
+  'pages.analytics.context.unit': '单位',
+  'pages.analytics.context.freshness': '数据截至',
+  'pages.analytics.context.computedAt': '最近回算',
+  'pages.analytics.context.legacy': '旧版数据',
+  'pages.analytics.context.legacyHint':
+    '部分 cohort 为升级前数据：仅持久化了已算出的窗口，未成熟/不可用窗口无法区分',
+  'pages.analytics.context.notes': '口径说明',
+  'pages.analytics.metricState.ok': '已就绪',
+  'pages.analytics.metricState.no_data': '窗口内无数据',
+  'pages.analytics.metricState.unavailable': '查询失败',
+  'pages.analytics.metricState.disabled': '未启用',
+  'pages.analytics.metricState.unknown': '未知',
+  'pages.analytics.warehouse.noData': '该指标当前无可用数据（不是 0）',
+  'pages.analytics.warehouse.freshness': '数据截至',
+  'pages.analyticsOverview.unit.mixed': '人 · % · 金额（多币种）',
+  'pages.analyticsOverview.unit.single': '人 · % · 金额（{currency}）',
+  'pages.analyticsOverview.note.mixedCurrency': '混合币种：不提供合并收入总额，收入按币种分列',
+  'pages.analyticsPayments.unit.mixed': '金额（多币种） · 笔',
+  'pages.analyticsPayments.unit.single': '金额（{currency}） · 笔',
+  'pages.analyticsPayments.note.mixedCurrency': '混合币种：不提供合并收入总额，收入按币种分列',
+  'pages.analyticsRealtime.unit': '人 · 元 · %',
+  'pages.analyticsRealtime.note.window': '滚动窗口 {seconds}s；窗口内没有业务事件时指标为真实 0',
+  'pages.analyticsRetention.cell.immature': '未成熟',
+  'pages.analyticsRetention.cell.unavailable': '不可用',
+  'pages.analyticsRetention.tooltip.immature': '窗口尚未成熟（cohort + 窗口 + T+3 未到），不是 0%',
+  'pages.analyticsRetention.tooltip.unavailable': '窗口已成熟但数据源不覆盖该观察日，不是 0%',
+};

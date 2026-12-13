@@ -25,6 +25,13 @@
  *   success;
  * - points default: three fetches resolve {} -> `?.points || []` right arm ->
  *   the empty array into the chart.
+ * - DATA-007 source disclosure: each of the three responses may carry a
+ *   `meta` (state / timezone / freshness / authoritativeTable / approximation
+ *   / note). The page keeps the three metas separately and renders, per chart
+ *   card, a state tag (ready / no-data / query-failed / not-enabled) plus the
+ *   timezone and as-of tags, and -- for every non-ok state -- an Alert
+ *   saying the metric has no usable data (not 0). A response without `meta`
+ *   renders neither, so the pre-DATA-007 payloads keep their exact form.
  *
  * Mock scope: services/api/analytics mocks only the three fetches (type
  * imports erased at compile time); @ant-design/charts mocks as a placeholder
@@ -268,5 +275,66 @@ describe('数据仓库 形态与失败', () => {
     await waitFor(() => expect(mDAU).toHaveBeenCalledTimes(2));
     expect(await screen.findAllByTestId('mock-line')).toHaveLength(2);
     expect(document.querySelector('.ant-alert-error')).toBeNull();
+  });
+});
+
+// DATA-007: the three metrics disclose their own source so an empty chart is
+// readable as "no data" instead of "everything is zero".
+describe('数据仓库 来源披露（DATA-007）', () => {
+  const okMeta = {
+    state: 'ok',
+    timezone: 'Asia/Shanghai',
+    freshness: '2026-09-05T03:00:00Z',
+    authoritativeTable: 'analytics.daily_users',
+    approximation: 'hll',
+  };
+
+  it('ok → 已就绪 + 时区 + 数据截至；不出现无数据提示', async () => {
+    mDAU.mockResolvedValue({ ...DAU_RESP, meta: okMeta } as never);
+    mOnline.mockResolvedValue({ ...ONLINE_RESP, meta: okMeta } as never);
+    mRevenue.mockResolvedValue({ ...REVENUE_RESP, meta: okMeta } as never);
+    render(<AnalyticsWarehousePage />);
+
+    await screen.findAllByTestId('mock-line');
+    // one per card: DAU / online / revenue
+    await waitFor(() => expect(screen.getAllByText('已就绪')).toHaveLength(3));
+    expect(screen.getAllByText('Asia/Shanghai')).toHaveLength(3);
+    expect(screen.getAllByText(/数据截至: 2026-09-05T03:00:00Z/)).toHaveLength(3);
+    expect(screen.queryByText('该指标当前无可用数据（不是 0）')).toBeNull();
+  });
+
+  it('no_data / unavailable / disabled → 各自的标签 + 无数据 Alert（不是 0）', async () => {
+    mDAU.mockResolvedValue({
+      points: [],
+      meta: { state: 'no_data', note: '窗口内没有已接入事件' },
+    } as never);
+    mOnline.mockResolvedValue({
+      points: [],
+      meta: { state: 'unavailable', note: '查询超时' },
+    } as never);
+    mRevenue.mockResolvedValue({ points: [], meta: { state: 'disabled' } } as never);
+    render(<AnalyticsWarehousePage />);
+
+    await screen.findAllByTestId('mock-line');
+    await waitFor(() => expect(screen.getByText('窗口内无数据')).toBeInTheDocument());
+    expect(screen.getByText('查询失败')).toBeInTheDocument();
+    expect(screen.getByText('未启用')).toBeInTheDocument();
+
+    // three non-ok states -> three alerts; unavailable alone uses the error tone
+    expect(screen.getAllByText('该指标当前无可用数据（不是 0）')).toHaveLength(3);
+    expect(document.querySelectorAll('.ant-alert-error')).toHaveLength(1);
+    expect(document.querySelectorAll('.ant-alert-warning')).toHaveLength(2);
+    // the backend note is carried through as the description, verbatim
+    expect(screen.getByText('窗口内没有已接入事件')).toBeInTheDocument();
+    expect(screen.getByText('查询超时')).toBeInTheDocument();
+  });
+
+  it('meta 缺省 → 不渲染任何来源标签（旧响应形态保持不变）', async () => {
+    render(<AnalyticsWarehousePage />);
+    await screen.findAllByTestId('mock-line');
+
+    expect(screen.queryByText('已就绪')).toBeNull();
+    expect(screen.queryByText('该指标当前无可用数据（不是 0）')).toBeNull();
+    expect(document.querySelectorAll('.ant-alert')).toHaveLength(0);
   });
 });

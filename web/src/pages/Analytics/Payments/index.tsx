@@ -19,6 +19,8 @@ import {
   TrendChart,
 } from './charts';
 import DeltaSection from './DeltaSection';
+import AnalyticsContextBar from '../queryContext';
+import { getScope } from '@/stores/scope';
 import type {
   ChannelData,
   CityData,
@@ -362,6 +364,45 @@ export default function AnalyticsPaymentsPage() {
           </Space>
         }
       >
+        {/* DATA-007: the same disclosure strip every analytics page uses. The
+            business timezone and source come from the response, so a payments
+            total is never shown as a number of unknown provenance. */}
+        <AnalyticsContextBar
+          ctx={{
+            gameId: getScope().gameId,
+            env: getScope().env,
+            from: range && range[0] ? range[0].toISOString() : summary.items[0]?.date,
+            to:
+              range && range[1]
+                ? range[1].toISOString()
+                : summary.items[summary.items.length - 1]?.date,
+            timezone: summary.sources?.payments?.timezone,
+            unit:
+              summary?.currencyState === 'mixed'
+                ? intl.formatMessage({
+                    id: 'pages.analyticsPayments.unit.mixed',
+                    defaultMessage: '金额（多币种） · 笔',
+                  })
+                : intl.formatMessage(
+                    {
+                      id: 'pages.analyticsPayments.unit.single',
+                      defaultMessage: '金额（{currency}） · 笔',
+                    },
+                    { currency: summary?.currency || '未声明' },
+                  ),
+            state: summary.sources?.payments?.state,
+            notes:
+              summary?.currencyState === 'mixed'
+                ? [
+                    intl.formatMessage({
+                      id: 'pages.analyticsPayments.note.mixedCurrency',
+                      defaultMessage: '混合币种：不提供合并收入总额，收入按币种分列',
+                    }),
+                  ]
+                : [],
+          }}
+          provenance={summary.sources?.payments}
+        />
         <Space size={16} wrap>
           <Tag color="blue">
             {intl.formatMessage(

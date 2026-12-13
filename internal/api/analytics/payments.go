@@ -93,6 +93,18 @@ func payments(ctx context.Context, svcCtx *svc.ServiceContext, req *PaymentsRequ
 	return &PaymentsResponse{
 		Metrics: metrics,
 		Trends:  trends,
+		// DATA-007: declare where the payments figures come from and which
+		// business timezone their day buckets use, so the client can show a
+		// timezone/state instead of a bare number of unknown provenance.
+		Sources: map[string]MetricSourceMeta{
+			"payments": relationalMeta(
+				"payment_transactions",
+				true,
+				gameID+"/"+env,
+				resolveBusinessTimezone(gameID, env),
+				agg.Transactions > 0 || agg.Payers > 0,
+			),
+		},
 	}, nil
 }
 

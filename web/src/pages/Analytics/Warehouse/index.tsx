@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, Col, Row, Space } from 'antd';
+import { Alert, Button, Card, Col, Row, Space, Tag, Tooltip } from 'antd';
 import { PageContainer } from '@ant-design/pro-components';
 import { Line, Column } from '@ant-design/charts';
 import { useIntl } from '@umijs/max';
@@ -8,6 +8,8 @@ import {
   fetchWarehouseOnline,
   fetchWarehouseRevenue,
 } from '@/services/api/analytics';
+import type { CoreMetricSourceMeta } from '@/services/api/analytics';
+import { freshnessLabel, metricStateKind, metricStateTone } from '../metricState';
 
 type WarehouseStatus = 'loading' | 'ready' | 'disabled' | 'error';
 
@@ -23,6 +25,15 @@ export default function AnalyticsWarehousePage() {
   const [dau, setDau] = useState<DAUSeries>([]);
   const [online, setOnline] = useState<OnlineSeries>([]);
   const [revenue, setRevenue] = useState<RevenueSeries>([]);
+  // DATA-007: each warehouse metric reports its own source meta (authoritative
+  // table, business timezone, approximation, state and freshness). Keeping them
+  // per metric lets each chart disclose why it has no data instead of drawing
+  // an empty axis that reads like "everything is zero".
+  const [metas, setMetas] = useState<{
+    dau?: CoreMetricSourceMeta;
+    online?: CoreMetricSourceMeta;
+    revenue?: CoreMetricSourceMeta;
+  }>({});
 
   const load = useCallback(async () => {
     setStatus('loading');
@@ -61,6 +72,7 @@ export default function AnalyticsWarehousePage() {
           type: p.currency || '-',
         })),
       );
+      setMetas({ dau: d?.meta, online: o?.meta, revenue: r?.meta });
       setStatus('ready');
     } catch (err) {
       const resp = (err as { response?: { status?: number } })?.response;
@@ -108,6 +120,66 @@ export default function AnalyticsWarehousePage() {
     );
   }
 
+  // metaTag renders one metric's state/timezone/freshness so a chart's gaps are
+  // explained rather than left to look like zeros.
+  const metaTag = (meta?: CoreMetricSourceMeta) => {
+    if (!meta) return null;
+    const kind = metricStateKind(meta.state);
+    const tone = metricStateTone(kind);
+    const label = intl.formatMessage({
+      id: `pages.analytics.warehouse.state.${kind}`,
+      defaultMessage:
+        kind === 'ok'
+          ? '已就绪'
+          : kind === 'no_data'
+            ? '窗口内无数据'
+            : kind === 'unavailable'
+              ? '查询失败'
+              : kind === 'disabled'
+                ? '未启用'
+                : '未知',
+    });
+    const fresh = freshnessLabel(meta.freshness);
+    return (
+      <Tooltip
+        title={[
+          meta.authoritativeTable ? `table: ${meta.authoritativeTable}` : '',
+          meta.approximation ? `approximation: ${meta.approximation}` : '',
+          meta.note || '',
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      >
+        <Space size={4} wrap>
+          <Tag color={tone}>{label}</Tag>
+          {meta.timezone ? <Tag>{meta.timezone}</Tag> : null}
+          {fresh ? (
+            <Tag>
+              {intl.formatMessage({
+                id: 'pages.analytics.warehouse.freshness',
+                defaultMessage: '数据截至',
+              })}
+              : {fresh}
+            </Tag>
+          ) : null}
+        </Space>
+      </Tooltip>
+    );
+  };
+
+  const emptyNotice = (meta?: CoreMetricSourceMeta) =>
+    meta && metricStateKind(meta.state) !== 'ok' ? (
+      <Alert
+        type={metricStateTone(metricStateKind(meta.state)) === 'error' ? 'error' : 'warning'}
+        showIcon
+        title={intl.formatMessage({
+          id: 'pages.analytics.warehouse.noData',
+          defaultMessage: '该指标当前无可用数据（不是 0）',
+        })}
+        description={meta.note || undefined}
+      />
+    ) : null;
+
   return (
     <PageContainer>
       <Space orientation="vertical" size={16} style={{ width: '100%' }}>
@@ -123,7 +195,9 @@ export default function AnalyticsWarehousePage() {
                   id: 'pages.analytics.warehouse.chart.dau',
                   defaultMessage: 'DAU / 新增用户（近 14 天）',
                 })}
+                extra={metaTag(metas.dau)}
               >
+                {emptyNotice(metas.dau)}
                 <Line
                   data={dau}
                   xField="date"
@@ -142,7 +216,9 @@ export default function AnalyticsWarehousePage() {
                   id: 'pages.analytics.warehouse.chart.online',
                   defaultMessage: '分钟在线（近 60 分钟）',
                 })}
+                extra={metaTag(metas.online)}
               >
+                {emptyNotice(metas.online)}
                 <Line
                   data={online}
                   xField="minute"
@@ -162,7 +238,9 @@ export default function AnalyticsWarehousePage() {
                   id: 'pages.analytics.warehouse.chart.revenue',
                   defaultMessage: '日收入（近 14 天，单位：分）',
                 })}
+                extra={metaTag(metas.revenue)}
               >
+                {emptyNotice(metas.revenue)}
                 <Column
                   data={revenue}
                   xField="date"

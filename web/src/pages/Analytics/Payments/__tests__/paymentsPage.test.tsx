@@ -843,3 +843,63 @@ describe('AnalyticsPaymentsPage 币种维度 (DATA-004)', () => {
     expect(screen.getByText('收入: 123')).toBeInTheDocument();
   });
 });
+
+// --- DATA-007 source disclosure --------------------------------------------------------
+
+describe('AnalyticsPaymentsPage 来源披露 (DATA-007)', () => {
+  it('响应带 sources → 业务时区/状态/单位来自响应，不再是无来源的数字', async () => {
+    mockSummary.mockResolvedValue({
+      ...fullSummary(),
+      currencyState: 'single',
+      currency: 'USD',
+      sources: {
+        payments: {
+          source: 'relational',
+          authoritativeTable: 'payment_transactions',
+          authoritative: true,
+          scope: 'game-a/prod',
+          timezone: 'Asia/Shanghai',
+          approximation: 'exact',
+          state: 'ok',
+        },
+      },
+    });
+    await renderPage();
+
+    expect(screen.getByText('业务时区: Asia/Shanghai')).toBeInTheDocument();
+    expect(screen.getByText('已就绪')).toBeInTheDocument();
+    expect(screen.getByText('单位: 金额（USD） · 笔')).toBeInTheDocument();
+    expect(screen.getByText('口径说明')).toBeInTheDocument();
+    // the day range comes from the returned items, not from a hardcoded default
+    expect(screen.getByText('日期: 2026-09-01 ~ 2026-09-01')).toBeInTheDocument();
+  });
+
+  it('空窗口 state=no_data → 标签显示「窗口内无数据」，与 0 收入区分', async () => {
+    mockSummary.mockResolvedValue({
+      totals: { revenue: 0, transactions: 0, users: 0 },
+      byChannel: [],
+      byPlatform: [],
+      byCountry: [],
+      byRegion: [],
+      byCity: [],
+      byProduct: [],
+      items: [],
+      sources: {
+        payments: { source: 'relational', timezone: 'UTC', state: 'no_data' },
+      },
+    });
+    await renderPage();
+
+    expect(screen.getByText('窗口内无数据')).toBeInTheDocument();
+    expect(screen.queryByText('已就绪')).toBeNull();
+  });
+
+  it('响应不带 sources → 不渲染时区/状态/口径说明（不编造来源）', async () => {
+    mockSummary.mockResolvedValue(fullSummary());
+    await renderPage();
+
+    expect(screen.queryByText(/业务时区/)).toBeNull();
+    expect(screen.queryByText('已就绪')).toBeNull();
+    expect(screen.queryByText('口径说明')).toBeNull();
+  });
+});

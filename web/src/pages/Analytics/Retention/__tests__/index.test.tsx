@@ -1,17 +1,30 @@
 /**
- * Retention analytics page unit test (coverage-gap round: Analytics/Retention/
- * index.tsx 179 lines at 0% -> closeout, currently ranked atop the zero-test
- * cluster).
+ * Retention analytics page unit test.
+ *
+ * DATA-007 rewrite: the page no longer reads `cohort.retention` positionally
+ * (index 0 -> D1, 1 -> D3, 2 -> D7 ...). Columns are now derived from the
+ * per-window states the backend persists (DATA-005), and the three "no number"
+ * kinds are rendered as distinct labels:
+ *   - computed            -> `(rate*100).toFixed(2)%` (a computed 0 is "0.00%")
+ *   - immature            -> the 'not mature' label (window not mature, NOT 0%)
+ *   - unavailable         -> the 'unavailable' label (mature but the source does not cover it)
+ *   - missing             -> '-'      (nothing persisted for that window)
  *
  * Locked contracts:
  * - Mount: fetchAnalyticsRetention({cohort:'signup'}) (an empty range carries
- *   no start/end) -> the card title + toolbar (the cohort Select + RangePicker
- *   + query + export CSV) + the seven-column matrix
- *   (Cohort/users/D1/D3/D7/D14/D30);
- * - Column rendering: users `v?.toLocaleString() || 0` (1234 -> '1,234'), the
- *   D columns' `v != null ? (v*100).toFixed(2)+'%' : '-'` both arms, retention
- *   sparse-array out-of-range slots landing null -> '-', and the missing
- *   `c.retention || []` arm rendering all '-';
+ *   no start/end) -> card title + toolbar (cohort Select + RangePicker + query
+ *   + export CSV) + the dynamic column set built from the payload's windows
+ *   (1/7/30 here), so the header list is a function of the data, not a
+ *   hard-coded seven-column matrix;
+ * - Rendering: users `v == null ? 0 : v.toLocaleString()` (1234 -> '1,234',
+ *   0 -> '0'), and the four cell kinds above;
+ * - Disclosure tags: the timezone tag from the row timezone, the recompute tag from computedAt,
+ *   the legacy-data tag when at least one cohort fell back to the legacy array (with the
+ *   explanation tooltip) -- and all three absent when the payload has none;
+ * - Legacy fallback: a cohort without windowStates maps `retention[i]` onto the
+ *   default windows [1,7,30]; a short array leaves the rest as '-' (missing),
+ *   which is the honest reading -- the legacy row cannot tell "not mature"
+ *   from "not computed";
  * - Cohort switch: Select picks first-activity -> the load identity is rebuilt
  *   -> the effect auto re-fetches {cohort:'first_active'};
  * - RangePicker: setting a range -> the effect auto re-fetches with start/end
@@ -20,15 +33,15 @@
  * - The query button: calls load directly -> one more fetch with the same
  *   params;
  * - Export CSV: exportToXLSX('retention.csv', [{sheet:'retention', rows:
- *   [header, ...rows]}]) -- users verbatim numbers, defaulted D columns as
- *   null cells;
- * - Response defaults: resolve undefined -> the `r || {cohorts: []}` right
- *   arm with an empty table (the service return has no type declaration; a
- *   204/empty body is a legal form); resolve an empty object -> the
- *   `data?.cohorts || []` right arm with an empty table;
- * - Sorting: the five sorter columns (D1/D3/D7/D14/D30) each get one header
- *   click to reach them all; the D1 ascending click flips the first row to
- *   the d1=0 row.
+ *   [header, ...rows]}]) -- header `['cohort','users','d1','d7','d30']` keyed by
+ *   the rendered windows, users verbatim, and a non-computed window exported as
+ *   a null cell while a computed 0 is exported as 0 (never conflated);
+ * - Response defaults: resolve undefined -> the `r || {cohorts: []}` right arm
+ *   with an empty table; resolve an empty object -> the `data?.cohorts || []`
+ *   right arm with an empty table;
+ * - Sorting: one header click per window column reaches every sorter (ascending
+ *   on the first click), and ascending D1 puts the computed-zero cohort first --
+ *   i.e. a real 0 sorts as a number, it is not pushed to the "null" end.
  *
  * Mock scope: services/api/analytics mocks only fetchAnalyticsRetention (the
  * page's sole consumption; type imports are erased at compile time);
@@ -54,10 +67,9 @@
  *    onChange only produces a complete pair or null; a non-empty range with
  *    one null side is constructionally unreachable, registered (same
  *    conclusion as the Behavior suite).
- * 2. The users rendering's `v?.toLocaleString() || 0` falsy right arm and
- *    optional-chain null arm -- CohortData.users is a required number; an
- *    undefined value would violate the type contract, i.e. fabrication,
- *    registered (v=0 takes the left arm and renders '0').
+ * 2. The users renderer's `v == null ? 0` left arm -- CohortData.users is a
+ *    required number, so a null users would violate the type contract; kept as
+ *    a defensive arm, registered.
  * 3. The `data?.cohorts` data-null arm -- state starts as an object and
  *    setData always receives an object via `r || {cohorts: []}`, structurally
  *    unreachable, registered; the `|| []` right arm is genuinely covered via
@@ -65,6 +77,9 @@
  * 4. load's try/finally has no catch -- a fetchAnalyticsRetention rejection
  *    becomes an unhandled rejection (the existing convention across sibling
  *    pages); no fabricated reject scenarios.
+ * 5. `retentionModel`'s own branches (stateCells skipping a malformed entry,
+ *    retentionCellKind's `missing` default) are unit-tested directly in
+ *    __tests__/retentionModel.test.ts rather than constructed through the page.
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -106,15 +121,54 @@ function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-// c1 full array / c2 sparse (out-of-range slots null) / c3, c4 missing the retention key (the || [] right arm;
-// the two null-d1 rows give the D1 sorter null-vs-null comparisons, so the `a.d1||0`/`b.d1||0`
-// both arms are reachable -- with 3 rows V8's insertion sort never produces a null-as-b comparison)
+// Four rows covering every cell kind plus both payload shapes:
+// - c1: full windowStates, all computed (timezone/computedAt disclosed);
+// - c2: computed D1 + immature D7 + unavailable D30;
+// - c3: computed D1 = 0 (a REAL zero -> 0.00%) and immature D7, D30 not
+//   persisted at all -> '-';
+// - c4: legacy shape (no windowStates) with a single rate -> D1 only, the rest
+//   '-', and it raises the legacy-data tag.
 const RESP = {
   cohorts: [
-    { cohort: '2026-09-01', users: 1234, retention: [0.5, 0.25, 0.1, 0.05, 0.02] },
-    { cohort: '2026-09-02', users: 7, retention: [0.333] },
-    { cohort: '2026-09-03', users: 0 },
-    { cohort: '2026-09-04', users: 42 },
+    {
+      cohort: '2026-09-01',
+      users: 1234,
+      timezone: 'UTC',
+      computedAt: '2026-09-05T03:00:00Z',
+      windowStates: [
+        { window: 1, state: 'computed', users: 1234, retained: 617, rate: 0.5 },
+        { window: 7, state: 'computed', users: 1234, retained: 123, rate: 0.1 },
+        { window: 30, state: 'computed', users: 1234, retained: 25, rate: 0.02 },
+      ],
+      retention: [0.5, 0.1, 0.02],
+    },
+    {
+      cohort: '2026-09-02',
+      users: 7,
+      timezone: 'UTC',
+      computedAt: '2026-09-05T03:00:00Z',
+      windowStates: [
+        { window: 1, state: 'computed', users: 7, retained: 2, rate: 0.333 },
+        { window: 7, state: 'immature', users: 7 },
+        { window: 30, state: 'unavailable', users: 7 },
+      ],
+      retention: [0.333],
+    },
+    {
+      cohort: '2026-09-03',
+      users: 0,
+      timezone: 'UTC',
+      computedAt: '2026-09-05T03:00:00Z',
+      windowStates: [
+        { window: 1, state: 'computed', users: 0, retained: 0, rate: 0 },
+        { window: 7, state: 'immature', users: 0 },
+      ],
+    },
+    {
+      cohort: '2026-09-04',
+      users: 42,
+      retention: [0.5],
+    },
   ],
 };
 
@@ -125,6 +179,10 @@ function renderPage() {
 async function waitLoaded() {
   await waitFor(() => expect(mFetch).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(screen.getByText('2026-09-01')).toBeInTheDocument());
+}
+
+function rowOf(cohort: string): HTMLElement {
+  return screen.getByText(cohort).closest('tr') as HTMLElement;
 }
 
 /** RangePicker per-input focus+change+Enter (same recipe as the Behavior suite) */
@@ -165,7 +223,7 @@ beforeEach(() => {
 });
 
 describe('留存分析 挂载与列表', () => {
-  it('首拉 {cohort:signup} + 七列矩阵（千分位/百分率/缺省双翼）+ 工具栏', async () => {
+  it('首拉 {cohort:signup} + 动态窗口列（千分位/百分率/四种单元格）', async () => {
     renderPage();
     await waitLoaded();
 
@@ -174,30 +232,77 @@ describe('留存分析 挂载与列表', () => {
     expect(screen.getByRole('button', { name: /查\s*询/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /导出 CSV/ })).toBeInTheDocument();
 
+    // columns come from the payload's windows (1/7/30), not from a fixed list
     const thead = document.querySelector('.ant-table-thead') as HTMLElement;
-    for (const h of ['Cohort', '用户数', 'D1', 'D3', 'D7', 'D14', 'D30']) {
+    for (const h of ['Cohort', '用户数', 'D1', 'D7', 'D30']) {
       expect(within(thead).getByText(h)).toBeInTheDocument();
     }
+    expect(within(thead).queryByText('D3')).toBeNull();
+    expect(within(thead).queryByText('D14')).toBeNull();
 
-    // users thousands-separator left arm + 0 verbatim (0 takes the toLocaleString left arm rendering '0')
+    // users: thousands separator, plain small number, and a verbatim 0
     expect(screen.getByText('1,234')).toBeInTheDocument();
     expect(screen.getByText('7')).toBeInTheDocument();
-    expect(screen.getByText('0')).toBeInTheDocument();
+    expect(within(rowOf('2026-09-03')).getByText('0')).toBeInTheDocument();
 
-    // c1's five percentage columns
-    const row1 = screen.getByText('2026-09-01').closest('tr') as HTMLElement;
-    for (const pct of ['50.00%', '25.00%', '10.00%', '5.00%', '2.00%']) {
+    // c1: three computed windows
+    const row1 = rowOf('2026-09-01');
+    for (const pct of ['50.00%', '10.00%', '2.00%']) {
       expect(within(row1).getByText(pct)).toBeInTheDocument();
     }
 
-    // c2 sparse: d1 has a value, d3-d30 '-' (retention out of range -> null -> the '-' right arm)
-    const row2 = screen.getByText('2026-09-02').closest('tr') as HTMLElement;
+    // c2: computed D1, immature D7, unavailable D30 -- three different labels
+    const row2 = rowOf('2026-09-02');
     expect(within(row2).getByText('33.30%')).toBeInTheDocument();
-    expect(within(row2).getAllByText('-')).toHaveLength(4);
+    expect(within(row2).getByText('未成熟')).toBeInTheDocument();
+    expect(within(row2).getByText('不可用')).toBeInTheDocument();
 
-    // c3 missing the retention key: all five columns '-' (the `c.retention || []` right arm)
-    const row3 = screen.getByText('2026-09-03').closest('tr') as HTMLElement;
-    expect(within(row3).getAllByText('-')).toHaveLength(5);
+    // c3: a computed 0 is a real 0.00%, while immature D7 and the never-persisted
+    // D30 stay distinguishable from it
+    const row3 = rowOf('2026-09-03');
+    expect(within(row3).getByText('0.00%')).toBeInTheDocument();
+    expect(within(row3).getByText('未成熟')).toBeInTheDocument();
+    expect(within(row3).getAllByText('-')).toHaveLength(1);
+
+    // c4: legacy row -> only D1 is known, the rest is missing ('-'), never 0%
+    const row4 = rowOf('2026-09-04');
+    expect(within(row4).getByText('50.00%')).toBeInTheDocument();
+    expect(within(row4).getAllByText('-')).toHaveLength(2);
+  });
+
+  it('披露标签：业务时区 / 最近回算 / 旧版数据', async () => {
+    renderPage();
+    await waitLoaded();
+
+    expect(screen.getByText('业务时区: UTC')).toBeInTheDocument();
+    expect(screen.getByText(/最近回算: 2026-09-05T03:00:00Z/)).toBeInTheDocument();
+    // one legacy cohort is enough to raise the tag
+    expect(screen.getByText('旧版数据')).toBeInTheDocument();
+  });
+
+  it('纯新数据（无 legacy 行 / 无时区）→ 三个标签都不渲染', async () => {
+    mFetch.mockResolvedValueOnce({
+      cohorts: [
+        {
+          cohort: '2026-09-01',
+          users: 3,
+          windowStates: [{ window: 1, state: 'computed', users: 3, retained: 3, rate: 1 }],
+        },
+      ],
+    } as never);
+    renderPage();
+    await waitLoaded();
+
+    // the single window makes D1 the only D column
+    const thead = document.querySelector('.ant-table-thead') as HTMLElement;
+    expect(within(thead).getByText('D1')).toBeInTheDocument();
+    expect(within(thead).queryByText('D7')).toBeNull();
+    expect(rowOf('2026-09-01')).toBeTruthy();
+    expect(screen.getByText('100.00%')).toBeInTheDocument();
+
+    expect(screen.queryByText('旧版数据')).toBeNull();
+    expect(screen.queryByText(/业务时区/)).toBeNull();
+    expect(screen.queryByText(/最近回算/)).toBeNull();
   });
 
   it('resolve undefined / {} → 空表（`r ||` 右翼 / `cohorts || []` 右翼）', async () => {
@@ -264,7 +369,7 @@ describe('留存分析 筛选与查询', () => {
 });
 
 describe('留存分析 导出与排序', () => {
-  it('导出 CSV：header + 原值 users + null 单元格', async () => {
+  it('导出 CSV：窗口键 header + 原值 users + 非 computed 为 null（computed 0 仍是 0）', async () => {
     renderPage();
     await waitLoaded();
 
@@ -274,31 +379,32 @@ describe('留存分析 导出与排序', () => {
       {
         sheet: 'retention',
         rows: [
-          ['cohort', 'users', 'd1', 'd3', 'd7', 'd14', 'd30'],
-          ['2026-09-01', 1234, 0.5, 0.25, 0.1, 0.05, 0.02],
-          ['2026-09-02', 7, 0.333, null, null, null, null],
-          ['2026-09-03', 0, null, null, null, null, null],
-          ['2026-09-04', 42, null, null, null, null, null],
+          ['cohort', 'users', 'd1', 'd7', 'd30'],
+          ['2026-09-01', 1234, 0.5, 0.1, 0.02],
+          ['2026-09-02', 7, 0.333, null, null],
+          ['2026-09-03', 0, 0, null, null],
+          ['2026-09-04', 42, 0.5, null, null],
         ],
       },
     ]);
   });
 
-  it('五列 sorter 触达：D1 升序首行翻转到 d1 最小行', async () => {
+  it('三列 sorter 触达：D1 升序把 computed 0 排到首行（真实 0 不落 null 端）', async () => {
     renderPage();
     await waitLoaded();
 
     const ths = Array.from(document.querySelectorAll('.ant-table-thead th')) as HTMLElement[];
-    // column order: Cohort/users/D1/D3/D7/D14/D30 -- one click per column reaches every sorter;
-    // antd single-column sorting swaps the whole sortColumn per click, so D1 is clicked last; the final state is D1 ascending
-    for (const idx of [6, 5, 4, 3, 2]) {
+    // column order: Cohort/users/D1/D7/D30 -- one click per window column reaches
+    // every sorter; antd single-column sorting swaps the whole sortColumn per click,
+    // so D1 is clicked last and the final state is D1 ascending
+    for (const idx of [4, 3, 2]) {
       fireEvent.click(ths[idx]);
       await waitFor(() => {
         expect(ths[idx].className).toContain('ant-table-column-sort');
       });
     }
 
-    // D1's first click = ascending: the d1 null (-> 0) row 2026-09-03 < 0.333 < 0.5 lands first
+    // ascending D1: c3's computed 0 < 0.333 < 0.5
     const firstRow = document.querySelector('.ant-table-tbody tr') as HTMLElement;
     expect(within(firstRow).getByText('2026-09-03')).toBeInTheDocument();
   });

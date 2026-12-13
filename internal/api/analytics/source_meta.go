@@ -44,3 +44,23 @@ func warehouseMeta(table, approx, scopeKey, tz string, rows int) MetricSourceMet
 		State:              state,
 	}
 }
+
+// relationalMeta is the same declaration for a metric read from the business
+// database (GORM) rather than the warehouse. DATA-002/D9: a relational mirror
+// is not automatically synchronised with ClickHouse, so the source, table and
+// business timezone travel with the response and every client declares them.
+func relationalMeta(table string, authoritative bool, scopeKey, tz string, hasRows bool) MetricSourceMeta {
+	state := contract.StateOK
+	if !hasRows {
+		state = contract.StateNoData
+	}
+	return MetricSourceMeta{
+		Source:             contract.SourceRelational,
+		AuthoritativeTable: table,
+		Authoritative:      authoritative,
+		Scope:              scopeKey,
+		Timezone:           tz,
+		Approximation:      contract.ApproxExact,
+		State:              state,
+	}
+}

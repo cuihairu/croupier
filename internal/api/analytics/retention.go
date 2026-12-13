@@ -68,6 +68,19 @@ func retention(ctx context.Context, svcCtx *svc.ServiceContext, req *RetentionRe
 
 	return &RetentionResponse{
 		Cohorts: items,
+		// DATA-007: the page-level source declaration lets the client disclose
+		// the business timezone even for legacy rows that predate the per-row
+		// timezone column, and lets it label an empty window as "no data"
+		// instead of "0% retention".
+		Sources: map[string]MetricSourceMeta{
+			"retention": relationalMeta(
+				"retention_cohorts",
+				true,
+				gameID+"/"+env,
+				resolveBusinessTimezone(gameID, env),
+				len(items) > 0,
+			),
+		},
 	}, nil
 }
 

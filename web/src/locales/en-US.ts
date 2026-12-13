@@ -2,6 +2,7 @@
 import adminLogs from './en-US/adminLogs';
 import analyticsBehavior from './en-US/analyticsBehavior';
 import analyticsInvocations from './en-US/analyticsInvocations';
+import analyticsContext from './en-US/analyticsContext';
 import analyticsLevels from './en-US/analyticsLevels';
 import analyticsOverview from './en-US/analyticsOverview';
 import analyticsPayments from './en-US/analyticsPayments';
@@ -97,6 +98,7 @@ export default {
   ...analyticsInvocations,
   ...analyticsLevels,
   ...analyticsOverview,
+  ...analyticsContext,
   ...analyticsPayments,
   ...analyticsRealtime,
   ...analyticsRetention,

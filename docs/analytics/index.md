@@ -59,6 +59,18 @@ Definitions D1–D9 were approved by the owner on 2026-12-14 ([review record](..
 - **Currency**: revenue points are keyed `(date, currency)` with `revenue`/`refunds`/`net` in integer minor units; a mixed-currency window returns one series per currency and the envelope note states that no exchange-rate normalization or combined total exists.
 - **Freshness**: the newest bucket actually read (day for daily metrics, RFC3339 minute for online, cohort start for retention), so a stalled pipeline is visible as stale data rather than a healthy-looking flat line.
 
+### Console disclosure contract (DATA-007)
+
+Every analytics page in the web console renders one shared disclosure strip (`web/src/pages/Analytics/queryContext.tsx`, `AnalyticsContextBar`) backed by one state vocabulary (`metricState.ts`: `ok` / `no_data` / `unavailable` / `disabled` / `unknown`). The strip states, per page and in the same order: scope (`范围`), business-day range, business timezone (D4), unit, metric state, freshness (`数据截至`), recompute stamp, legacy flag, and a definitions tooltip carrying the backend's `source` / `table` / `approximation` / `scope` lines.
+
+- **Render only what the payload disclosed**: a field the response did not send stays absent — the strip never defaults a missing timezone to `UTC` or a missing state to `ok`, because inventing either would make two incomparable numbers look comparable. `provenanceLines` prints `authoritative: false` explicitly rather than omitting an inconvenient flag.
+- **A gap is never a zero**: `hasAuthoritativeNumber` is true only for `ok`. `no_data` / `unavailable` / `disabled` render a label, never a number, and the warehouse cards add an alert ("该指标当前无可用数据（不是 0）") instead of drawing an empty axis that reads like "everything is zero".
+- **Retention columns come from the data**: `retentionModel.buildRetentionTable` builds the column set from `windowStates`, so a payload persisting D1/D30 (no D7) renders two columns instead of a shifted matrix. Each cell is classified `computed` / `immature` / `unavailable` / `missing`; a computed `0` renders `0.00%` and exports as `0`, while a pending window exports as an empty cell. Legacy rows (no `windowStates`) fall back to the computed-only array mapped onto `[1,7,30]` and raise the legacy-data tag.
+- **Per-metric source on the warehouse page**: each chart keeps its own meta (state / timezone / freshness / approximation) so one metric's failure does not mislabel a healthy neighbour.
+- **Payments and retention now declare a source**: `PaymentsResponse.sources.payments` and `RetentionResponse.sources.retention` (`relationalMeta` in `internal/api/analytics/source_meta.go`) publish `source`, `authoritativeTable`, `authoritative`, `scope`, `timezone`, `approximation` and `state`, so those pages can disclose a timezone and distinguish an empty window (`no_data`) from a real zero.
+- **Realtime maps the stream onto the same vocabulary**: `connected` → `ok`, `stale` → `no_data` (the connection is alive but no frame arrived), `error` → `unavailable`, `connecting` → no state at all; `lastMessageAt` is the freshness stamp and the server's `windowSeconds` (plus its per-metric definition strings) goes into the definitions tooltip.
+- **Tests**: `queryContext.test.tsx`, `retentionModel.test.ts`, `metricState.test.ts`, the retention/warehouse/overview/payments page suites and `Realtime/__tests__/contextBar.test.tsx` lock the labels, the ordering and the "absent field stays absent" rule.
+
 ### Batch validation and retry semantics
 
 - Ingest validates the whole batch before publishing anything (DATA-016): an invalid item returns `400` with `details.index` and enqueues nothing.

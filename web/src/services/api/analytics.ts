@@ -135,6 +135,12 @@ export async function fetchAnalyticsOverview(params?: AnalyticsParams) {
       // several points per date.
       revenue?: Array<{ date?: string; revenue?: number; value?: number; currency?: string }>;
     };
+    // DATA-002/D9: the backend declares per metric group where the numbers
+    // came from (authoritative table, scope, business timezone, approximation,
+    // state, freshness). Dropping it on the client is what let the old
+    // dashboard show a relational mirror and a warehouse aggregate with the
+    // same visual weight.
+    sources?: Record<string, CoreMetricSourceMeta>;
   }>('/api/v1/analytics/overview', { params: analyticsRequestParams(params) });
   const metrics = response.metrics || {};
   const trends = response.trends || {};
@@ -187,12 +193,116 @@ export async function fetchAnalyticsOverview(params?: AnalyticsParams) {
       revenueSeriesByCurrency: groupRevenuePointsByCurrency(trends.revenue || []),
     },
     peakOnlineMeta: response.peakOnline?.meta ?? null,
+    // D9: the source map travels with the numbers. Keys are metric groups
+    // ("activity" / "newUsers" / "payments").
+    sources: response.sources || {},
   };
 }
 
+// Unified core-metric contract (DATA-006).
+//
+// One envelope per metric: window, dimensions, denominator, source metadata
+// (authoritative table / approximation / freshness / state) and an explicit
+// unavailable reason. A missing warehouse, a failed query or an empty window
+// arrives as state 'disabled' / 'unavailable' / 'no_data' with an empty point
+// list — never as a numeric zero, so the UI can render the difference.
+export type CoreMetricName = 'dau' | 'new_users' | 'revenue' | 'online' | 'retention';
+
+export type CoreMetricState = 'ok' | 'no_data' | 'unavailable' | 'disabled';
+
+export type CoreMetricSourceMeta = {
+  source?: string;
+  authoritativeTable?: string;
+  authoritative?: boolean;
+  scope?: string;
+  timezone?: string;
+  approximation?: string;
+  state?: string;
+  freshness?: string;
+  note?: string;
+};
+
+export type CoreMetricWindow = {
+  from?: string;
+  to?: string;
+  timezone?: string;
+  granularity?: string;
+};
+
+export type CoreMetricDenominator = {
+  kind?: string;
+  description?: string;
+};
+
+export type CoreMetricPoint = {
+  date?: string;
+  bucket?: string;
+  currency?: string;
+  cohort?: string;
+  window?: number;
+  count?: number;
+  revenue?: number;
+  refunds?: number;
+  net?: number;
+  retained?: number;
+  users?: number;
+  rate?: number;
+  state?: string;
+  reason?: string;
+};
+
+export type CoreMetricResponse = {
+  metric?: CoreMetricName;
+  window?: CoreMetricWindow;
+  dimensions?: string[];
+  denominator?: CoreMetricDenominator;
+  source?: CoreMetricSourceMeta;
+  state?: CoreMetricState;
+  reason?: string;
+  points?: CoreMetricPoint[];
+};
+
+export async function fetchCoreMetric(metric: CoreMetricName, params?: AnalyticsParams) {
+  return request<CoreMetricResponse>('/api/v1/analytics/core-metrics', {
+    params: analyticsRequestParams({ ...(params || {}), metric }),
+  });
+}
+
+// Retention cohorts with per-window states (DATA-005): windowStates is the
+// authoritative record — an immature/unavailable window carries no rate, so a
+// pending window is never rendered as 0%. The legacy `retention` array holds
+// computed windows only and is kept as a fallback for pre-migration rows.
+export type AnalyticsRetentionWindowState = {
+  window: number;
+  state: string;
+  users?: number;
+  retained?: number;
+  rate?: number | null;
+};
+
+export type AnalyticsRetentionCohort = {
+  cohort: string;
+  users: number;
+  retention?: number[];
+  windowStates?: AnalyticsRetentionWindowState[] | null;
+  timezone?: string;
+  computedAt?: string;
+};
+
+export type AnalyticsRetentionResponse = {
+  cohorts?: AnalyticsRetentionCohort[];
+  // DATA-007/D9: page-level source declaration. Legacy rows (pre-migration
+  // 0071) carry no timezone of their own, so this is the only timezone they
+  // can be interpreted with; state no_data means the window is empty rather
+  // than "everyone churned".
+  sources?: Record<string, CoreMetricSourceMeta>;
+};
+
 // Retention (cohort)
 export async function fetchAnalyticsRetention(params?: AnalyticsParams) {
-  return request('/api/v1/analytics/retention', { params: analyticsRequestParams(params) });
+  return request<AnalyticsRetentionResponse>('/api/v1/analytics/retention', {
+    params: analyticsRequestParams(params),
+  });
 }
 
 // Realtime screen
@@ -380,6 +490,9 @@ export async function fetchAnalyticsPaymentsSummary(params?: AnalyticsParams) {
       transactions?: number;
       payers?: number;
     }>;
+    // DATA-007/D9: origin, scope, business timezone and availability of the
+    // payments figures.
+    sources?: Record<string, CoreMetricSourceMeta>;
   }>('/api/v1/analytics/payments/summary', { params: source });
   const items = (response.items || []).map((item) => ({
     date: item.date || '',
@@ -415,6 +528,7 @@ export async function fetchAnalyticsPaymentsSummary(params?: AnalyticsParams) {
     byCity: [],
     byProduct: [],
     items,
+    sources: response.sources || {},
   };
 }
 export async function fetchAnalyticsTransactions(params?: AnalyticsParams) {
@@ -665,21 +779,26 @@ export type WarehouseRevenuePoint = {
 };
 
 export async function fetchWarehouseDAU(params?: AnalyticsParams) {
-  return request<{ points?: WarehouseDAUPoint[] }>('/api/v1/analytics/warehouse/dau', {
-    params: analyticsRequestParams(params),
-  });
+  return request<{ points?: WarehouseDAUPoint[]; meta?: CoreMetricSourceMeta }>(
+    '/api/v1/analytics/warehouse/dau',
+    {
+      params: analyticsRequestParams(params),
+    },
+  );
 }
 
 export async function fetchWarehouseOnline(params?: AnalyticsParams) {
-  return request<{ points?: WarehouseOnlinePoint[] }>('/api/v1/analytics/warehouse/online', {
-    params: analyticsRequestParams(params),
-  });
+  return request<{ points?: WarehouseOnlinePoint[]; meta?: CoreMetricSourceMeta }>(
+    '/api/v1/analytics/warehouse/online',
+    { params: analyticsRequestParams(params) },
+  );
 }
 
 export async function fetchWarehouseRevenue(params?: AnalyticsParams) {
-  return request<{ points?: WarehouseRevenuePoint[] }>('/api/v1/analytics/warehouse/revenue', {
-    params: analyticsRequestParams(params),
-  });
+  return request<{ points?: WarehouseRevenuePoint[]; meta?: CoreMetricSourceMeta }>(
+    '/api/v1/analytics/warehouse/revenue',
+    { params: analyticsRequestParams(params) },
+  );
 }
 
 // Session-length distribution (DATA-037).

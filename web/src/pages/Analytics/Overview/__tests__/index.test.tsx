@@ -354,3 +354,74 @@ describe('AnalyticsOverviewPage 导出兜底补充', () => {
     ]);
   });
 });
+
+// DATA-007: the overview used to drop the backend's `sources` map, so a
+// relational mirror and a warehouse aggregate were drawn with identical visual
+// weight. The page now republishes origin / business timezone / state / scope
+// on the shared disclosure strip.
+describe('AnalyticsOverviewPage 来源披露（DATA-007）', () => {
+  const WITH_SOURCES = {
+    ...FULL_DATA,
+    currency: 'USD',
+    currencyState: 'single',
+    sources: {
+      activity: {
+        source: 'relational',
+        authoritativeTable: 'behavior_events',
+        authoritative: false,
+        scope: 'game-a/prod',
+        timezone: 'Asia/Shanghai',
+        approximation: 'exact',
+        state: 'ok',
+        note: 'Server relational mirror; no automatic sync with ClickHouse warehouse',
+      },
+    },
+    peakOnlineMeta: {
+      timezone: 'Asia/Shanghai',
+      granularitySeconds: 60,
+      totalDays: 7,
+      coveredDays: 5,
+      coveredFrom: '2026-09-01',
+      coveredTo: '2026-09-05',
+    },
+  } as unknown as OverviewResponse;
+
+  it('业务时区 / 状态 / 单位 / 口径说明 都来自响应而不是页面猜测', async () => {
+    mockFetchOverview.mockResolvedValue(WITH_SOURCES);
+    render(<AnalyticsOverviewPage />);
+    await waitFor(() => expect(screen.getByText('DAU')).toBeInTheDocument());
+
+    expect(screen.getByText('业务时区: Asia/Shanghai')).toBeInTheDocument();
+    expect(screen.getByText('已就绪')).toBeInTheDocument();
+    expect(screen.getByText('单位: 人 · % · 金额（USD）')).toBeInTheDocument();
+    // business-day span read from the returned series, not from a hardcoded default
+    expect(screen.getByText('日期: 0 ~ 1760172800000')).toBeInTheDocument();
+    expect(screen.getByText('口径说明')).toBeInTheDocument();
+  });
+
+  it('混合币种 → 单位标注多币种 + 口径说明；不出现合并金额单位', async () => {
+    mockFetchOverview.mockResolvedValue({
+      ...WITH_SOURCES,
+      currencyState: 'mixed',
+      revenueByCurrency: [
+        { currency: 'USD', revenue: 100, transactions: 1, payers: 1 },
+        { currency: 'EUR', revenue: 50, transactions: 1, payers: 1 },
+      ],
+    } as unknown as OverviewResponse);
+    render(<AnalyticsOverviewPage />);
+    await waitFor(() => expect(screen.getByText('DAU')).toBeInTheDocument());
+
+    expect(screen.getByText('单位: 人 · % · 金额（多币种）')).toBeInTheDocument();
+    expect(screen.queryByText('单位: 人 · % · 金额（USD）')).toBeNull();
+  });
+
+  it('响应不带 sources → 不渲染时区/状态/口径说明（不编造）', async () => {
+    mockFetchOverview.mockResolvedValue(FULL_DATA);
+    render(<AnalyticsOverviewPage />);
+    await waitFor(() => expect(screen.getByText('DAU')).toBeInTheDocument());
+
+    expect(screen.queryByText(/业务时区/)).toBeNull();
+    expect(screen.queryByText('已就绪')).toBeNull();
+    expect(screen.queryByText('口径说明')).toBeNull();
+  });
+});
