@@ -4,14 +4,15 @@ title: Builtin Core Metrics Definitions Review
 
 # Builtin Core Metrics Definitions Review
 
-Date: 2026-11-28. Status: **proposal awaiting owner decision**. This page is
-the DATA-001 方案决策 deliverable. The product boundary is already owner-set
+Date: 2026-11-28. Status: **Accepted (owner sign-off 2026-12-14)** — the owner
+approved D1–D9 and the A1–A10 verification bar as proposed ("DATA-001 先解锁，
+整条数据分析实现链"), unblocking DATA-002–008. This page is the DATA-001
+方案决策 deliverable. The product boundary is already owner-set
 (2026-10-29, [core-and-external](../analytics/core-and-external.md)): croupier
 ships reusable **core game-operations metrics**; professional analytics
-integrates external systems. What remained open is the **definitions** — this
-page proposes them per metric group, grounded in current code. No analytics
-capability is implemented or accepted by this page; until DATA-002–008 land
-the computation, every definition here is paper (`口径未验收不称已可用`).
+integrates external systems. Definitions are now fixed; each metric is only
+claimed usable as its computation lands and passes acceptance under
+DATA-002–008 (`口径未验收不称已可用`).
 
 ## 1. Current code facts (grounding, 2026-11-28)
 
@@ -144,12 +145,14 @@ limitations. This page selects no vendor and wires no integration.
 
 ## 5. Decisions needed from the owner
 
-- [ ] **D1** identity — approve account-level `user_id` (Player ID), role/server as dimensions only
-- [ ] **D2** activity — approve any-player-event activity set + rolling WAU/MAU + HLL-with-declared-error defaults
-- [ ] **D3** new users — approve first-active-day (not Player CRUD)
-- [ ] **D4** timezone — approve per-(game,env) business timezone, default UTC
-- [ ] **D5** online — approve heartbeat window 90s + approximate semantics
-- [ ] **D6** retention — approve cohort = first-active day, `immature` not 0%
-- [ ] **D7** payments — approve order dedup grain, refund-day attribution, per-currency no-sum
-- [ ] **D8** restatement — approve T+3 maturity + versioned restatement
-- [ ] Acceptance mapping §4 (A1–A10) — confirm as the DATA-002–008 verification bar
+- [x] **D1** identity — approve account-level `user_id` (Player ID), role/server as dimensions only
+- [x] **D2** activity — approve any-player-event activity set + rolling WAU/MAU + HLL-with-declared-error defaults
+- [x] **D3** new users — approve first-active-day (not Player CRUD)
+- [x] **D4** timezone — approve per-(game,env) business timezone, default UTC
+- [x] **D5** online — approve heartbeat window 90s + approximate semantics
+- [x] **D6** retention — approve cohort = first-active day, `immature` not 0%
+- [x] **D7** payments — approve order dedup grain, refund-day attribution, per-currency no-sum
+- [x] **D8** restatement — approve T+3 maturity + versioned restatement
+- [x] Acceptance mapping §4 (A1–A10) — confirm as the DATA-002–008 verification bar
+
+Approved by owner 2026-12-14 (all nine definitions and A1–A10 adopted as written).
