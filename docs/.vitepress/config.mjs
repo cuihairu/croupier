@@ -190,6 +190,10 @@ export default withMermaid(
                     text: "Game metrics panorama",
                     link: "/analytics/game-metrics-overview",
                   },
+                  {
+                    text: "A1-A10 acceptance evidence",
+                    link: "/analytics/acceptance/data008",
+                  },
                 ],
               },
             ],
@@ -383,6 +387,10 @@ export default withMermaid(
                   {
                     text: "游戏指标全景",
                     link: "/zh/analytics/game-metrics-overview",
+                  },
+                  {
+                    text: "A1-A10 验收证据",
+                    link: "/zh/analytics/acceptance/data008",
                   },
                 ],
               },

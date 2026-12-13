@@ -34,7 +34,7 @@ export type AnalyticsQueryContext = {
   to?: string;
   /** Business timezone used for the day boundaries (D4). */
   timezone?: string;
-  /** Unit of the displayed numbers, e.g. "人 · 分 · %". */
+  /** Unit of the displayed numbers, e.g. "users / cents / percent". */
   unit?: string;
   /** Core-metric state, when the backend discloses one. */
   state?: string;
