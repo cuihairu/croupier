@@ -201,6 +201,113 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  nightly-perf:
+    # CR-FIX-24 (P2-24)：并发 HTTP 压测基线（真实三进程 demo-game 栈）+ Go
+    # 微基准。纯报告性质：不进 release needs；容量 P95 红线待用户拍板
+    # （PERF-001..003），未拍板前以 advisory 模式运行并留存 benchstat/JSON
+    # 产物，但传输/HTTP 错误（error rate > 0）仍会使本 job 失败。
+    name: Nightly performance baseline (advisory)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: resolve-commit
+    steps:
+      - name: Checkout
+        timeout-minutes: 3
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.resolve-commit.outputs.sha }}
+      - name: Setup Go
+        timeout-minutes: 5
+        uses: actions/setup-go@v7.0.0
+        with:
+          go-version-file: "go.mod"
+      - name: Normalize Go toolchain env
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          go env -u GOROOT || true
+          go env -u GOTOOLDIR || true
+          go env -u GOTOOLCHAIN || true
+          go version
+      - name: Build server, agent, demo-game and loadcheck
+        timeout-minutes: 10
+        run: |
+          mkdir -p bin
+          go build -o bin/croupier-server ./cmd/server
+          go build -o bin/croupier-agent ./cmd/sidecar-agent
+          go build -o bin/loadcheck ./tools/loadcheck
+          ( cd sdks/go && go build -o "$GITHUB_WORKSPACE/bin/demo-game" ./cmd/demo-game )
+      - name: Concurrent HTTP load check against isolated demo stack
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORK="$(mktemp -d)"
+          SERVER_PID=""; AGENT_PID=""; GAME_PID=""
+          cleanup() {
+            [ -n "$GAME_PID" ] && kill "$GAME_PID" 2>/dev/null || true
+            [ -n "$AGENT_PID" ] && kill "$AGENT_PID" 2>/dev/null || true
+            [ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null || true
+            wait 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          DB_DRIVER=sqlite DATABASE_URL="$WORK/croupier.db" STORAGE_DRIVER=file STORAGE_BASE_DIR="$WORK/uploads" \
+            ./bin/croupier-server --config configs/test-sqlite.yaml > "$WORK/server.log" 2>&1 &
+          SERVER_PID=$!
+          for _ in $(seq 1 60); do
+            curl -sf http://localhost:18780/healthz > /dev/null 2>&1 && break
+            sleep 1
+          done
+          curl -sf http://localhost:18780/healthz > /dev/null
+          sed -e "s/19091/19093/g" scripts/e2e/fixtures/demo-game/agent.e2e.yaml > "$WORK/agent.yaml"
+          ./bin/croupier-agent agent --config "$WORK/agent.yaml" > "$WORK/agent.log" 2>&1 &
+          AGENT_PID=$!
+          ./bin/demo-game -agent 127.0.0.1:19093 -game-id demo-game -env demo \
+            -dsn "$WORK/demo.db" -seed 7 -http-addr 127.0.0.1:18093 > "$WORK/demo.log" 2>&1 &
+          GAME_PID=$!
+          for _ in $(seq 1 30); do
+            curl -sf http://127.0.0.1:18093/readyz > /dev/null 2>&1 && break
+            sleep 1
+          done
+          TOKEN=$(curl -s -X POST http://localhost:18780/api/v1/auth/login \
+            -H "Content-Type: application/json" \
+            -d '{"username":"admin","password":"admin123"}' | jq -r '.token // empty')
+          # Probe actual invocation readiness (not just registry listing) so the
+          # sidecar session is live before measuring.
+          for _ in $(seq 1 45); do
+            if curl -sf -X POST -H "Authorization: Bearer $TOKEN" -H "X-Game-ID: demo-game" -H "X-Env: demo" \
+              -H "Content-Type: application/json" \
+              http://localhost:18780/api/v1/functions/player.list/invoke \
+              -d '{"params":{"current":1,"pageSize":1},"mode":"sync"}' > /dev/null 2>&1; then
+              break
+            fi
+            sleep 2
+          done
+          SERVER_URL=http://localhost:18780 CONCURRENCY=8 REQUESTS=200 \
+            JSON_OUT=perf-http.json BENCHSTAT_OUT=perf-http.bench.txt \
+            bash scripts/e2e/test-performance.sh 2>&1 | tee perf-http.log
+      - name: Go micro-benchmarks (transport, protocol, mechanisms)
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          set -o pipefail
+          go test -run '^$' -bench . -benchmem -benchtime=200ms -count=1 \
+            ./core/transport/... ./pkg/protocol/... \
+            ./internal/platform/targetref/... ./internal/platform/batchops/... \
+            ./internal/analytics/retention/... 2>&1 | tee perf-micro.bench.txt
+      - name: Upload performance baseline artifacts
+        if: always()
+        timeout-minutes: 3
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: nightly-perf-baseline
+          path: |
+            perf-http.log
+            perf-http.json
+            perf-*.bench.txt
+          retention-days: 30
+          if-no-files-found: ignore
+
   build-binaries:
     name: Build Binaries (${{ matrix.label }})
     runs-on: ${{ matrix.os }}

@@ -66,6 +66,12 @@ Exemption records (kept as string, but must carry vocabulary validation):
 - Frontend: `cd web && pnpm test` or `pnpm test:coverage`.
 - Add tests when touching RBAC, APIs, routing, analytics processing, or descriptor resolution.
 
+### Performance baseline (CR-FIX-24)
+
+- `tools/loadcheck` (stdlib-only, unit-tested with `-race`) runs bounded concurrent HTTP checks against a running server and prints per-endpoint P50/P95/P99/max; `scripts/e2e/test-performance.sh` wraps it for a running demo stack (`CONCURRENCY`, `REQUESTS`, `JSON_OUT`, `BENCHSTAT_OUT`).
+- Transport/HTTP errors (`>=400`) always fail the run (`MAX_ERROR_RATE`, default `0`) with a first-error diagnostic. `-max-p95` / `MAX_P95` is **unset by default (advisory)** until capacity targets are signed off under PERF-001..003; once set, exceeding the P95 budget fails the run.
+- `.github/workflows/nightly.yml` (`nightly-perf` job, report-only, not in `release.needs`) records the real three-process HTTP baseline plus Go micro-benchmarks (`-bench . -benchmem`) and uploads `nightly-perf-baseline` artifacts for `benchstat` comparison.
+
 ## Selective Testing (Mandatory)
 
 Local development picks the verification scope by change surface; "recompile and retest everything for a one-line doc change" is forbidden. CI gates stay full (CI is the gatekeeper; local development is incremental). Tool: `make test-changed` (i.e. `scripts/test-changed.sh`), defaulting to comparing `@{u}`..working tree (including uncommitted changes); `make test-changed ARG=--committed` compares base..HEAD.

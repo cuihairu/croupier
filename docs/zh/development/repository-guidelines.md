@@ -66,6 +66,12 @@ title: 仓库规范
 - Frontend: `cd web && pnpm test` or `pnpm test:coverage`.
 - Add tests when touching RBAC, APIs, routing, analytics processing, or descriptor resolution.
 
+### 性能基线（CR-FIX-24）
+
+- `tools/loadcheck`（仅用标准库，含 `-race` 单测）对运行中的 Server 做有界并发 HTTP 压测，输出各端点 P50/P95/P99/max；`scripts/e2e/test-performance.sh` 封装了面向 demo 栈的调用（环境变量 `CONCURRENCY`、`REQUESTS`、`JSON_OUT`、`BENCHSTAT_OUT`）。
+- 传输/HTTP 错误（`>=400`）始终使运行失败（`MAX_ERROR_RATE` 默认 `0`），并打印首错诊断。`-max-p95` / `MAX_P95` **默认不设置（advisory 仅报告）**，待 PERF-001..003 容量目标经用户拍板后再启用；设置后 P95 超预算即失败。
+- `.github/workflows/nightly.yml` 的 `nightly-perf` job（纯报告，不进 `release.needs`）记录真实三进程 HTTP 基线与 Go 微基准（`-bench . -benchmem`），上传 `nightly-perf-baseline` 产物供 `benchstat` 对比。
+
 ## Selective Testing (Mandatory)
 
 本地开发按改动范围选校验范围，禁止「改一行文档也全量编译测试」。CI 门禁保持全量不变（CI 是守门，本地开发用增量）。工具：`make test-changed`（即 `scripts/test-changed.sh`），默认对比 `@{u}`..工作区（含未提交改动），`make test-changed ARG=--committed` 对比 base..HEAD。
