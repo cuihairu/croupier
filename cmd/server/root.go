@@ -338,6 +338,10 @@ func runServer() error {
 	// Data pipeline health monitoring: ClickHouse disconnects / stalled or dropped event flow / dead letters and MQ backlog → alert center
 	startPipelineMonitor(rootCtx, svcCtx)
 
+	// Cohort retention production chain (DATA-005): periodic recompute from the
+	// ingest warehouse + the manual recompute endpoint.
+	startRetentionRunner(rootCtx, svcCtx)
+
 	// Server multi-instance HA: member registration + interconnect port + discovery loop
 	// (docs/architecture/server-ha-multi-instance.md; zero-overhead single instance when disabled).
 	clusterLifecycle, interconnectSrv := startCluster(rootCtx, &c, svcCtx)

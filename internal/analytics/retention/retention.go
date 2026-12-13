@@ -2,13 +2,12 @@
 // mechanism (DATA-005) driven by fixed samples: a replay of activity visits
 // collapsed to first-active business days plus a daily presence feed.
 //
-// Semantics follow the DATA-001 review draft
-// (docs/design/builtin-metrics-definitions-review.md): cohort = first-active
-// day, business day = calendar day in Spec.Location (UTC default), observation
-// windows D1/D7/D30, and a maturity slack after a window ends before it is
-// computed (draft D6: T+3). The draft is NOT user-approved — every
-// draft-derived constant lives in Spec so callers can override it without
-// touching this package when the definition is signed.
+// Semantics follow the accepted DATA-001 definitions
+// (docs/design/builtin-metrics-definitions-review.md, accepted 2026-12-14):
+// cohort = first-active day, business day = calendar day in Spec.Location (UTC
+// default), observation windows D1/D7/D30, and a maturity slack after a window
+// ends before it is computed (D6/D8: T+3). Every definition-derived constant
+// still lives in Spec so a scope can override it without touching this package.
 //
 // Missing data never masquerades as zero: every row carries an explicit State
 // (computed / immature / unavailable) and only computed rows carry a rate.
@@ -17,9 +16,9 @@
 // unavailable; a mature window inside the coverage bound with zero returning
 // users is a genuine computed zero.
 //
-// This package is mechanism-only. Production wiring (event mapping from the
-// ingest pipeline, a scheduled backfill task) belongs to DATA-002 and the
-// the approved half of DATA-005; nothing here is called from live paths.
+// Production wiring lives in runner.go (periodic recompute from the ingest
+// warehouse) and backfill.go (per-(game,env) upsert); the server process starts
+// the runner and the analytics API exposes a manual trigger.
 package retention
 
 import (
@@ -28,13 +27,13 @@ import (
 	"time"
 )
 
-// Default windows and maturity slack mirror the DATA-001 review draft. They
-// are defaults, not decisions — override via Spec.
+// Default windows and maturity slack mirror the accepted DATA-001 definitions
+// (D6/D8). They are defaults, not per-deployment decisions — override via Spec.
 const (
 	DefaultMaturitySlack = 3
 )
 
-// DefaultSpec returns the draft-aligned specification: D1/D7/D30 windows,
+// DefaultSpec returns the definition-aligned specification: D1/D7/D30 windows,
 // T+3 maturity slack, UTC business days.
 func DefaultSpec() Spec {
 	return Spec{

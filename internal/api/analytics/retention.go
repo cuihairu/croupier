@@ -50,11 +50,20 @@ func retention(ctx context.Context, svcCtx *svc.ServiceContext, req *RetentionRe
 		if !end.IsZero() && cohort.WindowStart.After(end) {
 			continue
 		}
-		items = append(items, RetentionCohort{
+		item := RetentionCohort{
 			Cohort:    cohort.Cohort,
 			Users:     cohort.Users,
 			Retention: parseRetentionValues(cohort.Retention),
-		})
+		}
+		// DATA-005: the per-window states are the authoritative record — the
+		// legacy []float64 holds computed windows only and cannot tell an
+		// immature/unavailable window from a genuine zero.
+		item.WindowStates = parseRetentionWindowStates(cohort.WindowStates)
+		item.Timezone = strings.TrimSpace(cohort.Timezone)
+		if cohort.ComputedAt != nil && !cohort.ComputedAt.IsZero() {
+			item.ComputedAt = cohort.ComputedAt.UTC().Format(time.RFC3339)
+		}
+		items = append(items, item)
 	}
 
 	return &RetentionResponse{
@@ -447,6 +456,20 @@ func parseRetentionValues(raw model.JSON) []float64 {
 		return []float64{}
 	}
 	return values
+}
+
+// parseRetentionWindowStates decodes the DATA-005 per-window state array.
+// Rows written before migration 0071 carry none; an empty result lets the
+// client fall back to the legacy computed-only projection.
+func parseRetentionWindowStates(raw model.JSON) []RetentionWindowState {
+	if len(raw) == 0 {
+		return nil
+	}
+	var states []RetentionWindowState
+	if err := json.Unmarshal(raw, &states); err != nil {
+		return nil
+	}
+	return states
 }
 
 func eventString(ev model.BehaviorEvent, keys ...string) string {

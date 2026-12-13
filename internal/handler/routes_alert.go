@@ -115,6 +115,9 @@ func registerAnalyticsRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 
 	// Retention module - uses the /retention and /levels subpaths
 	g.GET("/retention", analyticsHandler.Retention)
+	// DATA-005 manual recompute: runs the same cohort recompute pass as the
+	// periodic server-side runner (503 when the warehouse is not configured).
+	g.POST("/retention/recompute", analyticsHandler.RetentionRecompute)
 	g.GET("/levels", analyticsHandler.Levels)
 	g.GET("/levels/episodes", analyticsHandler.LevelsEpisodes)
 	g.GET("/levels/maps", analyticsHandler.LevelsMaps)

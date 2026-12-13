@@ -643,3 +643,37 @@ func businessOperationCredentialPayloadColumnMigration() *goose.Migration {
 		nil,
 	)
 }
+
+// migrateRetentionCohortWindowStates is 0071: retention_cohorts gains
+// window_states / timezone / computed_at (DATA-005). window_states carries the
+// per-window state array so a reader can tell "immature" or "unavailable" from
+// a genuine computed zero (D6); timezone records the business timezone the
+// cohort days were bucketed in (D4); computed_at records the last backfill
+// write. Same idempotent add-column pattern as 0070: HasTable skip, per-column
+// HasColumn guard.
+func migrateRetentionCohortWindowStates(ctx context.Context, sqlDB *sql.DB) error {
+	db, err := wrapGorm(sqlDB)
+	if err != nil {
+		return err
+	}
+	m := db.Migrator()
+	if !m.HasTable(&model.RetentionCohort{}) {
+		return nil
+	}
+	for _, col := range []string{"window_states", "timezone", "computed_at"} {
+		if m.HasColumn(&model.RetentionCohort{}, col) {
+			continue
+		}
+		if err := m.AddColumn(&model.RetentionCohort{}, col); err != nil {
+			return fmt.Errorf("migrate: 0071 add retention_cohorts.%s: %w", col, err)
+		}
+	}
+	return nil
+}
+
+func retentionCohortWindowStatesMigration() *goose.Migration {
+	return goose.NewGoMigration(71,
+		&goose.GoFunc{RunDB: migrateRetentionCohortWindowStates},
+		nil,
+	)
+}

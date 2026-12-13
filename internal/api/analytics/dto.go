@@ -441,6 +441,36 @@ type RetentionCohort struct {
 	Cohort    string    `json:"cohort"`
 	Users     int       `json:"users"`
 	Retention []float64 `json:"retention"`
+	// WindowStates is the per-window state array (DATA-005): each entry names
+	// its window offset and whether it is computed / immature / unavailable,
+	// so a client never renders "not mature yet" as 0%. Optional: rows written
+	// before migration 0071 carry no states and fall back to the legacy
+	// computed-only Retention projection.
+	WindowStates []RetentionWindowState `json:"windowStates,omitempty"`
+	// Timezone is the business timezone the cohort day was bucketed in (D4).
+	Timezone string `json:"timezone,omitempty"`
+	// ComputedAt is the last successful recompute (RFC3339, UTC).
+	ComputedAt string `json:"computedAt,omitempty"`
+}
+
+// RetentionWindowState is one persisted cohort-window observation.
+type RetentionWindowState struct {
+	Window   int      `json:"window"`
+	State    string   `json:"state"`
+	Users    int      `json:"users"`
+	Retained int      `json:"retained"`
+	Rate     *float64 `json:"rate,omitempty"`
+}
+
+// RetentionRecomputeResponse reports one manual DATA-005 recompute pass.
+type RetentionRecomputeResponse struct {
+	Scopes    int `json:"scopes"`
+	Persisted int `json:"persisted"`
+	Failed    int `json:"failed"`
+	// Error carries the joined per-scope failure text (empty on full success);
+	// failed > 0 with a 200 response means the pass ran but some scopes did
+	// not complete.
+	Error string `json:"error,omitempty"`
 }
 
 type RetentionResponse struct {

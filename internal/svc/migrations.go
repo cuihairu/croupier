@@ -347,6 +347,7 @@ func registerSvcMigrations() {
 		backupIdempotencyKeyMigration(),
 		businessOperationCredentialsTableMigration(),
 		businessOperationCredentialPayloadColumnMigration(),
+		retentionCohortWindowStatesMigration(),
 	); err != nil {
 		// panic-ok: a failure assembling the migration registry during init
 		// is a development-time error (drifted migration function

@@ -5,6 +5,7 @@
 package contract
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -163,6 +164,39 @@ func ResolveLocation(tz string) (*time.Location, error) {
 		return nil, fmt.Errorf("invalid business timezone %q: %w", tz, err)
 	}
 	return loc, nil
+}
+
+// ParseScopeTimezones parses the ANALYTICS_BUSINESS_TIMEZONES JSON document
+// ({"game/env":"Asia/Shanghai", "game/*":"UTC"}). An empty document yields nil
+// (every scope uses the default timezone); malformed JSON yields nil and the
+// caller is expected to warn and continue with the default.
+func ParseScopeTimezones(raw string) (map[string]string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, nil
+	}
+	var out map[string]string
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ScopeLocation resolves the D4 business timezone for (game, env): an exact
+// game/env override wins, then a game/* wildcard, then the deployment default,
+// finally UTC. Invalid override values are skipped (the caller may warn).
+func ScopeLocation(overrides map[string]string, defaultTZ, game, env string) *time.Location {
+	for _, key := range []string{game + "/" + env, game + "/*"} {
+		if tz, ok := overrides[key]; ok && strings.TrimSpace(tz) != "" {
+			if loc, err := ResolveLocation(tz); err == nil {
+				return loc
+			}
+		}
+	}
+	if loc, err := ResolveLocation(defaultTZ); err == nil {
+		return loc
+	}
+	return time.UTC
 }
 
 // BusinessDay returns the business-local calendar date YYYY-MM-DD of t (D4).

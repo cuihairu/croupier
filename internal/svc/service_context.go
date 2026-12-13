@@ -122,30 +122,36 @@ type ServiceContext struct {
 	BehaviorModel          *model.BehaviorModel
 	RetentionModel         *model.RetentionModel
 	PaymentsModel          *model.PaymentsModel
-	BackupModel            *model.BackupModel
-	AlertRuleModel         *model.AlertRuleModel
-	FAQModel               *model.FAQModel
-	FeedbackModel          *model.FeedbackModel
-	GameModel              *model.GameModel
-	PlayerModel            *model.PlayerModel
-	ProfileModel           *model.ProfileModel
-	FunctionModel          *model.FunctionModel
-	TermDictModel          *model.TermDictionaryModel
-	RoleModel              *model.RoleModel
-	NodeModel              *model.NodeModel
-	PermissionModel        *model.PermissionModel
-	RateLimitModel         *model.RateLimitModel
-	SupportModel           *model.SupportModel
-	TicketModel            *model.TicketModel
-	BugModel               *model.BugModel
-	ToolModel              *model.ToolLinkModel
-	CicdIntegrationModel   *model.CicdIntegrationModel
-	CicdBuildModel         *model.CicdBuildModel
-	ReleaseModel           *model.GameReleaseModel
-	HotpatchModel          *model.HotpatchModel
-	DBSourceModel          *model.DBSourceModel
-	PlatformSettingModel   *model.PlatformSettingModel
-	MessageModel           *model.MessageModel
+
+	// RetentionRecomputer is the manual cohort-retention recompute capability
+	// (DATA-005), wired by the server process together with the periodic
+	// runner. Nil when the analytics warehouse is disabled, in which case the
+	// /analytics/retention/recompute endpoint honestly reports 503.
+	RetentionRecomputer  RetentionRecomputer
+	BackupModel          *model.BackupModel
+	AlertRuleModel       *model.AlertRuleModel
+	FAQModel             *model.FAQModel
+	FeedbackModel        *model.FeedbackModel
+	GameModel            *model.GameModel
+	PlayerModel          *model.PlayerModel
+	ProfileModel         *model.ProfileModel
+	FunctionModel        *model.FunctionModel
+	TermDictModel        *model.TermDictionaryModel
+	RoleModel            *model.RoleModel
+	NodeModel            *model.NodeModel
+	PermissionModel      *model.PermissionModel
+	RateLimitModel       *model.RateLimitModel
+	SupportModel         *model.SupportModel
+	TicketModel          *model.TicketModel
+	BugModel             *model.BugModel
+	ToolModel            *model.ToolLinkModel
+	CicdIntegrationModel *model.CicdIntegrationModel
+	CicdBuildModel       *model.CicdBuildModel
+	ReleaseModel         *model.GameReleaseModel
+	HotpatchModel        *model.HotpatchModel
+	DBSourceModel        *model.DBSourceModel
+	PlatformSettingModel *model.PlatformSettingModel
+	MessageModel         *model.MessageModel
 	// NotifyService dispatches approval/alert events to configured channels (in-app messages/DingTalk/webhook/email).
 	// Injected when the handler is wired (depends on the settings.Layered singleton).
 	NotifyService *notify.Service

@@ -101,6 +101,22 @@ func (s *Service) Retention(ctx context.Context, req *RetentionRequest) (*Retent
 	return retention(ctx, s.svcCtx, req)
 }
 
+// RecomputeRetention triggers one DATA-005 cohort retention recompute pass on
+// demand (the same pass the periodic runner executes). It reports 503 when the
+// warehouse-backed recomputer is not wired, so an unconfigured deployment says
+// so instead of returning an empty success.
+func (s *Service) RecomputeRetention(ctx context.Context) (*RetentionRecomputeResponse, error) {
+	if s.svcCtx == nil || s.svcCtx.RetentionRecomputer == nil {
+		return nil, errWarehouseDisabled
+	}
+	scopes, persisted, failed, err := s.svcCtx.RetentionRecomputer.RecomputeRetention(ctx)
+	resp := &RetentionRecomputeResponse{Scopes: scopes, Persisted: persisted, Failed: failed}
+	if err != nil {
+		resp.Error = err.Error()
+	}
+	return resp, nil
+}
+
 func (s *Service) Levels(ctx context.Context, req *LevelsRequest) (*LevelsResponse, error) {
 	return levels(ctx, s.svcCtx, req)
 }

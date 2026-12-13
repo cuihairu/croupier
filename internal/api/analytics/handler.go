@@ -367,6 +367,18 @@ func (h *Handler) Retention(c *gin.Context) {
 	response.Success(c, resp)
 }
 
+// RetentionRecompute handles POST /analytics/retention/recompute (DATA-005):
+// it runs one cohort-retention recompute pass and returns the scope/row counts.
+// 503 when the warehouse-backed recomputer is not wired.
+func (h *Handler) RetentionRecompute(c *gin.Context) {
+	resp, err := h.service.RecomputeRetention(c.Request.Context())
+	if err != nil {
+		warehouseError(c, err)
+		return
+	}
+	response.Success(c, resp)
+}
+
 func (h *Handler) Levels(c *gin.Context) {
 	var req LevelsRequest
 	if err := bindAnalyticsRequest(c, &req); err != nil {

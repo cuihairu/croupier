@@ -110,13 +110,13 @@ func (c *aud091Conn) queryRows(query string) (*aud091Rows, error) {
 		// Both the plain COUNT probe and goose's EXISTS probe accept 1.
 		return &aud091Rows{cols: []string{"c"}, rows: [][]driver.Value{{int64(1)}}}, nil
 	case strings.Contains(query, "goose_db_version ORDER BY id DESC"):
-		rows := make([][]driver.Value, 0, 70)
-		for v := int64(1); v <= 70; v++ {
+		rows := make([][]driver.Value, 0, MinimumRequiredVersion)
+		for v := int64(1); v <= MinimumRequiredVersion; v++ {
 			rows = append(rows, []driver.Value{v, true})
 		}
 		return &aud091Rows{cols: []string{"version_id", "is_applied"}, rows: rows}, nil
 	case strings.Contains(query, "COALESCE(MAX(version_id)"):
-		return &aud091Rows{cols: []string{"m"}, rows: [][]driver.Value{{int64(70)}}}, nil
+		return &aud091Rows{cols: []string{"m"}, rows: [][]driver.Value{{MinimumRequiredVersion}}}, nil
 	default:
 		return nil, fmt.Errorf("aud091: unexpected query %q", query)
 	}
@@ -213,7 +213,7 @@ func TestAUD091_EnsureUpToDateSingleConnectionPoolFailsFast(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	start := time.Now()
-	_, err := ensureUpToDate(ctx, db, probeFSThrough(70), ScopeMeta, nil)
+	_, err := ensureUpToDate(ctx, db, probeFSThrough(MinimumRequiredVersion), ScopeMeta, nil)
 	elapsed := time.Since(start)
 
 	require.Error(t, err)
@@ -235,9 +235,9 @@ func TestAUD091_NormalPoolStillProbesUnderHeldLock(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	version, err := ensureUpToDate(ctx, db, probeFSThrough(70), ScopeMeta, nil)
+	version, err := ensureUpToDate(ctx, db, probeFSThrough(MinimumRequiredVersion), ScopeMeta, nil)
 	require.NoError(t, err)
-	assert.Equal(t, int64(70), version)
+	assert.Equal(t, MinimumRequiredVersion, version)
 
 	owner, queries, probeWhileHeld := state.snapshot()
 	assert.Zero(t, owner, "session lock released after migration")
