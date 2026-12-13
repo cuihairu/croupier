@@ -185,16 +185,24 @@ func TestFiltersUpdateWriteFailureV9(t *testing.T) {
 	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "filters.json")
-	// A read-only dir forces WriteAnalyticsFiltersFile to fail when it tries
-	// to create the (non-existent) filters file; the load step succeeds with
-	// the default empty document.
-	require.NoError(t, os.Chmod(dir, 0o500))
-	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	// A read-only file (0444) lets the load step read the existing document,
+	// then forces WriteAnalyticsFiltersFile's os.WriteFile to fail on BOTH
+	// POSIX (no write bit) and Windows (the read-only file attribute blocks
+	// GENERIC_WRITE). A read-only directory (0500) cannot do this on Windows,
+	// where directory ACLs ignore the POSIX write bit.
+	require.NoError(t, os.WriteFile(path, []byte(`{"items":[]}`), 0o644))
+	require.NoError(t, os.Chmod(path, 0o444))
+	t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
 
 	_, err := filtersUpdate(context.Background(), &svc.ServiceContext{
 		Config: config.Config{Registry: config.RegistryConfig{AnalyticsFiltersPath: path}},
 	}, &FiltersUpdateRequest{GameId: "g", Filters: map[string]any{"env": "prod"}})
 	require.Error(t, err)
+	// Prove the load step really succeeded (so the failure came from the write,
+	// not from an unreadable file) and that the on-disk document was untouched.
+	raw, readErr := os.ReadFile(path)
+	require.NoError(t, readErr)
+	require.Equal(t, `{"items":[]}`, string(raw))
 }
 
 func TestFiltersExtensionBadFiltersValueV9(t *testing.T) {

@@ -137,8 +137,13 @@ func TestCommitRevenueSkipsNilRev(t *testing.T) {
 
 func TestProcessMessageDeadLetterSendFailNoAck(t *testing.T) {
 	stub := &stubConnV9{mockConn: &mockConn{}, prepareErr: errors.New("ch down")}
+	// A closed Redis client fails deterministically on every OS, unlike an OS
+	// error string from dialing a closed port (Windows reports "target machine
+	// actively refused it", POSIX reports "connection refused").
+	deadRdb := deadRedisClientV9()
+	require.NoError(t, deadRdb.Close())
 	w := &Worker{
-		rdb:                deadRedisClientV9(),
+		rdb:                deadRdb,
 		ch:                 stub,
 		streamEvents:       "events",
 		streamPayments:     "payments",
@@ -158,8 +163,8 @@ func TestProcessMessageDeadLetterSendFailNoAck(t *testing.T) {
 		"retry_count": float64(5),
 	}}
 	err := w.processMessage(context.Background(), "events", msg)
-	require.ErrorContains(t, err, "connection refused",
-		"dead-letter send failure must be returned without ack")
+	require.ErrorIs(t, err, redis.ErrClosed,
+		"dead-letter send failure must be returned unwrapped without ack")
 
 	// With a healthy miniredis the same message -> acked after a successful
 	// dead-letter delivery (control group)
