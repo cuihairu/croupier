@@ -11,6 +11,10 @@
 #   3. Publish closure: PUT draft (fixtures exported from the five gameOps
 #      TSX templates, DGR-007) → publish → published snapshots serve the
 #      console; each page's list binding executes against the demo store.
+#      UI-001 adds the proposal accept-and-publish chain on resource:oplog
+#      (quality gate, manual draft isolation across semantic changes,
+#      optimistic locking, diff/merge preview, re-publish, binding read-back,
+#      and read-only SQLite snapshot assertions).
 #   4. Binding execution over the published page: list / create / detail
 #      against the demo store with authoritative re-reads; the player
 #      workbench adds the GAME-002 chain (list filter → update → recharge →
@@ -24,7 +28,7 @@
 #      balance unchanged; same operationId with a different payload →
 #      fingerprint conflict rejected.
 #
-# Prerequisites: Go toolchain, jq, curl. No docker needed.
+# Prerequisites: Go toolchain, jq, curl, python3 (or python). No docker needed.
 # CI: .github/workflows/ci-demo-game.yml runs this same script.
 
 set -uo pipefail
@@ -53,6 +57,10 @@ ok()   { echo -e "${GREEN}PASS${NC} — $1"; PASS=$((PASS+1)); }
 fail() { echo -e "${RED}FAIL${NC} — $1"; FAIL=$((FAIL+1)); }
 assert_eq() { # name expected actual
   if [ "$2" = "$3" ]; then ok "$1 ($3)"; else fail "$1 (expected $2, got $3)"; fi
+}
+PYTHON_BIN="$(command -v python3 || command -v python || true)"
+db_query() { # $1 = read-only SQL against the E2E platform sqlite DB
+  go run "$SCRIPT_DIR/sqlite_query.go" "$WORK/croupier.db" "$1"
 }
 
 SERVER_PID=""; AGENT_PID=""; GAME_PID=""
@@ -235,6 +243,185 @@ execute_list_binding "template--ban-management" "ban"
 execute_list_binding "template--order-review" "order"
 execute_list_binding "template--activity-config" "activity"
 
+# --- 7d. UI-001 proposal accept-and-publish + manual draft isolation ---
+# Uses the standalone resource:oplog proposal (ready quality, oplog.list
+# binding) so no five-template fixture or seed count is perturbed.
+UI_PROPOSAL="resource:oplog"
+UI_PAGE="resource--oplog"
+
+# Quality gate: a needs_review proposal cannot be direct-published.
+code=$(curl -s -o "$WORK/ui001-review-gate.json" -w "%{http_code}" -X POST "${AUTH[@]}" \
+  "$SERVER_URL/api/v1/proposals/task:report.generate/accept-and-publish" \
+  -H "Content-Type: application/json" -d '{}')
+REVIEW_ERR=$(jq -r '.error // empty' "$WORK/ui001-review-gate.json")
+if [ "$code" = "422" ] && [ "$REVIEW_ERR" = "validation_failed" ]; then
+  ok "UI-001 needs_review proposal refused by direct-publish gate (422 validation_failed)"
+else
+  fail "UI-001 needs_review proposal gate (status=$code error=$REVIEW_ERR)"; cat "$WORK/ui001-review-gate.json"
+fi
+
+# Inbox lists resource:oplog as publishable; accept-and-publish materializes
+# draft v1 and immutable published snapshot v1 in one call.
+curl -s "${AUTH[@]}" "$SERVER_URL/api/v1/proposals/inbox" > "$WORK/ui001-inbox.json"
+jq -e --arg k "$UI_PROPOSAL" \
+  '.publishable[] | select(.proposalKey == $k and .quality == "ready" and .status == "pending")' \
+  "$WORK/ui001-inbox.json" > /dev/null \
+  && ok "UI-001 inbox lists resource:oplog as publishable (ready/pending)" \
+  || { fail "UI-001 inbox publishable entry"; cat "$WORK/ui001-inbox.json"; }
+
+code=$(curl -s -o "$WORK/ui001-accept.json" -w "%{http_code}" -X POST "${AUTH[@]}" \
+  "$SERVER_URL/api/v1/proposals/$UI_PROPOSAL/accept-and-publish" \
+  -H "Content-Type: application/json" -d '{}')
+assert_eq "UI-001 accept-and-publish HTTP status" "200" "$code"
+if jq -e --arg p "$UI_PAGE" \
+  '.pageKey == $p and .draftRevision == 1 and .publishedVersion == 1' \
+  "$WORK/ui001-accept.json" > /dev/null; then
+  ok "UI-001 accept-and-publish materialized draft v1 + published v1"
+else
+  fail "UI-001 accept-and-publish payload"; cat "$WORK/ui001-accept.json"
+fi
+curl -s "${AUTH[@]}" "$SERVER_URL/api/v1/proposals/$UI_PROPOSAL" > "$WORK/ui001-proposal.json"
+jq -e '.status == "accepted"' "$WORK/ui001-proposal.json" > /dev/null \
+  && ok "UI-001 proposal marked accepted after accept-and-publish" \
+  || { fail "UI-001 proposal state after accept"; cat "$WORK/ui001-proposal.json"; }
+curl -s "${AUTH[@]}" "$SERVER_URL/api/v1/proposals?status=accepted&resourceKey=oplog" > "$WORK/ui001-proposal-list.json"
+jq -e --arg k "$UI_PROPOSAL" '.[] | select(.proposalKey == $k and .pageExists == true)' \
+  "$WORK/ui001-proposal-list.json" > /dev/null \
+  && ok "UI-001 accepted proposal list reports pageExists=true" \
+  || { fail "UI-001 accepted proposal list pageExists"; cat "$WORK/ui001-proposal-list.json"; }
+db_query "SELECT status FROM page_proposals WHERE game_id='$GAME_ID' AND env='$GAME_ENV' AND proposal_key='$UI_PROPOSAL'" \
+  > "$WORK/ui001-db-proposal-accepted.json"
+assert_eq "UI-001 DB proposal accepted before drift (1=accepted)" "1" "$(jq -r '.[0].status // empty' "$WORK/ui001-db-proposal-accepted.json")"
+
+curl -s "${AUTH[@]}" "$SERVER_URL/api/v1/console/pages/$UI_PAGE" > "$WORK/ui001-console-v1.json"
+jq -e --arg p "$UI_PAGE" \
+  '.page.pageKey == $p and ([.page.bindings[].id] | index("list") != null)' \
+  "$WORK/ui001-console-v1.json" > /dev/null \
+  && ok "UI-001 console serves proposal-published snapshot (binding list)" \
+  || { fail "UI-001 console snapshot after accept"; cat "$WORK/ui001-console-v1.json"; }
+
+# Manual edit lands on draft v2 (optimistic lock); console still serves v1.
+curl -s "${AUTH[@]}" "$SERVER_URL/api/v1/pages/$UI_PAGE" > "$WORK/ui001-draft-v1.json"
+jq '. + {draftRevision: 1, title: ((.title // {}) + {"zh-CN": "UI-001 人工草稿"})}' \
+  "$WORK/ui001-draft-v1.json" > "$WORK/ui001-save-v2.json"
+code=$(curl -s -o "$WORK/ui001-saved-v2.json" -w "%{http_code}" -X PUT "${AUTH[@]}" \
+  "$SERVER_URL/api/v1/pages/$UI_PAGE" -H "Content-Type: application/json" \
+  --data-binary "@$WORK/ui001-save-v2.json")
+assert_eq "UI-001 manual draft save HTTP status" "200" "$code"
+assert_eq "UI-001 manual draft revision bumped" "2" "$(jq -r '.draftRevision // empty' "$WORK/ui001-saved-v2.json")"
+
+code=$(curl -s -o "$WORK/ui001-stale.json" -w "%{http_code}" -X PUT "${AUTH[@]}" \
+  "$SERVER_URL/api/v1/pages/$UI_PAGE" -H "Content-Type: application/json" \
+  --data-binary "@$WORK/ui001-save-v2.json")
+STALE_ERR=$(jq -r '.error // empty' "$WORK/ui001-stale.json")
+if [ "$code" = "409" ] && [ "$STALE_ERR" = "conflict" ]; then
+  ok "UI-001 stale draftRevision refused (409 conflict)"
+else
+  fail "UI-001 optimistic lock (status=$code error=$STALE_ERR)"; cat "$WORK/ui001-stale.json"
+fi
+curl -s "${AUTH[@]}" "$SERVER_URL/api/v1/console/pages/$UI_PAGE" > "$WORK/ui001-console-still-v1.json"
+UNPUB_TITLE=$(jq -r '.page.title["zh-CN"] // empty' "$WORK/ui001-console-still-v1.json")
+if [ "$UNPUB_TITLE" != "UI-001 人工草稿" ]; then
+  ok "UI-001 unpublished manual draft isolated from console ($UNPUB_TITLE)"
+else
+  fail "UI-001 unpublished draft leaked into console"
+fi
+
+# Semantic change rebuilds the proposal to a newer version; the manual draft
+# keeps its own content/revision and is only surfaced via chain/diff/merge.
+code=$(curl -s -o "$WORK/ui001-semantics.json" -w "%{http_code}" -X PUT "${AUTH[@]}" \
+  "$SERVER_URL/api/v1/resource-catalog/oplog/semantics" -H "Content-Type: application/json" \
+  -d '{"identityField":"id","identityFieldType":"string","identityPath":"/id.ui001","collectionQueryId":22}')
+assert_eq "UI-001 oplog semantics update HTTP status" "200" "$code"
+code=$(curl -s -o "$WORK/ui001-rebuild.json" -w "%{http_code}" -X POST "${AUTH[@]}" \
+  "$SERVER_URL/api/v1/pages/proposals/rebuild" -H "Content-Type: application/json" -d '{}')
+assert_eq "UI-001 proposals rebuild after semantic change" "200" "$code"
+
+curl -s "${AUTH[@]}" "$SERVER_URL/api/v1/pages/$UI_PAGE" > "$WORK/ui001-draft-after-rebuild.json"
+if jq -e '.title["zh-CN"] == "UI-001 人工草稿" and .draftRevision == 2' \
+  "$WORK/ui001-draft-after-rebuild.json" > /dev/null; then
+  ok "UI-001 semantic rebuild did not overwrite manual draft (rev=2)"
+else
+  fail "UI-001 manual draft clobbered by proposal rebuild"; cat "$WORK/ui001-draft-after-rebuild.json"
+fi
+curl -s "${AUTH[@]}" "$SERVER_URL/api/v1/versioning/pages/$UI_PAGE/chain" > "$WORK/ui001-chain.json"
+if jq -e '.current.draftRevision == 2 and .current.publishedVersion == 1 and (.current.proposalVersion // 0) >= 2' \
+  "$WORK/ui001-chain.json" > /dev/null; then
+  ok "UI-001 change chain tracks proposal v$(jq -r '.current.proposalVersion' "$WORK/ui001-chain.json") alongside manual draft v2"
+else
+  fail "UI-001 change chain versions"; cat "$WORK/ui001-chain.json"
+fi
+code=$(curl -s -o "$WORK/ui001-diff.json" -w "%{http_code}" "${AUTH[@]}" \
+  "$SERVER_URL/api/v1/versioning/pages/$UI_PAGE/diff")
+if [ "$code" = "200" ] && jq -e '.changes | type == "array"' "$WORK/ui001-diff.json" > /dev/null; then
+  ok "UI-001 three-way diff available ($(jq -r '.summary' "$WORK/ui001-diff.json"))"
+else
+  fail "UI-001 diff (status=$code)"; cat "$WORK/ui001-diff.json"
+fi
+code=$(curl -s -o "$WORK/ui001-merge.json" -w "%{http_code}" -X POST "${AUTH[@]}" \
+  "$SERVER_URL/api/v1/versioning/pages/$UI_PAGE/merge" -H "Content-Type: application/json" \
+  -d '{"strategy":"auto","dryRun":true}')
+if [ "$code" = "200" ] && jq -e 'has("merged") and has("conflicts")' "$WORK/ui001-merge.json" > /dev/null; then
+  ok "UI-001 dry-run merge preview (merged=$(jq -r '.merged' "$WORK/ui001-merge.json") conflicts=$(jq -r '.conflicts' "$WORK/ui001-merge.json"))"
+else
+  fail "UI-001 merge dry-run (status=$code)"; cat "$WORK/ui001-merge.json"
+fi
+
+# Publish manual draft v2: console refreshes to the manual title, and the
+# published page's list binding still executes against the live demo store.
+code=$(curl -s -o "$WORK/ui001-publish-v2.json" -w "%{http_code}" -X POST "${AUTH[@]}" \
+  "$SERVER_URL/api/v1/pages/$UI_PAGE/publish" -H "Content-Type: application/json" \
+  -d '{"draftRevision": 2}')
+assert_eq "UI-001 publish manual draft v2 HTTP status" "200" "$code"
+curl -s "${AUTH[@]}" "$SERVER_URL/api/v1/console/pages/$UI_PAGE" > "$WORK/ui001-console-v2.json"
+jq -e '.page.title["zh-CN"] == "UI-001 人工草稿"' "$WORK/ui001-console-v2.json" > /dev/null \
+  && ok "UI-001 console serves manual draft after publish (v2)" \
+  || { fail "UI-001 console snapshot after v2 publish"; cat "$WORK/ui001-console-v2.json"; }
+# The oplog store has no write entries yet at this point in the run; the
+# binding must return the real empty collection envelope (re-checked against
+# live GAME-002 credentials in section 10 below).
+execute_binding "$UI_PAGE" list '{"form":{"current":1,"pageSize":5}}' "$WORK/ui001-exec-list.json"
+jq -e '.result.kind == "sync" and (.result.data | has("items") and .total == 0)' \
+  "$WORK/ui001-exec-list.json" > /dev/null \
+  && ok "UI-001 proposal-published list binding executes against empty demo store (total=0)" \
+  || { fail "UI-001 list binding execution"; cat "$WORK/ui001-exec-list.json"; }
+
+# Persisted snapshot read-back (read-only SQLite): manual draft lineage
+# preserved, single active published snapshot at v2, and both proposal
+# snapshots retained. After the semantic drift + rebuild the regenerated
+# proposal is pending review again (0), while the published page stays v2.
+db_query "SELECT status FROM page_proposals WHERE game_id='$GAME_ID' AND env='$GAME_ENV' AND proposal_key='$UI_PROPOSAL'" \
+  > "$WORK/ui001-db-proposal.json"
+assert_eq "UI-001 DB regenerated proposal pending review after drift (0=pending)" "0" "$(jq -r '.[0].status // empty' "$WORK/ui001-db-proposal.json")"
+db_query "SELECT status FROM page_proposals WHERE game_id='$GAME_ID' AND env='$GAME_ENV' AND proposal_key='task:report.generate'" \
+  > "$WORK/ui001-db-review.json"
+assert_eq "UI-001 DB needs_review proposal untouched (0=pending)" "0" "$(jq -r '.[0].status // empty' "$WORK/ui001-db-review.json")"
+db_query "SELECT base_proposal_key, status, draft_revision, published_version, title_json FROM page_specs WHERE game_id='$GAME_ID' AND env='$GAME_ENV' AND page_key='$UI_PAGE'" \
+  > "$WORK/ui001-db-page.json"
+if jq -e --arg k "$UI_PROPOSAL" \
+  '.[0].base_proposal_key == $k and .[0].status == "published" and .[0].draft_revision == 2 and .[0].published_version == 2 and (.[0].title_json | contains("UI-001 人工草稿"))' \
+  "$WORK/ui001-db-page.json" > /dev/null; then
+  ok "UI-001 DB page_specs snapshot (published v2, proposal lineage intact)"
+else
+  fail "UI-001 DB page_specs snapshot"; cat "$WORK/ui001-db-page.json"
+fi
+db_query "SELECT version, base_proposal_key FROM published_page_specs WHERE game_id='$GAME_ID' AND env='$GAME_ENV' AND page_key='$UI_PAGE' AND active=1" \
+  > "$WORK/ui001-db-published.json"
+if jq -e --arg k "$UI_PROPOSAL" 'length == 1 and .[0].version == 2 and .[0].base_proposal_key == $k' \
+  "$WORK/ui001-db-published.json" > /dev/null; then
+  ok "UI-001 DB single active published snapshot at v2"
+else
+  fail "UI-001 DB published_page_specs snapshot"; cat "$WORK/ui001-db-published.json"
+fi
+db_query "SELECT COUNT(*) AS n FROM page_proposal_versions pv JOIN page_proposals p ON p.id = pv.proposal_id WHERE p.game_id='$GAME_ID' AND p.env='$GAME_ENV' AND p.proposal_key='$UI_PROPOSAL'" \
+  > "$WORK/ui001-db-pversions.json"
+PVER_COUNT=$(jq -r '.[0].n // 0' "$WORK/ui001-db-pversions.json")
+if [ "$PVER_COUNT" -ge 2 ]; then
+  ok "UI-001 DB proposal version snapshots retained ($PVER_COUNT >= 2)"
+else
+  fail "UI-001 DB proposal snapshots missing ($PVER_COUNT)"; cat "$WORK/ui001-db-pversions.json"
+fi
+
 # --- 8. Binding execution over the published page ---
 curl -s -X POST "${AUTH[@]}" \
   "$SERVER_URL/api/v1/console/pages/$PAGE_KEY/bindings/list/execute" \
@@ -375,7 +562,7 @@ BAN2="$BAN_IDLE_ID"
 BAN2_END0=$(ban_get "$BAN2" | jq -r '.result.expiresAt // empty')
 execute_binding "$BAN_KEY" action.extend "{\"row\":{\"id\":\"$BAN2\"},\"form\":{\"extraHours\":12}}" "$WORK/exe-g004-extend.json"
 BAN2_END1=$(ban_get "$BAN2" | jq -r '.result.expiresAt // empty')
-if [ -n "$BAN2" ] && [ -n "$BAN2_END0" ] && python3 - "$BAN2_END0" "$BAN2_END1" <<'PY'
+if [ -n "$BAN2" ] && [ -n "$BAN2_END0" ] && "$PYTHON_BIN" - "$BAN2_END0" "$BAN2_END1" <<'PY'
 import sys
 from datetime import datetime
 a, b = (datetime.fromisoformat(x.replace("Z", "+00:00")) for x in sys.argv[1:3])
@@ -426,7 +613,7 @@ APPROVER_TOKEN=$(curl -s -X POST "$SERVER_URL/api/v1/auth/login" -H "Content-Typ
 # the setup secret, derive the current RFC 6238 code from it, confirm, then
 # log in again (the approver's MFA is now enabled) and approve with a code.
 otp_code() { # $1 = base32 TOTP secret
-  /usr/bin/python3 - "$1" <<'PY'
+  "$PYTHON_BIN" - "$1" <<'PY'
 import base64, hashlib, hmac, struct, sys, time
 key = base64.b32decode(sys.argv[1] + "=" * (-len(sys.argv[1]) % 8))
 mac = hmac.new(key, struct.pack(">Q", int(time.time()) // 30), hashlib.sha1).digest()
@@ -893,6 +1080,22 @@ check_credential() { # $1 = op, $2 = out file
 check_credential player.update "$WORK/g002-oplog-update.json"
 check_credential player.recharge "$WORK/g002-oplog-recharge.json"
 check_credential player.mail "$WORK/g002-oplog-mail.json"
+
+# UI-001 closure: the proposal-published resource--oplog page (manual v2)
+# reads back the GAME-002 recharge execution credential through its own
+# published list binding, filtered by the resolved operationId.
+G002_RECHARGE_OP=$(jq -r --arg id "$NEW_ID" \
+  '[.result.items[] | select(.target == $id or (.inputSummary | contains($id))) | .operationId] | last // empty' \
+  "$WORK/g002-oplog-recharge.json")
+execute_binding "$UI_PAGE" list "{\"form\":{\"current\":1,\"pageSize\":5,\"operationId\":\"$G002_RECHARGE_OP\"}}" \
+  "$WORK/ui001-oplog-by-credential.json"
+if [ -n "$G002_RECHARGE_OP" ] && jq -e --arg op "$G002_RECHARGE_OP" \
+  '.result.data.total == 1 and .result.data.items[0].operationId == $op and .result.data.items[0].result == "success"' \
+  "$WORK/ui001-oplog-by-credential.json" > /dev/null; then
+  ok "UI-001 resource--oplog binding resolves GAME-002 credential ($G002_RECHARGE_OP)"
+else
+  fail "UI-001 resource--oplog credential lookup ($G002_RECHARGE_OP)"; cat "$WORK/ui001-oplog-by-credential.json"
+fi
 
 # --- Summary ---
 echo ""

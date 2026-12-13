@@ -223,6 +223,18 @@ docker restart docker-demo-game-1   # 重放演练：余额必须纹丝不动
    `target_version_not_found`——被接受的 `action.rollback` 把 currentVersion 钉到 v1 且 v2 版本行仍在历史中
    （rolled_back、v1、两版）；该活动的 `oplog.list` 行恰为被接受的步骤（顺序 create/publish_version/
    activate/rollback：create、publish_version、activate、rollback）；
+2f. UI-001 提案接受发布与人工草稿隔离（独立 `resource:oplog` 提案，`ready` 质量、`oplog.list`
+   绑定，不触碰五个模板的种子数据）：`needs_review` 提案（`task:report.generate`）被直接发布门禁
+   拒绝（422 `validation_failed`）；inbox 将 `resource:oplog` 列为可发布，
+   `POST /api/v1/proposals/resource:oplog/accept-and-publish` 一次物化 v1 草稿 + v1 已发布快照
+   （`pageExists=true`，库内提案 status=1）；人工编辑草稿升至 `draftRevision=2`，旧版本号写入被拒
+   （409 `conflict`），发布前 console 仍服务 v1；修改 `oplog` 语义并 `POST /api/v1/pages/proposals/rebuild`
+   后，提案重新生成为待评审（库内 status=0、`page_proposal_versions` >= 2）但**绝不覆盖**人工草稿，
+   `GET /api/v1/versioning/pages/:pageKey/chain`（提案 v3 对照草稿 v2）、`/diff`、`/merge`
+   （`dryRun: true`）暴露漂移；发布 v2 后 console 标题切换为人工草稿，该页 `list` binding 按
+   `operationId` 回读 GAME-002 充值执行凭据；只读 SQLite 断言（`scripts/e2e/sqlite_query.go`，
+   经 `go run` 运行，不依赖系统 `sqlite3` CLI）核对 `page_proposals`、`page_specs`
+   （`base_proposal_key`、`published_version=2`）及唯一 active 的 v2 `published_page_specs` 行；
 3. 跨重启 exactly-once：杀掉 demo-game，同 DSN 重启，重放同充值 payload + operationId →
    回执逐字节一致、余额不变；同 operationId 换 payload → 指纹冲突拒绝。
 
@@ -293,7 +305,9 @@ demo-game 内置确定性故障注入面，供平台侧重试 / 幂等 / 未知�
 1. 模拟接入方：GAME-001 保持 BLOCKED；真实环境验收记录单独走。
 2. GAME-002/004/005/006 的游戏半边可对 demo-game 验收；**项关闭**仍等平台半边
    （GAME-010 持久凭据、GAME-009 用户拍板、ARCH-024）。
-3. GAME-003 关闭额外等 GAME-012（批次账本）；UI-001 等 GAME-002 + GAME-010 + ARCH-024。
+3. GAME-003 关闭额外等 GAME-012（批次账本）；UI-001 已在 demo-game API/SQLite 链路上 LOCAL VERIFIED
+   （见上 2f）——accept-and-publish 的浏览器点击路径仍由 Page Studio 组件测试覆盖（`demo-game.sh`
+   不含 Playwright），真实接入方凭据仍 user-gated。
 4. 五个 gameOps 模板在 E2E 里都有已发布页 fixture（DGR-007），且每个模板都在那里经已发布页执行写动作
    （player-manage、ban-management、order-review、activity-config 经 binding 写；mail-compensation 经
    binding 与 invoke 链），渲染层由模板组件测试与 `gameOpsPagespecRender.test.tsx` 覆盖。

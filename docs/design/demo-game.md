@@ -275,6 +275,22 @@ demo-game) and asserts the chain end to end:
    (rolled_back, v1, two versions); the `oplog.list` rows for the activity hold exactly the
    accepted steps (order create/publish/activate/rollback: create, publish_version, activate,
    rollback);
+2f. UI-001 proposal accept-and-publish and manual-draft isolation over the standalone
+   `resource:oplog` proposal (`ready`, `oplog.list` binding, isolated from the five template
+   pages): a `needs_review` proposal (`task:report.generate`) is refused by the direct-publish
+   gate (422 `validation_failed`); the inbox lists `resource:oplog` as publishable and
+   `POST /api/v1/proposals/resource:oplog/accept-and-publish` materializes draft v1 + published
+   v1 (`pageExists=true`, DB proposal status=1); a manual draft edit bumps `draftRevision` to 2,
+   a stale revision is refused (409 `conflict`), and the console keeps serving v1 until publish;
+   updating `oplog` semantics + `POST /api/v1/pages/proposals/rebuild` regenerates the proposal
+   as pending review (DB status=0, `page_proposal_versions` >= 2) **without overwriting** the
+   manual draft, while `GET /api/v1/versioning/pages/:pageKey/chain` (proposal v3 vs draft v2),
+   `/diff`, and `/merge` (`dryRun: true`) expose the drift; publishing v2 switches the console
+   title to the manual draft, and the page's `list` binding reads back the GAME-002 recharge
+   execution credential by `operationId`; read-only SQLite assertions
+   (`scripts/e2e/sqlite_query.go`, run via `go run`, no `sqlite3` CLI dependency) verify
+   `page_proposals`, `page_specs` (`base_proposal_key`, `published_version=2`), and a single
+   active `published_page_specs` row at v2;
 3. exactly-once across restart: kill demo-game, restart on the same DSN, replay the same
    recharge payload + operationId → identical receipt, balance unchanged; same operationId with a
    different payload → fingerprint conflict rejected.
@@ -359,8 +375,10 @@ needs a connection-reset hook the public SDK client does not expose;
 1. Simulated integrator: GAME-001 stays BLOCKED; real-environment acceptance records are separate.
 2. GAME-002/004/005/006 game-side halves are acceptable against demo-game; closing the items still
    waits for the platform halves (GAME-010 durable credentials, GAME-009 sign-off, ARCH-024).
-3. GAME-003 additionally waits for GAME-012 (batch ledger); UI-001 waits for GAME-002 + GAME-010 +
-   ARCH-024.
+3. GAME-003 additionally waits for GAME-012 (batch ledger); UI-001 is LOCAL VERIFIED on the
+   demo-game API/SQLite chain (2f above) — browser click-through of accept-and-publish remains
+   covered by Page Studio component tests rather than Playwright in `demo-game.sh`, and real
+   integrator credentials remain user-gated.
 4. All five gameOps templates have published-page fixtures in the E2E (DGR-007) and every one
    exercises write actions over its published page there (player-manage, ban-management,
    order-review, activity-config write through bindings; mail-compensation through its bindings
