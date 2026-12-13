@@ -30,7 +30,18 @@ curl -O -H "Authorization: Bearer ***" https://<server>:18780/api/v1/backups/{id
 curl -X DELETE -H "Authorization: Bearer ***" https://<server>:18780/api/v1/backups/{id}
 ```
 
-调度：crontab 直接调 API（或用平台自身的定时调度功能托管）。
+调度：可用 crontab 直接调 API，或启用内置数据面调度器（`backupexec.Scheduler`，枚举已注册的
+启用数据源并跳过在途重复备份）。该调度**默认关闭**，须在 `server.yaml` 显式开启：
+
+```yaml
+backup:
+  schedule:
+    enabled: true
+    interval: "6h" # 可选；留空或非法值时默认 6h
+```
+
+带 scope 的运维备份会记录 `gameId` / `env` / `sourceId` / `checksum`；未配置对象存储或数据源
+未注册时会立即失败（`500` / `404`），不会悬挂在 `pending`。
 
 创建幂等（AUD-053）：重试/双击不会叠加重备份——请求携带 `idempotencyKey`
 （或 `Idempotency-Key` 头）时，同键的 `pending`/`succeeded` 备份直接复用
@@ -75,10 +86,47 @@ psql -h <host> -U postgres -d croupier_meta -f weekly-meta.sql
 | 游戏库       | 每天              | 按游戏合规要求 |
 | `data/` 目录 | 每天 rsync/快照   | 14 天          |
 
-## 验证备份可用
+## 验证备份可用（隔离恢复演练 Runbook）
 
-没验证过的备份等于没有备份——每月跑一次恢复演练：
+没验证过的备份等于没有备份——每月跑一次恢复演练。以下步骤即
+[DEPLOY-002](../evidence/deploy002-restore-drill/README.md) 实证的 Stage C 演练形态
+（PostgreSQL 15，113 张表 / 24 MB dump：净恢复 RTO 2.947s，113/113 表行数零漂移，零新增平台代码）。
 
-1. 恢复到隔离实例（不同端口/库名）
-2. 启动同版本 Server 指向恢复库，`/healthz` 通过
-3. 登 Dashboard 抽查：管理员能登录、函数目录完整、审计链可查
+> **安全红线——绝不把演练副本接入在线 Server 或 Agent。** 恢复出的 dump 会原样保留 `approvals`
+> 和 `tasks` 的状态（例如 `pending` 审批）。若直接把 Server 指向副本并连上 Agent，这些待执行
+> 副作用可能被重放。演练库必须仅绑定回环地址且**不接任何 Server**；除非你在做有意识、已摘流的切换。
+
+1. **导出并校验 checksum**（参数与 `backupexec.dumpPostgres` 完全一致；若 Server 镜像未内置
+   `pg_dump`，用同 major 版本的 `postgres:<major>` 客户端/容器执行）：
+
+   ```bash
+   pg_dump -h <source-host> -U croupier --format=plain --no-owner --no-privileges croupier > drill.sql
+   sha256sum drill.sql   # 与备份记录中的 checksum 对照（backupexec.VerifyChecksum）
+   ```
+
+2. **启动一次性隔离目标库**（与源库 PostgreSQL major 版本一致，仅绑定回环地址）：
+
+   ```bash
+   docker run -d --name croupier-drill-pg --rm \
+     -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=drill postgres:15
+   # 待就绪后建演练库：
+   docker exec croupier-drill-pg psql -U postgres -c 'CREATE DATABASE drill_scratch'
+   ```
+
+3. **遇错即停回放并计时净恢复 RTO**：
+
+   ```bash
+   time psql -h 127.0.0.1 -p 55432 -U postgres -d drill_scratch -v ON_ERROR_STOP=1 -f drill.sql
+   ```
+
+4. **核对内容与凭据形态**（绝不打印密钥/哈希原文）：
+   - 逐表比对源库与 `drill_scratch` 的行数（预期全部表零漂移）；
+   - 检查 `admins`（`password_hash` 以 `$2a$`/`$2y$` 开头、零 NULL 哈希），记录 `roles`、
+     `games`、`audit_records` 行数及 `approvals` 按 `state` 分列计数。
+5. **记录 RPO / RTO 与未覆盖状态**：
+   - *工件 RPO*：dump 时点为 0；*持续 RPO* 在未实际开启 `backup.schedule`（或外部 cron）前无定义；
+   - *净恢复 RTO*：建演练库 + `psql` 回放耗时（端到端灾难 RTO 还包含替换实例供给与 Server 切换）；
+   - *DB dump 不覆盖的内存态*：在飞 Agent 会话/隧道、运行时 DB/注册表缓存、执行中任务进程态、
+     未落盘的热更策略、内存聚合指标窗口。
+6. **清理**：销毁演练容器（`docker rm -f croupier-drill-pg`），删除源机与演练机**两侧**的
+   `drill.sql`；演练记录中只保留时延、行数与校验和。
