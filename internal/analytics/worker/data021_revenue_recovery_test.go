@@ -356,12 +356,26 @@ func TestRevenueRecovery_SeenMarkerExpiryAndProgressTTL(t *testing.T) {
 	require.NoError(t, terr)
 	assert.Greater(t, ttl, 100*24*time.Hour, "cumulative progress keeps a long TTL")
 
-	// After the marker is gone the same message CAN advance again — that is
-	// why the marker TTL must exceed the reclaim window (7d >> 5min idle).
+	// DATA-004 (D7/A6): even after the per-message seen marker expires, an
+	// order-bearing payment is deduped by (game, env, order_id, status) and
+	// does NOT advance a second time.
 	require.NoError(t, w.processMessage(ctx, w.streamPayments, msg))
 	require.NoError(t, w.flushPaymentBatch(ctx))
 	h, _ := w.rdb.HGetAll(ctx, w.revProgressSet).Result()
-	assert.Equal(t, "200", h[data021RevKey+":rev"], "post-expiry redelivery advances (documented boundary)")
+	assert.Equal(t, "100", h[data021RevKey+":rev"], "post-expiry order redelivery deduped by order_id")
+
+	// Legacy payloads without an order_id have no natural order key: the
+	// per-message marker TTL still bounds their redelivery protection.
+	legacyPayload := `{"ts":"2025-06-15T10:00:00Z","game_id":"g1","env":"prod","user_id":"u1","status":"paid","amount_cents":100,"currency":"USD"}`
+	lid := data004Pending(t, w, legacyPayload)
+	lmsg := redis.XMessage{ID: lid, Values: map[string]any{"data": []byte(legacyPayload)}}
+	require.NoError(t, w.processMessage(ctx, w.streamPayments, lmsg))
+	require.NoError(t, w.flushPaymentBatch(ctx))
+	mr.FastForward(60 * time.Millisecond)
+	require.NoError(t, w.processMessage(ctx, w.streamPayments, lmsg))
+	require.NoError(t, w.flushPaymentBatch(ctx))
+	h, _ = w.rdb.HGetAll(ctx, w.revProgressSet).Result()
+	assert.Equal(t, "200", h["2025-06-15|g1|prod|USD:rev"], "order-less legacy payload advances after marker expiry (documented boundary)")
 }
 
 // A corrupt progress hash (fields gone, marker left) must not be restored as

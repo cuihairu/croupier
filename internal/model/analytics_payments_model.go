@@ -314,7 +314,7 @@ func (m *PaymentsModel) DailyRevenue(ctx context.Context, gameID, env string, st
 func (m *PaymentsModel) scopedTransactions(ctx context.Context, gameID, env string, start, end time.Time) *gorm.DB {
 	query := dbctx.Resolve(ctx, m.db).WithContext(ctx).
 		Model(&PaymentTransaction{}).
-		Where("status = ?", "success")
+		Where("status IN ?", []string{"success", "paid"})
 	if gameID != "" {
 		query = query.Where("game_id = ?", gameID)
 	}

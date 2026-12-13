@@ -80,9 +80,10 @@ tag:
 - 支付 ACK 后日营收可重算（DATA-021）：每轮支付刷新在一个原子 Lua 脚本内推进 Redis 的持久化累计进度哈希（`ANALYTICS_REV_PROGRESS_SET`，每个 日/game/env 一组 `<revKey>:rev/:ref/:fail` 字段外加 `:ver` 版本），并同时写入每消息 seen 标记（`SET NX`，7 天 TTL）——全部发生在消息 ACK 之前。
   因此在支付 Send+XACK 之后、`daily_revenue` 落库之前杀进程，Redis 中仍留有欠账的累计总值与脏标记（`ANALYTICS_AGG_DIRTY_SET` 的 `r:` 前缀成员）；
   重启后的 worker 在启动时恢复该总值，下一轮刷新写入绝对累计行，版本取严格单调的 Redis INCR（首次推进时以墙钟+1 做种子，压过遗留的墙钟版本行），ReplacingMergeTree FINAL 由此吞掉重放——Send 与标记清除之间崩溃后的重放刷新重写同一总值，绝不在其上再叠加一次增量； 重启后新到的支付并入已恢复的总值。
-  推进失败时源消息保持 pending 走回收，seen 标记去重保证已推进的消息不进重试累计。 边界：支付状态语义未变（退款/失败口径仍归 DATA-004 后续切片）；
-  推进失败后的重投会重写支付明细行（`analytics.payments` 内可见的重复，与 Send/ACK 之间崩溃窗口的既有暴露相同——污染 `daily_revenue` 严格更糟）；
+  推进失败时源消息保持 pending 走回收，seen 标记去重保证已推进的消息不进重试累计。 边界：支付状态闭集与订单去重已落地（见上方 DATA-004）；
+  推进失败后的重投会重写支付明细行（`analytics.payments` 内可见的重复由查询/汇总层订单去重吸收）；
   累计总值闲置 180 天过期、seen 标记 7 天过期（刻意远大于 5 分钟回收闲置），因此比标记 TTL 更老的重投理论上可能二次推进——该 TTL 正是 Redis 增长的边界； 进度哈希字段丢失而标记残留的损坏态不按零恢复，保持惰性并告警。
+- 订单去重、退款日记账与跨 flush 累计（DATA-004，D7/A6/A7）：`commitRevenueScript` 在推进累计值的同一 Lua 脚本内按 `(game_id, env, order_id, 归一状态)` 原子去重（Redis `analytics:rev:orders:<game>:<env>`，180 天 TTL）——换 nonce 重发或超过 7 天消息标记 TTL 后重投的 `paid` 订单只计一次流水；同一 `order_id` 后续的 `refunded` 记录记入退款事件自身的业务日（v1 不回溯改写购买日 gross，净额 = gross − refunds）。同日跨 flush 支付在持久累计哈希上继续累加且版本严格递增，`ReplacingMergeTree FINAL` 保留 `100 + 25 = 125` 而非最后一批的 `25`。升级迁移 `scripts/clickhouse/014_daily_revenue_order_dedup.sql` 按同一 `(order_id, 归一状态)` 规则从 `analytics.payments` 重建 `daily_revenue`（已接入 `scripts/e2e/analytics.sh`）。关系库 `PaymentsModel` 聚合同时接受规范 `paid` 与旧 `success`（`PaymentTransaction.TransactionID` 保持库级唯一）。
 - 币种维度端到端贯通（DATA-004）：不同币种的原始金额绝不互相相加——币种从 wire 载荷到 ClickHouse 行、Redis 进度哈希、API 披露面全程是营收聚合键的一部分。全程不做任何汇率折算：多币种窗口只暴露分币种拆分并扣发合计数，绝不发明一个合并数。
 - - 管道 A（worker）：支付行的 `currency` 进入聚合 revKey（`day|game|env|currency`，4 段），`analytics.daily_revenue` 行按 `(d, game_id, env, currency)` 成行（schema 见 `configs/clickhouse/initdb/010_analytics.sql`）；币种列不是字符串的载荷进死信，不会静默落入未申报桶。
 - - 升级迁移：`scripts/clickhouse/012_daily_revenue_currency.sql` 从 `analytics.payments` 明细（保留原始币种）按币种重建 `daily_revenue`；明细保留期之外的天会丢失旧合并行（已接受：旧数字本就是跨币种相加，不可用）。执行时须先停 worker。

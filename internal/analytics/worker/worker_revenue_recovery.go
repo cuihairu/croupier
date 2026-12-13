@@ -36,18 +36,14 @@ func revProgressSeenMarker(stream, id string) string {
 //
 // KEYS[1] = rev progress hash, KEYS[2] = dirty aggregate set.
 // ARGV[1] = version seed (unix seconds), ARGV[2] = marker TTL ms, ARGV[3] =
-// dirty member prefix, ARGV[4] = message count N. Then per message, 5 slots:
-// [seen marker key, revKey, revenue delta, refunds delta, failed delta]. Lua
-// ARGV indices are 1-based, so message i lives at ARGV[F+1+5i] with F=4; the
-// base is derived from F instead of hardcoded to keep that mapping obvious.
-// A message whose marker already exists (reclaim redelivery of an
-// already-committed message) is skipped entirely. The version is an atomic
-// Redis INCR on a per-revKey field, so a later flush always carries a
-// strictly greater ReplacingMergeTree version than an earlier one, across
-// workers. On the very first advance the base is lifted to the seed + 1:
-// rows written before DATA-021 used unix seconds at flush time as their
-// version, and a raw INCR (1, 2, ...) would lose the ReplacingMergeTree
-// comparison against every one of them.
+// dirty member prefix, ARGV[4] = order dedup set TTL seconds, ARGV[5] =
+// message count N. Then per message, 6 slots: [seen marker key, revKey,
+// revenue delta, refunds delta, failed delta, orderDedup]. orderDedup is
+// "<orderSet>\x1f<order_id>|<status>" (empty when order_id is absent): the
+// SADD check dedups replayed orders across distinct Redis stream IDs and
+// beyond the message-marker TTL (DATA-004 / D7 / A6), while still allowing a
+// later "refunded" transition for the same order_id to book on refund day.
+// Lua ARGV indices are 1-based, so message i lives at ARGV[F+1+6i] with F=5.
 //
 // The script returns a flat [revKey, version, revKey, version, ...] list.
 const commitRevenueScript = `
@@ -55,17 +51,33 @@ local seed = tonumber(ARGV[1])
 local hkey, skey = KEYS[1], KEYS[2]
 local ttl = ARGV[2]
 local prefix = ARGV[3]
-local n = tonumber(ARGV[4])
-local F = 4
+local orderTtl = ARGV[4]
+local n = tonumber(ARGV[5])
+local F = 5
 local touched = {}
 for i = 0, n - 1 do
-  local b = F + 1 + i * 5
+  local b = F + 1 + i * 6
   local seenKey, revKey = ARGV[b], ARGV[b + 1]
+  local orderDedup = ARGV[b + 5]
   if redis.call('SET', seenKey, '1', 'PX', ttl, 'NX') then
-    redis.call('HINCRBY', hkey, revKey .. ':rev', tonumber(ARGV[b + 2]))
-    redis.call('HINCRBY', hkey, revKey .. ':ref', tonumber(ARGV[b + 3]))
-    redis.call('HINCRBY', hkey, revKey .. ':fail', tonumber(ARGV[b + 4]))
-    touched[revKey] = true
+    local firstOrder = true
+    if orderDedup ~= nil and orderDedup ~= '' then
+      local sep = string.find(orderDedup, string.char(31), 1, true)
+      if sep ~= nil then
+        local oset = string.sub(orderDedup, 1, sep - 1)
+        local omember = string.sub(orderDedup, sep + 1)
+        firstOrder = redis.call('SADD', oset, omember) == 1
+        if firstOrder then
+          redis.call('EXPIRE', oset, orderTtl)
+        end
+      end
+    end
+    if firstOrder then
+      redis.call('HINCRBY', hkey, revKey .. ':rev', tonumber(ARGV[b + 2]))
+      redis.call('HINCRBY', hkey, revKey .. ':ref', tonumber(ARGV[b + 3]))
+      redis.call('HINCRBY', hkey, revKey .. ':fail', tonumber(ARGV[b + 4]))
+      touched[revKey] = true
+    end
   end
 end
 local out = {}
@@ -108,11 +120,12 @@ func (w *Worker) commitRevenueDurable(ctx context.Context, acks []ackRef) error 
 		return nil
 	}
 	type item struct {
-		markerKey string
-		revKey    string
-		rev       uint64
-		ref       uint64
-		fail      uint64
+		markerKey  string
+		revKey     string
+		rev        uint64
+		ref        uint64
+		fail       uint64
+		orderDedup string
 	}
 	items := make([]item, 0, len(acks))
 	seen := make(map[string]struct{}, len(acks))
@@ -125,12 +138,17 @@ func (w *Worker) commitRevenueDurable(ctx context.Context, acks []ackRef) error 
 			continue
 		}
 		seen[key] = struct{}{}
+		orderDedup := ""
+		if ack.orderSet != "" && ack.orderKey != "" {
+			orderDedup = ack.orderSet + "\x1f" + ack.orderKey
+		}
 		items = append(items, item{
-			markerKey: revProgressSeenMarker(ack.stream, ack.id),
-			revKey:    ack.revKey,
-			rev:       ack.rev.revenue,
-			ref:       ack.rev.refunds,
-			fail:      ack.rev.failed,
+			markerKey:  revProgressSeenMarker(ack.stream, ack.id),
+			revKey:     ack.revKey,
+			rev:        ack.rev.revenue,
+			ref:        ack.rev.refunds,
+			fail:       ack.rev.failed,
+			orderDedup: orderDedup,
 		})
 	}
 	if len(items) == 0 {
@@ -140,16 +158,18 @@ func (w *Worker) commitRevenueDurable(ctx context.Context, acks []ackRef) error 
 	w.aggMu.Lock()
 	defer w.aggMu.Unlock()
 
-	argv := make([]any, 0, 4+len(items)*5)
+	argv := make([]any, 0, 5+len(items)*6)
 	argv = append(argv,
 		time.Now().Unix(), // version seed: floor above legacy wall-clock versions
 		w.revProgressSeenTTL.Milliseconds(),
 		aggDirtyRevenuePrefix,
+		int64(revProgressTTL/time.Second),
 		len(items),
 	)
 	for _, it := range items {
 		argv = append(argv, it.markerKey, it.revKey,
-			strconv.FormatUint(it.rev, 10), strconv.FormatUint(it.ref, 10), strconv.FormatUint(it.fail, 10))
+			strconv.FormatUint(it.rev, 10), strconv.FormatUint(it.ref, 10), strconv.FormatUint(it.fail, 10),
+			it.orderDedup)
 	}
 	res, err := w.rdb.Eval(ctx, commitRevenueScript, []string{w.revProgressSet, w.aggDirtySet}, argv...).Result()
 	if err != nil {

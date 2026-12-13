@@ -68,6 +68,11 @@ type ackRef struct {
 	// batch must not leave an additive aggregation delta behind for reclaim.
 	revKey string
 	rev    *revRow
+	// DATA-004 (D7/A6): orderSet/orderKey identify (game, env, order_id, status)
+	// for atomic order-level dedup inside commitRevenueScript, so a replayed
+	// order under a fresh Redis stream ID never double-counts revenue.
+	orderSet string
+	orderKey string
 }
 
 type Worker struct {

@@ -152,6 +152,14 @@ if [ "${SKIP_COMPOSE_UP:-0}" != "1" ]; then
     cleanup_down; exit 1
   fi
   ok "upgrade migration 013 (daily_users timezone) executes over existing tables"
+  # DATA-004 (D7): migration 014 rebuilds daily_revenue with order-level
+  # dedup and the paid/refunded/failed closed set (fresh path: no-op).
+  if ! docker exec -i "$CH_CONTAINER" clickhouse-client --multiquery \
+    < scripts/clickhouse/014_daily_revenue_order_dedup.sql; then
+    fail "upgrade migration 014"
+    cleanup_down; exit 1
+  fi
+  ok "upgrade migration 014 (daily_revenue order dedup) executes over existing tables"
 fi
 
 # --- 3. Build worker (or reuse a prebuilt binary via WORKER_BIN) ---

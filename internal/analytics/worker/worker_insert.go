@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	chdriver "github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	"github.com/cuihairu/croupier/internal/analytics/contract"
 	"github.com/google/uuid"
 )
 
@@ -191,6 +192,16 @@ func (w *Worker) appendPaymentRowLocked(ctx context.Context, msgID string, args 
 	if key, delta, ok := w.revenueDeltaFromPaymentArgsScoped(args); ok {
 		ref.revKey = key
 		ref.rev = delta
+		if len(args) >= 8 {
+			game, _ := args[1].(string)
+			env, _ := args[2].(string)
+			orderID, _ := args[4].(string)
+			status, _ := args[7].(string)
+			if canonical, valid := contract.NormalizePaymentStatus(status); valid && orderID != "" {
+				ref.orderSet = "analytics:rev:orders:" + game + ":" + env
+				ref.orderKey = orderID + "|" + canonical
+			}
+		}
 	}
 	w.paymentAcks = append(w.paymentAcks, ref)
 	if w.clickBatchSize > 0 && w.paymentBatchRows >= w.clickBatchSize {
