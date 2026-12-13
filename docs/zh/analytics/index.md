@@ -66,6 +66,17 @@ tag:
 - **支付状态闭集（D7）**：`paid`（旧拼写 `success` 在 ingest 归一）、`refunded`、`failed`；未知状态在 ingest 拒绝 `400`。金额为整数最小单位（`amount_cents`）+ 强制币种；退款记入退款事件自身的业务日。
 - **GORM 与 ClickHouse 统一读契约（D9）**：两套库**不自动同步**。Server REST 报表读关系镜像（`behavior_events`、`payments`）；仓库端点读 ClickHouse（`analytics.daily_users`、`analytics.minute_online`、`analytics.daily_revenue`）。每个 `OverviewResponse.sources[<group>]` 与 `Warehouse*Response.meta` 均声明 `source`、`authoritativeTable`、`authoritative`、`scope`、`timezone`、`approximation`（`exact`/`hll`）、`state`（`ok`/`no_data`/`unavailable`/`disabled`）与 `freshness`。启用 ClickHouse 时 overview `newUsers` 读权威 `analytics.daily_users`；未启用时回落 `players` CRUD 并显式标注 `authoritative: false` 与说明。空窗口仓库返回 `no_data` 而非伪造零值；跨 scope 查询参数由 `warehouseScope` 拒绝 `403`。
 
+### 统一核心指标查询（DATA-006）
+
+`GET /api/analytics/core-metrics` 以单一信封返回任一核心指标，Web、Mobile 与验收脚本读到同一组字段，不必关心数字来自关系库还是 ClickHouse。支持指标：`dau`、`new_users`（`analytics.daily_users`），`revenue`（`analytics.daily_revenue`，按币种），`online`（`analytics.minute_online`，HLL 近似），`retention`（`retention_cohorts`，逐窗口状态）。
+
+- **信封**：`metric`、`window{from,to,timezone,granularity}`、`dimensions[]`、`denominator{kind,description}`、`source{source,authoritativeTable,authoritative,scope,timezone,approximation,state,freshness,note}`、`state`、`reason`、`points[]`。每个点自带 `state`（留存点为 `computed`/`immature`/`unavailable`）。
+- **状态显式、绝不伪造零值**：`ok`（数字可信）、`no_data`（窗口内无聚合行——未采集或尚未刷盘）、`unavailable`（查询失败，`reason` 带错误）、`disabled`（未配置 `CLICKHOUSE_DSN`，查询直接跳过）。任何非 `ok` 状态下点集为空，看板无法把「无数据」误读为 0。这些「数据可得性」状态一律 HTTP 200；只有请求非法（400）与作用域越权（403）是非 2xx。
+- **作用域**：目标作用域永远取自已授权请求上下文（`X-Game-ID`/`X-Env`）。请求参数可以重复它，但不一致即 `403`；完全没有作用域则 `400`——绝不降级成全库跨游戏聚合。
+- **分母**：`dau`/`new_users` = `distinct_users`（按业务日；新增是首活跃日口径，绝非 `Player` 建档），`online` = 90 秒心跳窗内去重在线用户（HLL 近似，已申报），`retention` = `cohort_users`，`revenue` = `none`（金额合计，不是人均）。
+- **币种**：营收点按 `(date, currency)` 取键，`revenue`/`refunds`/`net` 均为整数最小货币单位；多币种窗口按币种分列返回，信封 note 明确声明不做任何汇率折算、也没有跨币种合计。
+- **新鲜度**：实际读到的最新桶（日级为业务日，在线为 RFC3339 分钟，留存为 cohort 起始日），管道停摆会表现为数据陈旧，而不是一条看起来健康的平线。
+
 ### 批次校验与重试语义
 
 - ingest 对整批先校验后发布（DATA-016）：任一条目非法返回 `400` 并携带 `details.index`，全批入队数为 0。

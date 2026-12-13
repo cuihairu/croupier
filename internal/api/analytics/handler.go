@@ -367,6 +367,25 @@ func (h *Handler) Retention(c *gin.Context) {
 	response.Success(c, resp)
 }
 
+// CoreMetrics handles GET /analytics/core-metrics (DATA-006): one unified
+// envelope per core metric. A malformed request or an unauthorized scope is a
+// 4xx; every data-availability outcome (ok / no_data / unavailable / disabled)
+// is a 200 carrying an explicit state and reason, so the UI can render the
+// difference instead of reading a fabricated zero.
+func (h *Handler) CoreMetrics(c *gin.Context) {
+	var req CoreMetricRequest
+	if err := bindAnalyticsRequest(c, &req); err != nil {
+		response.Error(c, err)
+		return
+	}
+	resp, err := h.service.CoreMetrics(c.Request.Context(), &req)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.Success(c, resp)
+}
+
 // RetentionRecompute handles POST /analytics/retention/recompute (DATA-005):
 // it runs one cohort-retention recompute pass and returns the scope/row counts.
 // 503 when the warehouse-backed recomputer is not wired.

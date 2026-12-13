@@ -101,6 +101,14 @@ func (s *Service) Retention(ctx context.Context, req *RetentionRequest) (*Retent
 	return retention(ctx, s.svcCtx, req)
 }
 
+// CoreMetrics answers one core metric through the unified DATA-006 envelope
+// (window, dimensions, denominator, source/freshness/approximation, state and
+// unavailable reason). Scope violations are refused; a disabled or failing
+// warehouse is reported as a state, never as a numeric zero.
+func (s *Service) CoreMetrics(ctx context.Context, req *CoreMetricRequest) (*CoreMetricResponse, error) {
+	return coreMetrics(ctx, s.svcCtx, req)
+}
+
 // RecomputeRetention triggers one DATA-005 cohort retention recompute pass on
 // demand (the same pass the periodic runner executes). It reports 503 when the
 // warehouse-backed recomputer is not wired, so an unconfigured deployment says

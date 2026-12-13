@@ -76,6 +76,9 @@ func registerAnalyticsRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 
 	// Overview module
 	g.GET("/overview", analyticsHandler.Overview)
+	// Unified core-metric contract (DATA-006): one envelope per metric with
+	// window/dimensions/denominator/source/freshness/state/unavailable reason.
+	g.GET("/core-metrics", analyticsHandler.CoreMetrics)
 	// Invocation analytics (audit_records aggregation)
 	g.GET("/invocations", analyticsHandler.InvocationsList)
 	g.GET("/invocations/trend", analyticsHandler.InvocationsTrend)
