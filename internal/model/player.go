@@ -12,8 +12,8 @@ type Player struct {
 	Email    string `gorm:"size:256;index"`
 	Phone    string `gorm:"size:32;index"`
 	GameID   string `gorm:"size:64;index:idx_player_game_status,priority:1;index:idx_player_username_game,priority:2;not null"`
-	Status   int    `gorm:"default:1;index:idx_player_game_status,priority:2"` // 1:active 0:banned 2:suspended
-	Balance  int64  `gorm:"default:0;index"`                                   // game currency
+	Status   int    `gorm:"default:1;index:idx_player_game_status,priority:2"` // 1:active 0:banned 2:suspended (local auxiliary only, ADR 0002 D2)
+	Balance  int64  `gorm:"default:0;index"`                                   // local demo/auxiliary balance, never game currency (ADR 0002 D2)
 	Level    int    `gorm:"default:1;index"`
 	VIP      int    `gorm:"column:vip;default:0;index"` // Column name explicitly set to 'vip'
 	Password string `gorm:"size:255"`                   // password hash

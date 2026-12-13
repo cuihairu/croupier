@@ -489,6 +489,13 @@ registry 内需要读写 model 定义的表时，定义包内匿名 row struct +
 
 registry 包新增持久化访问时检查：无 `internal/model` import；匿名 row struct 有 mirrors 注释；测试文件是 `package registry_test`。
 
+## Local Player Write Freeze (GAME-007 Phase A, ADR 0002 Proposed)
+
+ADR 0002 尚未 Accepted，不改表结构、不改迁移、不改运行时行为，但本地经济/封禁写路径已冻结新增依赖：
+
+- `PlayerModel.UpdateBalance / BanPlayer / SuspendPlayer / ActivatePlayer`（以及 `PlayerModel.Update` 写 `balance`/`status`）仅属本地演示/辅助态，**绝不**代表游戏货币或游戏封禁；真实发放/封禁必须走游戏函数与平台调用链。
+- 存量唯一调用方白名单为 `internal/api/player/service.go`；新增生产调用一律 review failure，由 `bash scripts/check_local_player_writes.sh` 拦截（自测 `scripts/check_local_player_writes_test.sh`，已挂 CI）。
+
 ## Operational Notes（CI 与线上速记）
 
 - **CI - Dashboard 失败先判形态**：jest 全量在慢机上是「15 分钟 step 超时」不是用例失败——日志尾部 `##[error]...has timed out after 15 minutes`、无失败用例名、每文件 10-17s。属环境性慢，`gh run rerun <id> --failed` 即过，勿当回归 bisect。真失败先 grep `✕|FAIL|Tests:`。

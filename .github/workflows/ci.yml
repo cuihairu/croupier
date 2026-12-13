@@ -99,6 +99,12 @@ jobs:
       - name: Context and panic hygiene guard regression test
         timeout-minutes: 5
         run: bash scripts/check_context_panic_hygiene_test.sh
+      - name: Local player write freeze guard (GAME-007 Phase A)
+        timeout-minutes: 5
+        run: bash scripts/check_local_player_writes.sh
+      - name: Local player write freeze guard regression test
+        timeout-minutes: 5
+        run: bash scripts/check_local_player_writes_test.sh
       - name: Normalize Go toolchain env
         timeout-minutes: 2
         shell: bash

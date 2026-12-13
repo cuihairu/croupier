@@ -73,6 +73,10 @@ func (m *PlayerModel) FindByUsername(ctx context.Context, username string, gameI
 }
 
 // Update updates a player
+//
+// Writing the "balance" or "status" keys is legacy local demo/auxiliary state
+// only (ADR 0002 Decision 2), never game currency or a game ban; new callers
+// are frozen by scripts/check_local_player_writes.sh.
 func (m *PlayerModel) Update(ctx context.Context, id uint, updates map[string]interface{}) error {
 	return dbctx.Resolve(ctx, m.db).WithContext(ctx).Model(&Player{}).Where("id = ?", id).Updates(updates).Error
 }
@@ -162,6 +166,11 @@ func (m *PlayerModel) UpdatePassword(ctx context.Context, id uint, newPassword s
 }
 
 // UpdateBalance updates a player's balance
+//
+// Deprecated: local demo/auxiliary account state only (ADR 0002 Decision 2);
+// Balance never represents game currency. Real grants go through game
+// functions with durable operation credentials. New callers are frozen by
+// scripts/check_local_player_writes.sh pending GAME-007 sign-off.
 func (m *PlayerModel) UpdateBalance(ctx context.Context, id uint, amount int64, reason string) (*Player, error) {
 	var player Player
 	err := dbctx.Resolve(ctx, m.db).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -191,6 +200,10 @@ func (m *PlayerModel) UpdateBalance(ctx context.Context, id uint, amount int64, 
 }
 
 // BanPlayer bans a player
+//
+// Deprecated: local demo/auxiliary status only (ADR 0002 Decision 2); Status
+// never represents a game ban. Real bans go through game-authority functions.
+// New callers are frozen by scripts/check_local_player_writes.sh.
 func (m *PlayerModel) BanPlayer(ctx context.Context, id uint) error {
 	return dbctx.Resolve(ctx, m.db).WithContext(ctx).
 		Model(&Player{}).
@@ -199,6 +212,9 @@ func (m *PlayerModel) BanPlayer(ctx context.Context, id uint) error {
 }
 
 // SuspendPlayer suspends a player
+//
+// Deprecated: local demo/auxiliary status only (ADR 0002 Decision 2); not a
+// game-side suspension. Frozen by scripts/check_local_player_writes.sh.
 func (m *PlayerModel) SuspendPlayer(ctx context.Context, id uint) error {
 	return dbctx.Resolve(ctx, m.db).WithContext(ctx).
 		Model(&Player{}).
@@ -207,6 +223,9 @@ func (m *PlayerModel) SuspendPlayer(ctx context.Context, id uint) error {
 }
 
 // ActivatePlayer activates a player
+//
+// Deprecated: local demo/auxiliary status only (ADR 0002 Decision 2); not a
+// game-side unban. Frozen by scripts/check_local_player_writes.sh.
 func (m *PlayerModel) ActivatePlayer(ctx context.Context, id uint) error {
 	return dbctx.Resolve(ctx, m.db).WithContext(ctx).
 		Model(&Player{}).
