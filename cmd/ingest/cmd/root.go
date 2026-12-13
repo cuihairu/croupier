@@ -24,6 +24,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cuihairu/croupier/internal/analytics/contract"
 	"github.com/cuihairu/croupier/internal/analytics/mq"
 	redis "github.com/redis/go-redis/v9"
 	"github.com/spf13/cobra"
@@ -731,6 +732,13 @@ func validateEventPayload(evt map[string]any, headerGame string) error {
 	if headerGame != "" && mapString(evt, "game_id") != headerGame {
 		return fmt.Errorf("game_id mismatch")
 	}
+	// DATA-002 (D2): canonicalize OTel aliases at the ingest boundary so raw
+	// rows and worker aggregation share one event vocabulary.
+	canonical := contract.NormalizeEvent(mapString(evt, "event"))
+	if canonical == "" {
+		return fmt.Errorf("missing event")
+	}
+	evt["event"] = canonical
 	return nil
 }
 
@@ -744,6 +752,14 @@ func validatePaymentPayload(pay map[string]any, headerGame string) error {
 	if headerGame != "" && mapString(pay, "game_id") != headerGame {
 		return fmt.Errorf("game_id mismatch")
 	}
+	// DATA-002 (D7): payment status closed set (paid/refunded/failed; the
+	// legacy "success" spelling normalizes to "paid"). Unknown states are
+	// refused at the boundary instead of silently dropped downstream.
+	canonicalStatus, ok := contract.NormalizePaymentStatus(mapString(pay, "status"))
+	if !ok {
+		return fmt.Errorf("invalid status %q", mapString(pay, "status"))
+	}
+	pay["status"] = canonicalStatus
 	// DATA-018: amounts accept only positive integers within the uint64
 	// range (json.Number parsed digit-for-digit under UseNumber decoding);
 	// fractional values, negatives and out-of-range values are rejected.

@@ -12,6 +12,7 @@ import (
 
 	clickhouse "github.com/ClickHouse/clickhouse-go/v2"
 	chdriver "github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	"github.com/cuihairu/croupier/internal/analytics/contract"
 	redis "github.com/redis/go-redis/v9"
 )
 
@@ -139,6 +140,14 @@ type Worker struct {
 	// dead letter handling
 	deadEventsStream   string
 	deadPaymentsStream string
+	// DATA-002 (D4): per-(game,env) business timezone overrides ("game/env" or
+	// "game/*" -> IANA name) and the scope fallback (default UTC). Storage
+	// stays UTC; daily HLL buckets and daily_users rows use business-local days.
+	businessTZ map[string]string
+	defaultTZ  string
+	// DATA-002 (D3): guards one-time bootstrap of the Redis first-seen
+	// watermark set from ClickHouse before SAdd decides new_users.
+	seenInitMu sync.Mutex
 }
 
 func NewWorker() (*Worker, error) {
@@ -218,6 +227,8 @@ func NewWorker() (*Worker, error) {
 		revProgressSeenTTL: revProgressSeenDefaultTTL,
 		deadEventsStream:   deadEvents,
 		deadPaymentsStream: deadPayments,
+		businessTZ:         parseBusinessTimezones(os.Getenv("ANALYTICS_BUSINESS_TIMEZONES")),
+		defaultTZ:          envOrDefault("ANALYTICS_DEFAULT_TIMEZONE", contract.DefaultTimezone),
 	}, nil
 }
 
@@ -288,6 +299,9 @@ func (w *Worker) ensureGroups(ctx context.Context) {
 	// next flush writes the owed totals after a crash between payment
 	// Send+XACK and the daily_revenue insert.
 	w.restoreAggRevenue(ctx)
+	// DATA-002 (D3): seed the durable first-seen watermark sets from
+	// ClickHouse once per scope before live SAdd decisions begin.
+	w.bootstrapSeenWatermarks(ctx)
 }
 
 // groupExists reports whether the consumer group already exists on the

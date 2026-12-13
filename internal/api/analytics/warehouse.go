@@ -11,6 +11,7 @@ import (
 
 	clickhouse "github.com/ClickHouse/clickhouse-go/v2"
 	chdriver "github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	"github.com/cuihairu/croupier/internal/analytics/contract"
 	"github.com/cuihairu/croupier/internal/common/errorx"
 	"github.com/cuihairu/croupier/internal/svc"
 )
@@ -102,10 +103,12 @@ type WarehouseDAUPoint struct {
 	Env      string `json:"env,omitempty"`
 	DAU      uint64 `json:"dau"`
 	NewUsers uint64 `json:"newUsers"`
+	Timezone string `json:"timezone,omitempty"`
 }
 
 type WarehouseDAUResponse struct {
 	Points []WarehouseDAUPoint `json:"points"`
+	Meta   MetricSourceMeta    `json:"meta"`
 }
 
 type WarehouseOnlineRequest struct {
@@ -121,6 +124,7 @@ type WarehouseOnlinePoint struct {
 
 type WarehouseOnlineResponse struct {
 	Points []WarehouseOnlinePoint `json:"points"`
+	Meta   MetricSourceMeta       `json:"meta"`
 }
 
 type WarehouseRevenueRequest struct {
@@ -144,6 +148,7 @@ type WarehouseRevenuePoint struct {
 
 type WarehouseRevenueResponse struct {
 	Points []WarehouseRevenuePoint `json:"points"`
+	Meta   MetricSourceMeta        `json:"meta"`
 }
 
 // ---------------------------------------------------------------------------
@@ -159,7 +164,7 @@ func (s *Service) WarehouseDAU(ctx context.Context, req *WarehouseDAURequest) (*
 		return nil, err
 	}
 	rows, err := warehouseQuery(ctx, fmt.Sprintf(
-		"SELECT d, game_id, env, dau, new_users FROM analytics.daily_users FINAL WHERE d >= ?%s ORDER BY d",
+		"SELECT d, game_id, env, dau, new_users, timezone FROM analytics.daily_users FINAL WHERE d >= ?%s ORDER BY d",
 		warehouseScopeSuffix(gameID, env),
 	), append([]any{since}, warehouseScopeArgs(gameID, env)...)...)
 	if err != nil {
@@ -168,21 +173,29 @@ func (s *Service) WarehouseDAU(ctx context.Context, req *WarehouseDAURequest) (*
 	defer func() { _ = rows.Close() }()
 
 	points := []WarehouseDAUPoint{}
+	tz := resolveBusinessTimezone(gameID, env)
 	for rows.Next() {
 		var d time.Time
 		var gameID, env string
 		var dau, newUsers uint64
-		if err := rows.Scan(&d, &gameID, &env, &dau, &newUsers); err != nil {
+		var rowTZ string
+		if err := rows.Scan(&d, &gameID, &env, &dau, &newUsers, &rowTZ); err != nil {
 			return nil, fmt.Errorf("%w: scan daily_users: %v", errWarehouseQuery, err)
 		}
+		if rowTZ != "" {
+			tz = rowTZ
+		}
 		points = append(points, WarehouseDAUPoint{
-			Date: d.Format("2006-01-02"), GameId: gameID, Env: env, DAU: dau, NewUsers: newUsers,
+			Date: d.Format("2006-01-02"), GameId: gameID, Env: env, DAU: dau, NewUsers: newUsers, Timezone: rowTZ,
 		})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("%w: iterate daily_users: %v", errWarehouseQuery, err)
 	}
-	return &WarehouseDAUResponse{Points: points}, nil
+	return &WarehouseDAUResponse{
+		Points: points,
+		Meta:   warehouseMeta("analytics.daily_users", contract.ApproxHLL, gameID+"/"+env, tz, len(points)),
+	}, nil
 }
 
 func (s *Service) WarehouseOnline(ctx context.Context, req *WarehouseOnlineRequest) (*WarehouseOnlineResponse, error) {
@@ -217,7 +230,10 @@ func (s *Service) WarehouseOnline(ctx context.Context, req *WarehouseOnlineReque
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("%w: iterate minute_online: %v", errWarehouseQuery, err)
 	}
-	return &WarehouseOnlineResponse{Points: points}, nil
+	return &WarehouseOnlineResponse{
+		Points: points,
+		Meta:   warehouseMeta("analytics.minute_online", contract.ApproxHLL, gameID+"/"+env, "UTC", len(points)),
+	}, nil
 }
 
 func (s *Service) WarehouseRevenue(ctx context.Context, req *WarehouseRevenueRequest) (*WarehouseRevenueResponse, error) {
@@ -253,7 +269,10 @@ func (s *Service) WarehouseRevenue(ctx context.Context, req *WarehouseRevenueReq
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("%w: iterate daily_revenue: %v", errWarehouseQuery, err)
 	}
-	return &WarehouseRevenueResponse{Points: points}, nil
+	return &WarehouseRevenueResponse{
+		Points: points,
+		Meta:   warehouseMeta("analytics.daily_revenue", contract.ApproxExact, gameID+"/"+env, resolveBusinessTimezone(gameID, env), len(points)),
+	}, nil
 }
 
 // ---------------------------------------------------------------------------

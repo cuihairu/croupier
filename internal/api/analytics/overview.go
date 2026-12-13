@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/cuihairu/croupier/internal/analytics/contract"
 	extensioninstallation "github.com/cuihairu/croupier/internal/core/extension/installation"
 	"github.com/cuihairu/croupier/internal/helper"
 	"github.com/cuihairu/croupier/internal/model"
@@ -81,8 +82,55 @@ func overview(ctx context.Context, svcCtx *svc.ServiceContext, req *OverviewRequ
 	if activeUsers, err = svcCtx.BehaviorModel.CountDistinctUsers(ctx, gameID, env, start, end); err != nil {
 		return nil, err
 	}
-	if newUsers, err = svcCtx.PlayerModel.CountNewPlayers(ctx, gameID, start, end); err != nil {
-		return nil, err
+	scopeKey := gameID + "/" + env
+	bizTZ := resolveBusinessTimezone(gameID, env)
+	// DATA-002 (D3/D9): game new_users is authoritative only from the
+	// first-active-day warehouse aggregate. Without ClickHouse, the legacy
+	// platform Player CRUD count is kept for compatibility but explicitly
+	// flagged non-authoritative instead of silently passing as game new users.
+	newUsersSource := MetricSourceMeta{
+		Source:             contract.SourcePlayerReg,
+		AuthoritativeTable: "players",
+		Authoritative:      false,
+		Scope:              scopeKey,
+		Timezone:           bizTZ,
+		Approximation:      contract.ApproxExact,
+		State:              contract.StateOK,
+		Note:               "platform Player CRUD proxy; not authoritative game first-active-day (D3), enable ClickHouse warehouse for authoritative new_users",
+	}
+	if _, whErr := warehouseConnect(); whErr == nil {
+		if whRows, qErr := warehouseQuery(ctx,
+			"SELECT sum(new_users), max(d) FROM analytics.daily_users FINAL WHERE d >= ? AND d < ? AND game_id = ? AND env = ?",
+			start.UTC().Truncate(24*time.Hour), end.UTC().Truncate(24*time.Hour).AddDate(0, 0, 1), gameID, env); qErr == nil {
+			var whNew uint64
+			var whMaxDay time.Time
+			if whRows.Next() {
+				if scanErr := whRows.Scan(&whNew, &whMaxDay); scanErr == nil {
+					newUsers = int64(whNew)
+					newUsersSource = MetricSourceMeta{
+						Source:             contract.SourceClickHouse,
+						AuthoritativeTable: "analytics.daily_users",
+						Authoritative:      true,
+						Scope:              scopeKey,
+						Timezone:           bizTZ,
+						Approximation:      contract.ApproxHLL,
+						State:              contract.StateOK,
+					}
+					if !whMaxDay.IsZero() {
+						newUsersSource.Freshness = whMaxDay.UTC().Format("2006-01-02")
+					}
+				}
+			}
+			_ = whRows.Close()
+		}
+	}
+	if newUsersSource.Authoritative == false {
+		if newUsers, err = svcCtx.PlayerModel.CountNewPlayers(ctx, gameID, start, end); err != nil {
+			return nil, err
+		}
+		if newUsers == 0 {
+			newUsersSource.State = contract.StateNoData
+		}
 	}
 
 	revenueAgg, err := svcCtx.PaymentsModel.AggregateRevenue(ctx, gameID, env, start, end)
@@ -153,6 +201,28 @@ func overview(ctx context.Context, svcCtx *svc.ServiceContext, req *OverviewRequ
 		},
 		Trends:     trends,
 		PeakOnline: peakOnline,
+		Sources: map[string]MetricSourceMeta{
+			"activity": {
+				Source:             contract.SourceRelational,
+				AuthoritativeTable: "behavior_events",
+				Authoritative:      false,
+				Scope:              scopeKey,
+				Timezone:           bizTZ,
+				Approximation:      contract.ApproxExact,
+				State:              map[bool]string{true: contract.StateOK, false: contract.StateNoData}[dau > 0 || activeUsers > 0],
+				Note:               "Server relational mirror; no automatic sync with ClickHouse warehouse",
+			},
+			"newUsers": newUsersSource,
+			"payments": {
+				Source:             contract.SourceRelational,
+				AuthoritativeTable: "payments",
+				Authoritative:      true,
+				Scope:              scopeKey,
+				Timezone:           bizTZ,
+				Approximation:      contract.ApproxExact,
+				State:              map[bool]string{true: contract.StateOK, false: contract.StateNoData}[revenueAgg.Payers > 0 || revenueAgg.Revenue > 0],
+			},
+		},
 	}, nil
 }
 

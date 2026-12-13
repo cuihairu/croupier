@@ -8,6 +8,8 @@ import (
 	"time"
 
 	redis "github.com/redis/go-redis/v9"
+
+	"github.com/cuihairu/croupier/internal/analytics/contract"
 )
 
 // Marker prefixes tag the durable aggregate bookkeeping set members so a
@@ -130,14 +132,12 @@ func (w *Worker) restoreAggDirty(ctx context.Context) {
 }
 
 // aggEventVariants maps a bucket kind to the raw event name spellings whose
-// users count toward it: touchAgg counts an event under its canonical name
-// (login/session_start/...), but the raw events table stores whatever the
-// producer (or the OTel bridge, dotted names) emitted. The rebuild query
-// must match both or it undercounts bridged traffic.
+// users count toward it (DATA-002: single source of truth in
+// internal/analytics/contract, covering both canonical names and OTel dotted
+// aliases emitted by the telemetry bridge).
 var aggEventVariants = map[string][]string{
-	"online": {"heartbeat", "session_start", "session.start"},
-	"dau":    {"login", "session_start", "user.login", "session.start"},
-	"new":    {"register", "first_active", "user.register"},
+	"online": contract.OnlineEventVariants(),
+	"dau":    contract.PlayerEventVariants(),
 }
 
 // aggHLLBucket describes one HLL bucket: its key, and the raw-event window
@@ -159,7 +159,7 @@ type aggHLLBucket struct {
 // renders them with ':' separators), so such buckets are simply not
 // rebuildable — the rebuild is skipped and the flush marker is still cleared
 // after a normal flush.
-func parseAggHLLKey(key string) (aggHLLBucket, bool) {
+func parseAggHLLKey(key string, loc *time.Location) (aggHLLBucket, bool) {
 	parts := strings.Split(key, ":")
 	if len(parts) != 5 || parts[0] != "hll" {
 		return aggHLLBucket{}, false
@@ -176,12 +176,14 @@ func parseAggHLLKey(key string) (aggHLLBucket, bool) {
 		bucket.to = bucket.from.Add(time.Minute)
 		return bucket, true
 	case "dau", "new":
-		t, err := time.Parse("2006-01-02", id)
+		// DATA-002 (D4): the day segment is a business-local calendar date;
+		// rebuild over its exact UTC instant range (DST-safe).
+		from, to, err := contract.DayBoundsUTC(id, loc)
 		if err != nil {
 			return aggHLLBucket{}, false
 		}
-		bucket.from = t.UTC()
-		bucket.to = bucket.from.Add(24 * time.Hour)
+		bucket.from = from
+		bucket.to = to
 		return bucket, true
 	}
 	return aggHLLBucket{}, false
@@ -195,7 +197,17 @@ func parseAggHLLKey(key string) (aggHLLBucket, bool) {
 // then writes a truthful 0 (PFCount of a missing key) and clears the
 // rebuild marker.
 func (w *Worker) rebuildHLL(ctx context.Context, b aggHLLBucket, ttl time.Duration) error {
-	uids, err := w.queryDistinctUsers(ctx, b.game, b.env, b.from, b.to, aggEventVariants[b.kind])
+	var (
+		uids []string
+		err  error
+	)
+	if b.kind == "new" {
+		// DATA-002 (D3): exact first-ever active day from raw events — a
+		// user's earliest event in this scope falls inside [from, to).
+		uids, err = w.queryFirstSeenUsers(ctx, b.game, b.env, b.from, b.to)
+	} else {
+		uids, err = w.queryDistinctUsers(ctx, b.game, b.env, b.from, b.to, aggEventVariants[b.kind])
+	}
 	if err != nil {
 		return err
 	}
@@ -206,6 +218,12 @@ func (w *Worker) rebuildHLL(ctx context.Context, b aggHLLBucket, ttl time.Durati
 	for i, u := range uids {
 		members[i] = u
 	}
+	if b.kind == "new" {
+		// Heal the durable first-seen watermark set alongside the day HLL.
+		if err := w.rdb.SAdd(ctx, seenWatermarkKey(b.game, b.env), members...).Err(); err != nil {
+			slog.Warn("first-seen watermark heal failed", "err", err)
+		}
+	}
 	if err := w.agg().PFAdd(ctx, b.key, members...).Err(); err != nil {
 		return err
 	}
@@ -215,16 +233,31 @@ func (w *Worker) rebuildHLL(ctx context.Context, b aggHLLBucket, ttl time.Durati
 // queryDistinctUsers returns the distinct user_ids in the raw events table
 // for a game/env window and event set. The IN list is built from
 // aggEventVariants (fixed strings), never from the key, so no user input
-// reaches the query text.
+// reaches the query text. Empty user_ids are excluded (D1).
 func (w *Worker) queryDistinctUsers(ctx context.Context, game, env string, from, to time.Time, events []string) ([]string, error) {
 	in := strings.TrimSuffix(strings.Repeat("?,", len(events)), ",")
-	q := fmt.Sprintf("SELECT DISTINCT user_id FROM analytics.events WHERE game_id = ? AND env = ? AND event_time >= ? AND event_time < ? AND event IN (%s)", in)
+	q := fmt.Sprintf("SELECT DISTINCT user_id FROM analytics.events WHERE game_id = ? AND env = ? AND event_time >= ? AND event_time < ? AND user_id != '' AND event IN (%s)", in)
 	args := []any{game, env, from, to}
 	for _, e := range events {
 		args = append(args, e)
 	}
 	var uids []string
 	if err := w.ch.Select(ctx, &uids, q, args...); err != nil {
+		return nil, err
+	}
+	return uids, nil
+}
+
+// queryFirstSeenUsers returns users whose earliest event in (game, env)
+// falls inside [from, to) (D3). The WHERE clause intentionally has no lower
+// time bound so earlier activity suppresses false "new" classifications.
+func (w *Worker) queryFirstSeenUsers(ctx context.Context, game, env string, from, to time.Time) ([]string, error) {
+	q := `SELECT user_id FROM analytics.events
+WHERE game_id = ? AND env = ? AND event_time < ? AND user_id != ''
+GROUP BY user_id
+HAVING min(event_time) >= ? AND min(event_time) < ?`
+	var uids []string
+	if err := w.ch.Select(ctx, &uids, q, game, env, to, from, to); err != nil {
 		return nil, err
 	}
 	return uids, nil
@@ -238,7 +271,12 @@ func (w *Worker) ensureHLL(ctx context.Context, key, marker string, ttl time.Dur
 	if !w.isAggRebuild(ctx, marker) {
 		return nil
 	}
-	bucket, ok := parseAggHLLKey(key)
+	parts := strings.Split(key, ":")
+	if len(parts) != 5 {
+		w.clearAggRebuild(ctx, marker)
+		return nil
+	}
+	bucket, ok := parseAggHLLKey(key, w.locationFor(parts[2], parts[3]))
 	if !ok {
 		// Unparseable key: cannot rebuild. Drop the rebuild marker so the
 		// flush is not retried forever on a malformed bucket.

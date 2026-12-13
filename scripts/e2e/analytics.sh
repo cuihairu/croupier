@@ -144,6 +144,14 @@ if [ "${SKIP_COMPOSE_UP:-0}" != "1" ]; then
     cleanup_down; exit 1
   fi
   ok "upgrade migration 012 (daily_revenue currency) executes over existing tables"
+  # DATA-002 (D4): migration 013 adds the daily_users.timezone column after
+  # 011's rebuild restored the pre-timezone shape (existing rows default UTC).
+  if ! docker exec -i "$CH_CONTAINER" clickhouse-client --multiquery \
+    < scripts/clickhouse/013_daily_users_timezone.sql; then
+    fail "upgrade migration 013"
+    cleanup_down; exit 1
+  fi
+  ok "upgrade migration 013 (daily_users timezone) executes over existing tables"
 fi
 
 # --- 3. Build worker (or reuse a prebuilt binary via WORKER_BIN) ---

@@ -2,10 +2,13 @@ package worker
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"strings"
 	"time"
+
+	"github.com/cuihairu/croupier/internal/analytics/contract"
 )
 
 type revRow struct {
@@ -20,28 +23,95 @@ type revRow struct {
 	version uint64
 }
 
-// otelEventAliases maps the dotted OTel semantic event names emitted by the
-// telemetry bridge (session.start, user.login, ...) onto the underscore
-// names the aggregation matcher understands. Bridge-side naming follows
-// OTel conventions; the worker stays the contract owner for aggregation.
-var otelEventAliases = map[string]string{
-	"session.start": "session_start",
-	"session.end":   "session_end",
-	"user.login":    "login",
-	"user.register": "register",
+func normalizeAggEvent(raw string) string {
+	return contract.NormalizeEvent(raw)
 }
 
-func normalizeAggEvent(raw string) string {
-	evt := strings.ToLower(strings.TrimSpace(raw))
-	if canonical, ok := otelEventAliases[evt]; ok {
-		return canonical
+// parseBusinessTimezones parses ANALYTICS_BUSINESS_TIMEZONES (a JSON object
+// mapping "game/env" or "game/*" to an IANA timezone name).
+func parseBusinessTimezones(raw string) map[string]string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
 	}
-	return evt
+	var out map[string]string
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		slog.Warn("invalid ANALYTICS_BUSINESS_TIMEZONES JSON; using default timezone", "err", err)
+		return nil
+	}
+	return out
+}
+
+// locationFor resolves the D4 business timezone for (game, env), falling back
+// to the worker default and finally UTC.
+func (w *Worker) locationFor(game, env string) *time.Location {
+	for _, key := range []string{game + "/" + env, game + "/*"} {
+		if tz, ok := w.businessTZ[key]; ok && strings.TrimSpace(tz) != "" {
+			if loc, err := contract.ResolveLocation(tz); err == nil {
+				return loc
+			}
+			slog.Warn("invalid business timezone override; falling back", "scope", key, "timezone", tz)
+		}
+	}
+	if loc, err := contract.ResolveLocation(w.defaultTZ); err == nil {
+		return loc
+	}
+	return time.UTC
+}
+
+func seenWatermarkKey(game, env string) string {
+	return fmt.Sprintf("analytics:seen:%s:%s", game, env)
+}
+
+func seenWatermarkInitKey(game, env string) string {
+	return fmt.Sprintf("analytics:seen:init:%s:%s", game, env)
+}
+
+// bootstrapSeenWatermarks seeds the durable Redis first-seen set (D3) from
+// ClickHouse once per (game, env) at worker startup so a user whose first
+// event predates this worker is not miscounted as new. Bootstrap failure is
+// non-fatal: live SAdd still records new activity, and the new-users HLL
+// rebuild derives exact first-seen days from the raw events table.
+func (w *Worker) bootstrapSeenWatermarks(ctx context.Context) {
+	var scopes []string
+	if err := w.ch.Select(ctx, &scopes,
+		"SELECT DISTINCT concat(game_id, '|', env) FROM analytics.events WHERE event_time >= ? AND event_time < ?",
+		time.Now().UTC().Add(-190*24*time.Hour), time.Now().UTC().Add(time.Minute)); err != nil {
+		slog.Warn("first-seen scope discovery failed; continuing with live sets", "err", err)
+		return
+	}
+	for _, scope := range scopes {
+		game, env, ok := strings.Cut(scope, "|")
+		if !ok || game == "" || env == "" {
+			continue
+		}
+		if w.rdb.Exists(ctx, seenWatermarkInitKey(game, env)).Val() > 0 {
+			continue
+		}
+		var uids []string
+		if err := w.ch.Select(ctx, &uids,
+			"SELECT DISTINCT user_id FROM analytics.events WHERE game_id = ? AND env = ? AND user_id != ''",
+			game, env); err != nil {
+			slog.Warn("first-seen watermark bootstrap failed", "game", game, "env", env, "err", err)
+			continue
+		}
+		if len(uids) > 0 {
+			members := make([]interface{}, len(uids))
+			for i, u := range uids {
+				members[i] = u
+			}
+			if err := w.rdb.SAdd(ctx, seenWatermarkKey(game, env), members...).Err(); err != nil {
+				slog.Warn("first-seen watermark seed failed", "game", game, "env", env, "err", err)
+				continue
+			}
+		}
+		if err := w.rdb.Set(ctx, seenWatermarkInitKey(game, env), "1", 0).Err(); err != nil {
+			slog.Warn("first-seen watermark init marker failed", "err", err)
+		}
+	}
 }
 
 func (w *Worker) touchAgg(ctx context.Context, m map[string]any) {
-	w.aggMu.Lock()
-	defer w.aggMu.Unlock()
 	// DATA-054: the aggregation side uses the same parser as the detail
 	// insert (normalizeTimestamp). The previous inline RFC3339-only parse
 	// with a time.Now() fallback put epoch-ts and old events into the
@@ -56,19 +126,51 @@ func (w *Worker) touchAgg(ctx context.Context, m map[string]any) {
 		// the rebuild-from-raw invariant.
 		return
 	}
-	// Always normalize buckets to UTC: the flush side parses the wall-clock strings in the
-	// hll key with time.Parse assuming UTC. If we rendered keys here using the event's own
-	// offset (or a local-timezone fallback), the two sides would be off by a timezone offset
-	// on non-UTC deployments, t.Before(nowMin) would never hold, and minute_online would
-	// never be flushed on CST servers (same family as the 993cb65 audit time-window issue:
-	// write/parse timezones must match).
+	// Always normalize minute buckets to UTC: the flush side parses the
+	// wall-clock strings in the hll key with time.Parse assuming UTC.
 	t = t.UTC()
 	game := asString(m, "game_id")
 	env := asString(m, "env")
-	uid := asString(m, "user_id")
+	if game == "" || env == "" {
+		return
+	}
+	uid := strings.TrimSpace(asString(m, "user_id"))
 	evt := normalizeAggEvent(asString(m, "event"))
+	isOnline := contract.IsOnlineEvent(evt)
+	isPlayer := contract.IsPlayerEvent(evt)
+	// DATA-002 (D1/D9): events without a resolvable account-level user_id are
+	// excluded from activity/online metrics and counted under data health.
+	if uid == "" {
+		if isPlayer || isOnline {
+			healthKey := fmt.Sprintf("analytics:health:missing_user_id:%s:%s", game, env)
+			if err := w.rdb.HIncrBy(ctx, healthKey, "count", 1).Err(); err != nil {
+				slog.Warn("missing user_id health counter failed", "err", err)
+			}
+		}
+		return
+	}
+	if !isOnline && !isPlayer {
+		return
+	}
+
+	loc := w.locationFor(game, env)
+	day := contract.BusinessDay(t, loc)
+	seenAdded := false
+	if isPlayer {
+		// DATA-002 (D3): first-ever active user in this (game, env) scope.
+		// The durable Redis set is seeded from ClickHouse at worker startup
+		// (ensureGroups) and healed on rebuild — never queried on the hot path.
+		added, err := w.rdb.SAdd(ctx, seenWatermarkKey(game, env), uid).Result()
+		if err != nil {
+			slog.Warn("first-seen watermark SAdd failed", "err", err)
+		}
+		seenAdded = added > 0
+	}
+
+	w.aggMu.Lock()
+	defer w.aggMu.Unlock()
 	// minute online (heartbeat or session_start)
-	if evt == "heartbeat" || evt == "session_start" {
+	if isOnline {
 		min := t.Truncate(time.Minute)
 		k := fmt.Sprintf("hll:online:%s:%s:%s", game, env, min.Format("200601021504"))
 		// DATA-020: the flush marker is durable, so a kill after the raw
@@ -84,9 +186,8 @@ func (w *Worker) touchAgg(ctx context.Context, m map[string]any) {
 		}
 		w.touchedMinutes[k] = struct{}{}
 	}
-	// DAU
-	if evt == "login" || evt == "session_start" {
-		day := t.Format("2006-01-02")
+	// DAU (D2: any allowlisted player event, bucketed by D4 business day)
+	if isPlayer {
 		k := fmt.Sprintf("hll:dau:%s:%s:%s", game, env, day)
 		dk := fmt.Sprintf("%s|%s|%s", day, game, env)
 		w.markAggDirty(ctx, aggDirtyDayPrefix+dk)
@@ -98,9 +199,8 @@ func (w *Worker) touchAgg(ctx context.Context, m map[string]any) {
 		}
 		w.touchedDays[dk] = struct{}{}
 	}
-	// new users
-	if evt == "register" || evt == "first_active" {
-		day := t.Format("2006-01-02")
+	// new users (D3: first-ever active day in scope)
+	if seenAdded {
 		k := fmt.Sprintf("hll:new:%s:%s:%s", game, env, day)
 		dk := fmt.Sprintf("%s|%s|%s", day, game, env)
 		w.markAggDirty(ctx, aggDirtyDayPrefix+dk)
@@ -256,13 +356,14 @@ func (w *Worker) flush(ctx context.Context) error {
 		}
 		d, _ := time.Parse("2006-01-02", day)
 		ver := uint64(time.Now().Unix())
-		batch, err := w.ch.PrepareBatch(ctx, "INSERT INTO analytics.daily_users (d, game_id, env, dau, new_users, version)")
+		tzName := w.locationFor(game, env).String()
+		batch, err := w.ch.PrepareBatch(ctx, "INSERT INTO analytics.daily_users (d, game_id, env, dau, new_users, timezone, version)")
 		if err != nil {
 			slog.Warn("ch daily_users", "err", err)
 			w.remergeTouchedDay(dk)
 			continue
 		}
-		if err := batch.Append(d, game, env, uint64(max0(dau)), uint64(max0(neu)), ver); err != nil {
+		if err := batch.Append(d, game, env, uint64(max0(dau)), uint64(max0(neu)), tzName, ver); err != nil {
 			slog.Warn("daily_users append", "err", err)
 			w.remergeTouchedDay(dk)
 			continue

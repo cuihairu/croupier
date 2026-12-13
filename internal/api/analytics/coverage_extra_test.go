@@ -121,7 +121,7 @@ func TestInvocationTimeWindowDefaultsToHourly(t *testing.T) {
 
 func TestWarehouseHandlersReturnPoints(t *testing.T) {
 	conn := &fakeConn{rows: [][]any{
-		{time.Date(2026, 8, 20, 0, 0, 0, 0, time.UTC), "game-a", "prod", uint64(11), uint64(3)},
+		{time.Date(2026, 8, 20, 0, 0, 0, 0, time.UTC), "game-a", "prod", uint64(11), uint64(3), "UTC"},
 	}}
 	withFakeConn(t, conn)
 	handler := NewHandler(NewService(nil), config.SSEConfig{})

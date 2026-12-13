@@ -55,6 +55,17 @@ tag:
 
 上图不画出未接通的能力：MQ 工厂另有 Kafka/noop 发布选项（`internal/analytics/mq/factory.go`），当前 worker 消费 Redis，不能把 Kafka 画成同一条已接通链路。专业分析集成和核心指标链路参见 [范围与交付计划](./core-and-external)。
 
+### 核心指标口径与事件契约（DATA-001 已批准 / DATA-002）
+
+定义 D1–D9 已于 2026-12-14 经 owner 批准（[评审记录](../design/builtin-metrics-definitions-review.md)）。`internal/analytics/contract` 是 ingest、worker 与查询 API 共享的唯一代码契约源：
+
+- **身份与作用域（D1）**：`user_id` 为账号级 Player ID，强制 `(game_id, env)` 作用域；角色/区服仅作维度。`user_id` 为空的事件不进入 DAU/在线 HLL，并累加 Redis 数据健康计数 `analytics:health:missing_user_id:<game>:<env>`。
+- **显式事件映射（D2/D5）**：OTel 点号别名（`user.login` → `login`、`session.start` → `session_start`、`user.register` → `register`）在 ingest 与 worker 双侧归一。DAU 统计显式玩家事件白名单（`login`、`register`、`session_start`、`heartbeat`、`first_active`、`level_up`、`stage_complete`、`quest_start`、`quest_complete`、`item_gain`、`item_consume`、`activity_join`、`activity_reward`、`mail_claim`、`social_interact`）；系统事件（`server_heartbeat`、`config_sync`、`worker_flush` 等）绝不计入。在线统计 `heartbeat` / `session_start`（后溯 90s 心跳窗）。
+- **首活跃日新增（D3）**：`new_users` 统计 `(game_id, env)` 内首个玩家事件落在当日的用户，而非 `Player` 行创建。worker 维护持久 Redis 首见水位线集合（`analytics:seen:<game>:<env>`），启动时从 `analytics.events` 引导，HLL 写失败重建时按 ClickHouse `min(event_time)` 同时修复日 HLL 与水位线集合。
+- **业务时区（D4）**：日级聚合按业务当地日分桶，存储保持 UTC。通过 `ANALYTICS_BUSINESS_TIMEZONES`（JSON：`{"game/env":"Asia/Shanghai","game/*":"..."}`）与 `ANALYTICS_DEFAULT_TIMEZONE`（缺省 `UTC`）配置；`analytics.daily_users.timezone` 记录分桶时区（升级迁移 `scripts/clickhouse/013_daily_users_timezone.sql`，存量行默认 `'UTC'`）。
+- **支付状态闭集（D7）**：`paid`（旧拼写 `success` 在 ingest 归一）、`refunded`、`failed`；未知状态在 ingest 拒绝 `400`。金额为整数最小单位（`amount_cents`）+ 强制币种；退款记入退款事件自身的业务日。
+- **GORM 与 ClickHouse 统一读契约（D9）**：两套库**不自动同步**。Server REST 报表读关系镜像（`behavior_events`、`payments`）；仓库端点读 ClickHouse（`analytics.daily_users`、`analytics.minute_online`、`analytics.daily_revenue`）。每个 `OverviewResponse.sources[<group>]` 与 `Warehouse*Response.meta` 均声明 `source`、`authoritativeTable`、`authoritative`、`scope`、`timezone`、`approximation`（`exact`/`hll`）、`state`（`ok`/`no_data`/`unavailable`/`disabled`）与 `freshness`。启用 ClickHouse 时 overview `newUsers` 读权威 `analytics.daily_users`；未启用时回落 `players` CRUD 并显式标注 `authoritative: false` 与说明。空窗口仓库返回 `no_data` 而非伪造零值；跨 scope 查询参数由 `warehouseScope` 拒绝 `403`。
+
 ### 批次校验与重试语义
 
 - ingest 对整批先校验后发布（DATA-016）：任一条目非法返回 `400` 并携带 `details.index`，全批入队数为 0。

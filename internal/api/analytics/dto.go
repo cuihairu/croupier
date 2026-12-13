@@ -173,6 +173,25 @@ type OverviewResponse struct {
 	Metrics    OverviewMetrics        `json:"metrics"`
 	Trends     map[string]interface{} `json:"trends"`
 	PeakOnline *PeakOnlineReport      `json:"peakOnline,omitempty"`
+	// Sources declares the authoritative origin, scope, timezone, precision
+	// and availability of each metric group (DATA-002 / D1-D9).
+	Sources map[string]MetricSourceMeta `json:"sources,omitempty"`
+}
+
+// MetricSourceMeta describes one metric group's read contract (DATA-002).
+// Relational mirrors and the ClickHouse warehouse are never assumed to sync
+// automatically; Authoritative=false marks non-authoritative proxies such as
+// platform Player CRUD counts (D3).
+type MetricSourceMeta struct {
+	Source             string `json:"source"`
+	AuthoritativeTable string `json:"authoritativeTable"`
+	Authoritative      bool   `json:"authoritative"`
+	Scope              string `json:"scope"`
+	Timezone           string `json:"timezone"`
+	Approximation      string `json:"approximation"`
+	State              string `json:"state"`
+	Freshness          string `json:"freshness,omitempty"`
+	Note               string `json:"note,omitempty"`
 }
 
 // PeakOnlineReport is the per-day peak of the realtime online series

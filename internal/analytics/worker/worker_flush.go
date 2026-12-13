@@ -7,8 +7,11 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 
 	redis "github.com/redis/go-redis/v9"
+
+	"github.com/cuihairu/croupier/internal/analytics/contract"
 )
 
 func (w *Worker) flushEventBatch(ctx context.Context) error {
@@ -295,11 +298,30 @@ func (w *Worker) dropHeldLocked(held *[]heldRow, id string) {
 }
 
 func revenueDeltaFromPaymentArgs(args []any) (string, *revRow, bool) {
+	return revenueDeltaFromPaymentArgsInLoc(args, time.UTC)
+}
+
+// revenueDeltaFromPaymentArgsScoped buckets the payment into the scope's D4
+// business-local day while keeping the pure UTC helper for tests.
+func (w *Worker) revenueDeltaFromPaymentArgsScoped(args []any) (string, *revRow, bool) {
+	if len(args) < 3 {
+		return "", nil, false
+	}
+	game, _ := args[1].(string)
+	env, _ := args[2].(string)
+	return revenueDeltaFromPaymentArgsInLoc(args, w.locationFor(game, env))
+}
+
+func revenueDeltaFromPaymentArgsInLoc(args []any, loc *time.Location) (string, *revRow, bool) {
 	if len(args) < 9 {
 		return "", nil, false
 	}
 	ts, ok := args[0].(string)
 	if !ok || len(ts) < 10 {
+		return "", nil, false
+	}
+	t, ok := parseEventTime(ts)
+	if !ok {
 		return "", nil, false
 	}
 	game, ok := args[1].(string)
@@ -324,18 +346,23 @@ func revenueDeltaFromPaymentArgs(args []any) (string, *revRow, bool) {
 	if !ok {
 		return "", nil, false
 	}
+	// DATA-002 (D7): canonical closed set (legacy "success" normalizes to paid).
+	canonical, ok := contract.NormalizePaymentStatus(status)
+	if !ok {
+		return "", nil, false
+	}
 	delta := &revRow{}
-	switch strings.ToLower(status) {
-	case "success":
+	switch canonical {
+	case contract.PaymentStatusPaid:
 		delta.revenue = amount
-	case "refunded":
+	case contract.PaymentStatusRefunded:
 		delta.refunds = amount
-	case "failed":
+	case contract.PaymentStatusFailed:
 		delta.failed = 1
 	default:
 		return "", nil, false
 	}
-	return fmt.Sprintf("%s|%s|%s|%s", ts[:10], game, env, currency), delta, true
+	return fmt.Sprintf("%s|%s|%s|%s", contract.BusinessDay(t, loc), game, env, currency), delta, true
 }
 
 // commitRevenue folds the payment rows' revenue deltas into revAgg. A source

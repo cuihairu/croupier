@@ -188,7 +188,7 @@ func (w *Worker) appendPaymentRowLocked(ctx context.Context, msgID string, args 
 	}
 	w.paymentBatchRows++
 	ref := ackRef{stream: w.streamPayments, id: msgID}
-	if key, delta, ok := revenueDeltaFromPaymentArgs(args); ok {
+	if key, delta, ok := w.revenueDeltaFromPaymentArgsScoped(args); ok {
 		ref.revKey = key
 		ref.rev = delta
 	}

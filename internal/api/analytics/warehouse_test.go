@@ -89,8 +89,8 @@ func withWarehouseScope(c *gin.Context, gameID, env string) {
 
 func TestWarehouseDAU_ScopeAndWindow(t *testing.T) {
 	conn := &fakeConn{rows: [][]any{
-		{time.Date(2026, 8, 23, 0, 0, 0, 0, time.UTC), "game-a", "prod", uint64(120), uint64(12)},
-		{time.Date(2026, 8, 24, 0, 0, 0, 0, time.UTC), "game-a", "prod", uint64(150), uint64(30)},
+		{time.Date(2026, 8, 23, 0, 0, 0, 0, time.UTC), "game-a", "prod", uint64(120), uint64(12), "UTC"},
+		{time.Date(2026, 8, 24, 0, 0, 0, 0, time.UTC), "game-a", "prod", uint64(150), uint64(30), "UTC"},
 	}}
 	withFakeConn(t, conn)
 

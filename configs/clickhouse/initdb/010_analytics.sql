@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS analytics.daily_users (
     env       LowCardinality(String),
     dau       UInt64,
     new_users UInt64,
+    timezone  LowCardinality(String) DEFAULT 'UTC',
     version   UInt64
 ) ENGINE = ReplacingMergeTree(version)
 ORDER BY (game_id, env, d);

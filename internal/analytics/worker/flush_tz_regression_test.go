@@ -15,6 +15,8 @@ import (
 // issue; this case must pass under any machine timezone).
 func TestTouchAggFlushOffsetIndependentMinute(t *testing.T) {
 	w, _ := testWorker(t)
+	ch := &revRecordingConn{}
+	w.ch = ch
 	zone := time.FixedZone("FIXED", 9*60*60+30*60)
 	now := time.Now().UTC().Truncate(time.Minute).In(zone)
 
@@ -35,26 +37,21 @@ func TestTouchAggFlushOffsetIndependentMinute(t *testing.T) {
 	if len(w.touchedMinutes) != 0 {
 		t.Fatalf("minute key not flushed; touchedMinutes=%v (write side not normalized to UTC?)", w.touchedMinutes)
 	}
-	mc := getMockConn(t, w)
-	if mc.batch == nil || mc.batch.Rows() != 1 {
-		t.Fatalf("minute_online batch rows = %d, want 1", func() int {
-			if mc.batch == nil {
-				return -1
-			}
-			return mc.batch.Rows()
-		}())
+	minRows := ch.rowsFor("minute_online")
+	if len(minRows) != 1 {
+		t.Fatalf("minute_online rows = %d, want 1 (daily_users rows = %d)", len(minRows), len(ch.rowsFor("daily_users")))
 	}
-	row, ok := mc.batch.rows[0].([]interface{})
+	got, ok := minRows[0].vals[0].(time.Time)
 	if !ok {
-		t.Fatalf("row not a value slice: %T", mc.batch.rows[0])
-	}
-	got, ok := row[0].(time.Time)
-	if !ok {
-		t.Fatalf("row[0] not time.Time: %T", row[0])
+		t.Fatalf("minute_online m not time.Time: %T", minRows[0].vals[0])
 	}
 	want := now.Add(-2 * time.Minute).UTC()
 	if !got.Equal(want) {
 		t.Fatalf("minute_online m = %v, want %v (must be the UTC minute)", got, want)
+	}
+	// DATA-002 (D2): heartbeat also counts toward the scope's daily activity.
+	if len(ch.rowsFor("daily_users")) != 1 {
+		t.Fatalf("daily_users rows = %d, want 1", len(ch.rowsFor("daily_users")))
 	}
 }
 

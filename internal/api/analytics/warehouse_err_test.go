@@ -31,7 +31,7 @@ func TestWarehouseIterationFailureIsNotASuccess(t *testing.T) {
 
 	t.Run("dau: fails after partial rows", func(t *testing.T) {
 		withFakeConn(t, &fakeConn{rows: [][]any{
-			{day, "game-a", "prod", uint64(5), uint64(1)},
+			{day, "game-a", "prod", uint64(5), uint64(1), "UTC"},
 		}, iterErr: errIterBroken})
 		resp, err := NewService(nil).WarehouseDAU(warehouseScopeCtx("game-a", "prod"), &WarehouseDAURequest{})
 		require.ErrorIs(t, err, errWarehouseQuery)
@@ -83,7 +83,7 @@ func TestWarehouseIterationFailureIsNotASuccess(t *testing.T) {
 
 	t.Run("normal full read and empty read stay successes", func(t *testing.T) {
 		withFakeConn(t, &fakeConn{rows: [][]any{
-			{day, "game-a", "prod", uint64(5), uint64(1)},
+			{day, "game-a", "prod", uint64(5), uint64(1), "UTC"},
 		}})
 		resp, err := NewService(nil).WarehouseDAU(warehouseScopeCtx("game-a", "prod"), &WarehouseDAURequest{})
 		require.NoError(t, err)
