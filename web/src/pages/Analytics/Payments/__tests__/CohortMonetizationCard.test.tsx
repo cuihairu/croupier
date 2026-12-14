@@ -5,7 +5,7 @@
  * - Mount queries both endpoints with days=60 & windows=1,7,30 (+ the page's
  *   date range when set) and renders first-purchase conversion and per-
  *   currency realized LTV side by side;
- * - Immature / unavailable windows render 「未成熟」 / 「不可用」 and '-' for
+ * - Immature / unavailable windows render their state label and '-' for
  *   the rate / LTV, never "0.00%" or "0.00";
  * - A 503 from the warehouse renders the disabled guidance instead of an
  *   empty table;

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cuihairu/croupier/internal/model"
 	"github.com/cuihairu/croupier/internal/svc"
@@ -26,7 +27,14 @@ func newPlayerFailHandler(t *testing.T, op string) *PlayerHandler {
 	require.NoError(t, err)
 	require.NoError(t, model.AutoMigrate(db))
 
-	fail := func(tx *gorm.DB) { _ = tx.AddError(errors.New("forced db failure")) }
+	// The failure is scoped to the tickets table: the token gate's game-secret
+	// lookup (games table) must still succeed so the test reaches the intended
+	// TicketModel error branch instead of failing at authentication.
+	fail := func(tx *gorm.DB) {
+		if tx.Statement != nil && (tx.Statement.Table == "tickets" || tx.Statement.Table == "faqs") {
+			_ = tx.AddError(errors.New("forced db failure"))
+		}
+	}
 	cbName := "test:fail_" + op
 	switch op {
 	case "Query":
@@ -40,9 +48,11 @@ func newPlayerFailHandler(t *testing.T, op string) *PlayerHandler {
 		_ = db.Callback().Query().Remove(cbName)
 		_ = db.Callback().Create().Remove(cbName)
 	})
+	require.NoError(t, db.Create(&model.Game{GameID: "demo", AliasName: "demo", SupportSecret: demoSupportSecret}).Error)
 	return NewPlayerHandler(&svc.ServiceContext{
 		FAQModel:    model.NewFAQModel(db),
 		TicketModel: model.NewTicketModel(db),
+		GameModel:   model.NewGameModel(db),
 	})
 }
 
@@ -56,8 +66,9 @@ func TestListFAQs_DBError(t *testing.T) {
 
 func TestCreateTicket_DBError(t *testing.T) {
 	h := newPlayerFailHandler(t, "Create")
-	c, w := playerReq(http.MethodPost, "/public/support/tickets",
-		`{"title":"t","content":"c","playerId":"p-1"}`)
+	token := signSupport(t, demoSupportSecret, "p-1", "demo", "prod", 1, time.Minute)
+	c, w := supportReq(http.MethodPost, "/public/support/tickets",
+		`{"title":"t","content":"c","playerId":"p-1"}`, token)
 	h.CreateTicket(c)
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 	assert.Contains(t, w.Body.String(), "internal_error") // AUD-047 opaque: original message goes to logs only
@@ -65,7 +76,8 @@ func TestCreateTicket_DBError(t *testing.T) {
 
 func TestListMyTickets_DBError(t *testing.T) {
 	h := newPlayerFailHandler(t, "Query")
-	c, w := playerReq(http.MethodGet, "/public/support/tickets?playerId=p-1", "")
+	token := signSupport(t, demoSupportSecret, "p-1", "demo", "prod", 1, time.Minute)
+	c, w := supportReq(http.MethodGet, "/public/support/tickets?playerId=p-1", "", token)
 	h.ListMyTickets(c)
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 	assert.Contains(t, w.Body.String(), "internal_error") // AUD-047 opaque: original message goes to logs only

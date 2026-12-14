@@ -5,6 +5,7 @@ package support
 import (
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/cuihairu/croupier/internal/svc"
 	"github.com/gin-gonic/gin"
@@ -64,35 +65,42 @@ func TestDecodeFAQTags_Variants(t *testing.T) {
 }
 
 func TestCreateTicket_Validation(t *testing.T) {
-	h := newPlayerHandler(t)
+	h, _ := newPlayerSupportHandler(t, "")
+	token := signSupport(t, demoSupportSecret, "p-1", "demo", "prod", 2, time.Minute)
 
-	// Missing playerID
-	c, w := playerReq(http.MethodPost, "/public/support/tickets", `{"title":"t","content":"c"}`)
+	// Missing token → 401 (identity is required now, no anonymous path)
+	c, w := supportReq(http.MethodPost, "/public/support/tickets", `{"title":"t","content":"c"}`, "")
 	h.CreateTicket(c)
-	assert.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Equal(t, http.StatusUnauthorized, w.Code)
+
+	// Missing playerId with a valid token is accepted (identity from claims)
+	c, w = supportReq(http.MethodPost, "/public/support/tickets", `{"title":"t","content":"c"}`, token)
+	h.CreateTicket(c)
+	assert.Equal(t, http.StatusOK, w.Code)
 
 	// Empty body fails binding
-	c2, w2 := playerReq(http.MethodPost, "/public/support/tickets", `not-json`)
+	c2, w2 := supportReq(http.MethodPost, "/public/support/tickets", `not-json`, token)
 	h.CreateTicket(c2)
 	assert.Equal(t, http.StatusBadRequest, w2.Code)
 }
 
 func TestCreateTicket_Success_ThenListMine(t *testing.T) {
-	h := newPlayerHandler(t)
+	h, _ := newPlayerSupportHandler(t, "")
+	token := signSupport(t, demoSupportSecret, "p-1", "demo", "prod", 2, time.Minute)
 
-	c, w := playerReq(http.MethodPost, "/public/support/tickets",
-		`{"title":"无法登录","content":"闪退","playerId":"p-1","category":"","playerLevel":20000}`)
+	c, w := supportReq(http.MethodPost, "/public/support/tickets",
+		`{"title":"无法登录","content":"闪退","playerId":"p-1","category":"","playerLevel":20000}`, token)
 	h.CreateTicket(c)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	assert.Contains(t, w.Body.String(), "open")
 
-	// Missing playerId → 400
-	c2, w2 := playerReq(http.MethodGet, "/public/support/tickets", "")
+	// Missing token → 401 (the old anonymous missing-playerId 400 is gone)
+	c2, w2 := supportReq(http.MethodGet, "/public/support/tickets", "", "")
 	h.ListMyTickets(c2)
-	assert.Equal(t, http.StatusBadRequest, w2.Code)
+	assert.Equal(t, http.StatusUnauthorized, w2.Code)
 
 	// Query own tickets
-	c3, w3 := playerReq(http.MethodGet, "/public/support/tickets?playerId=p-1&page=1&pageSize=10", "")
+	c3, w3 := supportReq(http.MethodGet, "/public/support/tickets?playerId=p-1&page=1&pageSize=10", "", token)
 	h.ListMyTickets(c3)
 	require.Equal(t, http.StatusOK, w3.Code, w3.Body.String())
 	assert.Contains(t, w3.Body.String(), "无法登录")

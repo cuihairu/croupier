@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -126,12 +127,14 @@ func Validate(c Config) error {
 	return nil
 }
 
-// sanitizeKey prevents path traversal. Normalizing through
-// filepath.Clean("/" + key) both resolves away any ".." segments against a
-// rooted path and yields a scanner-recognized sanitized value.
+// sanitizeKey prevents path traversal. Normalizing through path.Clean
+// (URL semantics, not the OS separator) resolves away any ".." segments
+// against a rooted path and collapses repeated slashes. Using filepath.Clean
+// instead would, on Windows, produce backslash or UNC-style separators that
+// SignedURL then percent-escapes (%5C) into the public URL.
 func sanitizeKey(key string) string {
 	key = filepath.ToSlash(strings.TrimSpace(key))
-	cleaned := filepath.Clean("/" + key)
+	cleaned := path.Clean("/" + key)
 	return strings.TrimPrefix(cleaned, "/")
 }
 

@@ -265,6 +265,11 @@ import (
 //               (GAME-009 D4 automatic-retry parameter snapshot; add-column
 //               0025 pattern; missing tables are skipped; NULL on legacy rows
 //               = no snapshot, no automatic retry)
+//   0072 (Go)   games.support_secret/support_secret_previous/
+//               support_secret_version (AUD-041 player-support token registry:
+//               write-only per-game HS256 secret + previous-version rotation
+//               window + current kid; add-column 0025/0070/0071 pattern;
+//               missing tables are skipped)
 
 func init() {
 	registerSvcMigrations()
@@ -348,6 +353,7 @@ func registerSvcMigrations() {
 		businessOperationCredentialsTableMigration(),
 		businessOperationCredentialPayloadColumnMigration(),
 		retentionCohortWindowStatesMigration(),
+		gameSupportSecretColumnsMigration(),
 	); err != nil {
 		// panic-ok: a failure assembling the migration registry during init
 		// is a development-time error (drifted migration function

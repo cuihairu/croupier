@@ -118,6 +118,9 @@ type GameInfo struct {
 	Envs        []GameEnvItem `json:"envs"`
 	CreatedAt   string        `json:"createdAt"`
 	UpdatedAt   string        `json:"updatedAt"`
+	// SupportSecretConfigured is the only secret-related field ever exposed
+	// (AUD-041): the secret itself is write-only.
+	SupportSecretConfigured bool `json:"supportSecretConfigured"`
 }
 
 // GameUpdateRequest represents the request to update a game

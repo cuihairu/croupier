@@ -110,6 +110,10 @@ func registerGameRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	g.POST("/:id/envs", gameHandler.EnvAdd)
 	g.PUT("/:id/envs/:envId", gameHandler.EnvUpdate)
 	g.DELETE("/:id/envs/:envId", gameHandler.EnvDelete)
+
+	// AUD-041: player-support-token secret registry (write-only)
+	g.PUT("/:id/support-secret", gameHandler.SetSupportSecret)
+	g.GET("/:id/support-secret", gameHandler.SupportSecretStatus)
 }
 
 // ============================================================================

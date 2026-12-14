@@ -137,21 +137,22 @@ func buildGameInfo(game *model.Game) GameInfo {
 	}
 
 	return GameInfo{
-		ID:          game.ID,
-		GameID:      game.GameID,
-		Name:        game.Name,
-		Icon:        game.Icon,
-		Description: game.Description,
-		Enabled:     game.Enabled,
-		AliasName:   game.AliasName,
-		Homepage:    game.Homepage,
-		Status:      game.Status,
-		GameType:    game.GameType,
-		GenreCode:   game.GenreCode,
-		Color:       game.Color,
-		Envs:        envItems,
-		CreatedAt:   utils.FormatTimestamp(game.CreatedAt),
-		UpdatedAt:   utils.FormatTimestamp(game.UpdatedAt),
+		ID:                      game.ID,
+		GameID:                  game.GameID,
+		Name:                    game.Name,
+		Icon:                    game.Icon,
+		Description:             game.Description,
+		Enabled:                 game.Enabled,
+		AliasName:               game.AliasName,
+		Homepage:                game.Homepage,
+		Status:                  game.Status,
+		GameType:                game.GameType,
+		GenreCode:               game.GenreCode,
+		Color:                   game.Color,
+		Envs:                    envItems,
+		CreatedAt:               utils.FormatTimestamp(game.CreatedAt),
+		UpdatedAt:               utils.FormatTimestamp(game.UpdatedAt),
+		SupportSecretConfigured: game.SupportSecret != "",
 	}
 }
 

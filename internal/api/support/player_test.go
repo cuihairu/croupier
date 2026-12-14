@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cuihairu/croupier/internal/model"
 	"github.com/cuihairu/croupier/internal/svc"
@@ -60,24 +61,33 @@ func TestPlayerFAQs_OnlyVisible(t *testing.T) {
 }
 
 func TestPlayerCreateTicket_Validation(t *testing.T) {
-	h := newPlayerHandler(t)
-	cases := []string{
-		`{"title":"","content":"x","playerId":"p"}`,
-		`{"title":"t","content":"","playerId":"p"}`,
-		`{"title":"t","content":"c","playerId":""}`,
+	h, _ := newPlayerSupportHandler(t, "")
+	token := signSupport(t, demoSupportSecret, "p-100", "demo", "prod", 2, time.Minute)
+	// title/content are still required; an empty playerId is now valid because
+	// identity comes from the token claims (AUD-041), so it is no longer a
+	// validation failure.
+	cases := []struct {
+		body string
+		want int
+	}{
+		{`{"title":"","content":"x","playerId":"p-100"}`, http.StatusBadRequest},
+		{`{"title":"t","content":"","playerId":"p-100"}`, http.StatusBadRequest},
+		{`{"title":"t","content":"c","playerId":""}`, http.StatusOK},
 	}
-	for _, body := range cases {
-		c, w := playerReq(http.MethodPost, "/public/support/tickets", body)
+	for _, tc := range cases {
+		c, w := supportReq(http.MethodPost, "/public/support/tickets", tc.body, token)
 		h.CreateTicket(c)
-		assert.Equal(t, http.StatusBadRequest, w.Code, body)
+		assert.Equal(t, tc.want, w.Code, tc.body)
 	}
 }
 
 func TestPlayerTicketRoundTrip(t *testing.T) {
-	h := newPlayerHandler(t)
+	h, _ := newPlayerSupportHandler(t, "")
+	token := signSupport(t, demoSupportSecret, "p-100", "demo", "prod", 2, time.Minute)
 
-	// Create from the game client with full player context.
-	c, w := playerReq(http.MethodPost, "/public/support/tickets?gameId=demo&env=prod", `{
+	// Create from the game client with full player context (identity from the
+	// token; gameId/env query must match the claims).
+	c, w := supportReq(http.MethodPost, "/public/support/tickets?gameId=demo&env=prod", `{
 		"title":"背包打不开",
 		"content":"点背包按钮没反应",
 		"playerId":"p-100",
@@ -86,7 +96,7 @@ func TestPlayerTicketRoundTrip(t *testing.T) {
 		"deviceOs":"Android 15",
 		"deviceModel":"Pixel 9",
 		"language":"zh-CN"
-	}`)
+	}`, token)
 	h.CreateTicket(c)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	assert.Contains(t, w.Body.String(), `"status":"open"`)
@@ -99,14 +109,15 @@ func TestPlayerTicketRoundTrip(t *testing.T) {
 	assert.Equal(t, 88, stored.PlayerLevel)
 
 	// Player lists their own tickets: public projection only.
-	c, w = playerReq(http.MethodGet, "/public/support/tickets?playerId=p-100", "")
+	c, w = supportReq(http.MethodGet, "/public/support/tickets?playerId=p-100", "", token)
 	h.ListMyTickets(c)
 	require.Equal(t, http.StatusOK, w.Code)
 	assert.Contains(t, w.Body.String(), "背包打不开")
 	assert.NotContains(t, w.Body.String(), "assignee", "internal fields must not leak")
 
-	// Another player sees nothing.
-	c, w = playerReq(http.MethodGet, "/public/support/tickets?playerId=p-999", "")
+	// Another player's token sees nothing (query playerId cannot enumerate).
+	other := signSupport(t, demoSupportSecret, "p-999", "demo", "prod", 2, time.Minute)
+	c, w = supportReq(http.MethodGet, "/public/support/tickets?playerId=p-999", "", other)
 	h.ListMyTickets(c)
 	require.Equal(t, http.StatusOK, w.Code)
 	assert.NotContains(t, w.Body.String(), "背包打不开")

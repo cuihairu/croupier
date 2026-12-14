@@ -27,6 +27,16 @@ type Game struct {
 	// Envs is kept for backward-compatible UI metadata. The authoritative
 	// per-env routing data (including database_name) lives in GameEnvBinding.
 	Envs JSON `gorm:"type:json" json:"envs"`
+
+	// AUD-041 player-support-token secret registry (write-only). The current
+	// secret signs new tokens; the previous one is retained during rotation so
+	// in-flight tokens keep verifying until they expire. json:"-" on both so
+	// no read path can ever serialize them; admin APIs expose only a
+	// `supportSecretConfigured` boolean. SupportSecretVersion is the `kid`
+	// claim's current version number.
+	SupportSecret         string `gorm:"size:255" json:"-"`
+	SupportSecretPrevious string `gorm:"size:255" json:"-"`
+	SupportSecretVersion  int    `gorm:"default:1" json:"-"`
 }
 
 // TableName implements the GORM table name interface

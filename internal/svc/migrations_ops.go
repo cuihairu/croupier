@@ -677,3 +677,35 @@ func retentionCohortWindowStatesMigration() *goose.Migration {
 		nil,
 	)
 }
+
+// migrateGameSupportSecretColumns is 0072: games gains support_secret /
+// support_secret_previous / support_secret_version (AUD-041 player-support
+// token registry). The two secret columns are write-only (json:"-" on the
+// model); support_secret_version is the current kid, default 1 on existing
+// rows. Same idempotent add-column pattern as 0070/0071; missing-table skip.
+func migrateGameSupportSecretColumns(ctx context.Context, sqlDB *sql.DB) error {
+	db, err := wrapGorm(sqlDB)
+	if err != nil {
+		return err
+	}
+	m := db.Migrator()
+	if !m.HasTable(&model.Game{}) {
+		return nil
+	}
+	for _, col := range []string{"support_secret", "support_secret_previous", "support_secret_version"} {
+		if m.HasColumn(&model.Game{}, col) {
+			continue
+		}
+		if err := m.AddColumn(&model.Game{}, col); err != nil {
+			return fmt.Errorf("migrate: 0072 add games.%s: %w", col, err)
+		}
+	}
+	return nil
+}
+
+func gameSupportSecretColumnsMigration() *goose.Migration {
+	return goose.NewGoMigration(72,
+		&goose.GoFunc{RunDB: migrateGameSupportSecretColumns},
+		nil,
+	)
+}

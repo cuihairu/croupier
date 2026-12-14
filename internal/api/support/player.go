@@ -95,9 +95,17 @@ type CreateTicketRequest struct {
 }
 
 // CreateTicket serves POST /public/support/tickets.
+// AUD-041: requires a game-issued player-support token; identity comes from
+// the token claims only, and a body playerId conflicting with the claims is
+// rejected 400 (the old anonymous, body-driven path is gone).
 func (h *PlayerHandler) CreateTicket(c *gin.Context) {
 	if h.svcCtx == nil || h.svcCtx.TicketModel == nil {
 		response.Error(c, errorx.NewBadRequest("客服系统未启用"))
+		return
+	}
+	claims, err := h.resolvePlayerSupport(c)
+	if err != nil {
+		response.Error(c, err)
 		return
 	}
 	var req CreateTicketRequest
@@ -108,8 +116,12 @@ func (h *PlayerHandler) CreateTicket(c *gin.Context) {
 	req.Title = strings.TrimSpace(req.Title)
 	req.Content = strings.TrimSpace(req.Content)
 	req.PlayerID = strings.TrimSpace(req.PlayerID)
-	if req.Title == "" || req.Content == "" || req.PlayerID == "" {
-		response.Error(c, errorx.NewBadRequest("title/content/playerId 不能为空"))
+	if req.Title == "" || req.Content == "" {
+		response.Error(c, errorx.NewBadRequest("title/content 不能为空"))
+		return
+	}
+	if req.PlayerID != "" && req.PlayerID != claims.PlayerID {
+		response.Error(c, errorx.NewBadRequest("playerId 与 player-support-token 不一致"))
 		return
 	}
 	category := strings.TrimSpace(req.Category)
@@ -124,10 +136,10 @@ func (h *PlayerHandler) CreateTicket(c *gin.Context) {
 		Priority:    "normal",
 		Status:      dbenum.TicketStatusOpen,
 		Source:      "player",
-		PlayerID:    req.PlayerID,
+		PlayerID:    claims.PlayerID,
 		Contact:     strings.TrimSpace(req.Contact),
-		GameID:      strings.TrimSpace(c.Query("gameId")),
-		Env:         strings.TrimSpace(c.Query("env")),
+		GameID:      claims.GameID,
+		Env:         claims.Env,
 		ServerID:    strings.TrimSpace(req.ServerID),
 		PlayerLevel: clampLevel(req.PlayerLevel),
 		DeviceOS:    strings.TrimSpace(req.DeviceOS),
@@ -144,23 +156,29 @@ func (h *PlayerHandler) CreateTicket(c *gin.Context) {
 	})
 }
 
-// ListMyTickets serves GET /public/support/tickets?playerId=...: the
-// player's own submissions with their public status only (no assignee or
-// internal comments).
+// ListMyTickets serves GET /public/support/tickets: the token holder's own
+// submissions with their public status only (no assignee or internal
+// comments). AUD-041: enumeration by a submitted playerId is dead — the
+// filter is always the token's playerId, and a conflicting query value is
+// rejected instead of being used.
 func (h *PlayerHandler) ListMyTickets(c *gin.Context) {
 	if h.svcCtx == nil || h.svcCtx.TicketModel == nil {
 		response.Success(c, gin.H{"items": []any{}})
 		return
 	}
-	playerID := strings.TrimSpace(c.Query("playerId"))
-	if playerID == "" {
-		response.Error(c, errorx.NewBadRequest("playerId 不能为空"))
+	claims, err := h.resolvePlayerSupport(c)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	if submitted := strings.TrimSpace(c.Query("playerId")); submitted != "" && submitted != claims.PlayerID {
+		response.Error(c, errorx.NewBadRequest("playerId 与 player-support-token 不一致"))
 		return
 	}
 	opts := model.TicketQueryOptions{
 		PaginationOptions: model.NewPagination(queryInt(c, "page", 1), queryInt(c, "pageSize", 20)),
 		Query:             "",
-		PlayerID:          playerID,
+		PlayerID:          claims.PlayerID,
 	}
 	items, total, err := h.svcCtx.TicketModel.List(c.Request.Context(), opts)
 	if err != nil {
