@@ -11,7 +11,19 @@ export interface EventRow {
 export interface FunnelStep {
   step: string;
   users: number;
-  rate: number;
+  // null when the step event is missing in the window or the upstream step
+  // had no users — never rendered as 0% (DATA-038).
+  rate: number | null;
+  state?: string;
+  observedEvents?: number;
+  missingReason?: string;
+}
+
+export interface FunnelEntityRow {
+  entity: string;
+  startedUsers: number;
+  completedUsers: number;
+  overallConversion: number | null;
 }
 
 export interface PathRow {

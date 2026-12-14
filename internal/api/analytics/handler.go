@@ -571,3 +571,33 @@ func (h *Handler) Economy(c *gin.Context) {
 	}
 	response.Success(c, resp)
 }
+
+// FirstPurchaseCohorts handles GET /analytics/payments/first-purchase-cohorts (DATA-035).
+func (h *Handler) FirstPurchaseCohorts(c *gin.Context) {
+	var req CohortRevenueRequest
+	if err := bindAnalyticsRequest(c, &req); err != nil {
+		response.Error(c, err)
+		return
+	}
+	resp, err := h.service.FirstPurchaseCohorts(c.Request.Context(), &req)
+	if err != nil {
+		warehouseError(c, err)
+		return
+	}
+	response.Success(c, resp)
+}
+
+// LTVCohorts handles GET /analytics/payments/ltv-cohorts (DATA-036).
+func (h *Handler) LTVCohorts(c *gin.Context) {
+	var req CohortRevenueRequest
+	if err := bindAnalyticsRequest(c, &req); err != nil {
+		response.Error(c, err)
+		return
+	}
+	resp, err := h.service.LTVCohorts(c.Request.Context(), &req)
+	if err != nil {
+		warehouseError(c, err)
+		return
+	}
+	response.Success(c, resp)
+}

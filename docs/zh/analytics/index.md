@@ -89,6 +89,15 @@ Web 控制台的每个分析页共用同一条披露条（`web/src/pages/Analyti
 - **实时大屏把流状态映射到同一词表**：`connected` → `ok`，`stale` → `no_data`（连接仍在但没有新帧），`error` → `unavailable`，`connecting` → 不声明状态；`lastMessageAt` 作为数据截至，服务端的 `windowSeconds` 与逐指标定义串进入口径说明。
 - **测试**：`queryContext.test.tsx`、`retentionModel.test.ts`、`metricState.test.ts`、留存/仓库/概览/支付页面套件与 `Realtime/__tests__/contextBar.test.tsx` 锁定标签、顺序与「缺失字段保持缺失」这条规则。
 
+### Cohort 商业化与任务漏斗（DATA-035 / DATA-036 / DATA-038）
+
+三项域指标直接复用 DATA-001–008 链路，不另造口径：
+
+- **按注册 cohort 计算首充转化（DATA-035）**：`GET /api/analytics/payments/first-purchase-cohorts`（`internal/api/analytics/cohort_revenue.go`）把每个用户的首活跃业务日（基于 `analytics.events` 的 D2 白名单，绝非 `Player` 建档）与保留期 `analytics.payments` 内最早的去重后 `paid` 订单（`success` 归一；`failed` 不算）关联。观察窗 `N` 为 `[D 00:00 本地, D+N 00:00 本地)` 共 `N` 个业务日；在 `cohortStart + (N + 3) 天` 本地 00:00 之前为 `immature` 且 rate 为 null；超出事件流覆盖业务日则为 `unavailable`。每个转化用户都列出（`orderId`、`firstPaidAt`、`amountCents`、`currency`、`refunded`），可直接与支付明细对账。
+- **按 cohort 与币种提供实际 LTV（DATA-036）**：`GET /api/analytics/payments/ltv-cohorts` 复用同一 cohort 与窗口模型，输出 `grossCents`、`refundsCents`（记在退款日）、有符号 `netCents`（退款大于毛收入时不截断为 0）、`payers`，以及按 cohort 分母计算的 `grossLtvCents` / `refundLtvCents` / `netLtvCents`。每币种一行，不加总，不做预测。
+- **任务完成漏斗（DATA-038）**：`POST` / `GET /api/analytics/behavior/funnel` 支持 `preset=quest`（`quest_start` → `quest_progress` → `quest_complete`，按 `(user, quest_id)` 分组）及可选 `entityProp`、`windowMinutes`。窗口内零观测事件的步骤标为 `missing`（列入 `missingSteps[]`），其下游转化率标为 `unavailable` 且比率为 `null`——绝不伪造 0% 转化率或 0% 流失率。缺实体属性的事件计入 `unattributedEvents`，`entities[]` 给出每个任务的领取/完成人数。`quest_progress` 已纳入 D2 玩家事件白名单。
+- **控制台**：行为页漏斗卡片新增「任务漏斗」预设，带缺失步骤标记、「按任务拆分」表与未归因告警；支付页新增 `CohortMonetizationCard`，并列展示两张 cohort 表与双 sheet CSV 导出。证据：[DATA-035/036](./acceptance/data035-036.md)、[DATA-038](./acceptance/data038.md)。
+
 ### 批次校验与重试语义
 
 - ingest 对整批先校验后发布（DATA-016）：任一条目非法返回 `400` 并携带 `details.index`，全批入队数为 0。

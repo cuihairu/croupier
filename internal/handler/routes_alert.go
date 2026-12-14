@@ -102,6 +102,7 @@ func registerAnalyticsRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 		behaviorGroup.GET("/events", analyticsHandler.BehaviorEvents)
 		behaviorGroup.GET("/paths", analyticsHandler.BehaviorPaths)
 		behaviorGroup.POST("/funnel", analyticsHandler.BehaviorFunnel)
+		behaviorGroup.GET("/funnel", analyticsHandler.BehaviorFunnel)
 		behaviorGroup.GET("/adoption", analyticsHandler.BehaviorAdoption)
 		behaviorGroup.GET("/adoption/breakdown", analyticsHandler.BehaviorAdoptionBreakdown)
 	}
@@ -113,6 +114,8 @@ func registerAnalyticsRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 		paymentsGroup.GET("/summary", analyticsHandler.PaymentsSummary)
 		paymentsGroup.GET("/product-trend", analyticsHandler.PaymentsProductTrend)
 		paymentsGroup.GET("/transactions", analyticsHandler.PaymentsTransactions)
+		paymentsGroup.GET("/first-purchase-cohorts", analyticsHandler.FirstPurchaseCohorts)
+		paymentsGroup.GET("/ltv-cohorts", analyticsHandler.LTVCohorts)
 		paymentsGroup.POST("/ingest", analyticsHandler.PaymentsIngest)
 	}
 

@@ -194,6 +194,14 @@ export default withMermaid(
                     text: "A1-A10 acceptance evidence",
                     link: "/analytics/acceptance/data008",
                   },
+                  {
+                    text: "First-purchase & LTV evidence",
+                    link: "/analytics/acceptance/data035-036",
+                  },
+                  {
+                    text: "Quest funnel evidence",
+                    link: "/analytics/acceptance/data038",
+                  },
                 ],
               },
             ],
@@ -391,6 +399,14 @@ export default withMermaid(
                   {
                     text: "A1-A10 验收证据",
                     link: "/zh/analytics/acceptance/data008",
+                  },
+                  {
+                    text: "首充转化与 LTV 验收证据",
+                    link: "/zh/analytics/acceptance/data035-036",
+                  },
+                  {
+                    text: "任务漏斗验收证据",
+                    link: "/zh/analytics/acceptance/data038",
                   },
                 ],
               },

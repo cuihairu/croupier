@@ -322,7 +322,8 @@ func TestBehaviorFunnelProgressBreakV9(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, resp.Steps, 1)
 	assert.Equal(t, 1, resp.Steps[0].Users)
-	assert.InDelta(t, 100.0, resp.Steps[0].ConversionRate, 0.001)
+	require.NotNil(t, resp.Steps[0].ConversionRate)
+	assert.InDelta(t, 100.0, *resp.Steps[0].ConversionRate, 0.001)
 }
 
 func TestBuildPathsSkipsBlankEventNamesV9(t *testing.T) {

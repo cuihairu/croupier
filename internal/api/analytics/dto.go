@@ -79,23 +79,52 @@ type BehaviorAdoptionBreakdownResponse struct {
 }
 
 type BehaviorFunnelRequest struct {
-	GameId    string   `json:"gameId" binding:"required"`
-	Env       string   `json:"env"`
-	StartDate string   `json:"startDate"`
-	EndDate   string   `json:"endDate"`
-	Steps     []string `json:"steps" binding:"required,min=1"`
+	GameId    string   `json:"gameId" form:"gameId" binding:"required"`
+	Env       string   `json:"env" form:"env"`
+	StartDate string   `json:"startDate" form:"startDate"`
+	EndDate   string   `json:"endDate" form:"endDate"`
+	Steps     []string `json:"steps" form:"steps" binding:"omitempty,min=1"`
+	// DATA-038: optional quest lifecycle preset ("quest" = quest_start ->
+	// quest_progress -> quest_complete grouped by quest_id) and explicit
+	// entity grouping + conversion window. Empty fields keep the legacy
+	// whole-user funnel semantics.
+	Preset        string `json:"preset" form:"preset"`
+	EntityProp    string `json:"entityProp" form:"entityProp"`
+	WindowMinutes int    `json:"windowMinutes" form:"windowMinutes"`
 }
 
 type FunnelStep struct {
-	Step           string  `json:"step"`
-	Users          int     `json:"users"`
-	ConversionRate float64 `json:"conversionRate"`
-	DropOffRate    float64 `json:"dropOffRate"`
+	Step  string `json:"step"`
+	Users int    `json:"users"`
+	// ConversionRate and DropOffRate are null when undefined: the step's
+	// event is missing from the window, the upstream step had no users, or
+	// no user entered the funnel at all. A null is never a 0% drop-off.
+	ConversionRate *float64 `json:"conversionRate"`
+	DropOffRate    *float64 `json:"dropOffRate"`
+	// State: ok | missing | no_data. "missing" means zero events of this
+	// step's name exist in the window (instrumentation gap, not 0% retention).
+	State          string `json:"state,omitempty"`
+	ObservedEvents int    `json:"observedEvents"`
+	MissingReason  string `json:"missingReason,omitempty"`
+}
+
+// FunnelEntity summarizes one entity's (e.g. one quest_id's) funnel so a
+// sample can be reconciled quest by quest instead of only in aggregate.
+type FunnelEntity struct {
+	Entity            string   `json:"entity"`
+	StartedUsers      int      `json:"startedUsers"`
+	CompletedUsers    int      `json:"completedUsers"`
+	OverallConversion *float64 `json:"overallConversion,omitempty"`
 }
 
 type BehaviorFunnelResponse struct {
-	Steps  []FunnelStep           `json:"steps"`
-	Sample map[string]interface{} `json:"sample"`
+	Steps              []FunnelStep           `json:"steps"`
+	Sample             map[string]interface{} `json:"sample"`
+	EntityProp         string                 `json:"entityProp,omitempty"`
+	WindowMinutes      int                    `json:"windowMinutes,omitempty"`
+	MissingSteps       []string               `json:"missingSteps,omitempty"`
+	UnattributedEvents int                    `json:"unattributedEvents,omitempty"`
+	Entities           []FunnelEntity         `json:"entities,omitempty"`
 }
 
 type BehaviorPathsRequest struct {

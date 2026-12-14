@@ -19,6 +19,7 @@ import {
   TrendChart,
 } from './charts';
 import DeltaSection from './DeltaSection';
+import CohortMonetizationCard from './CohortMonetizationCard';
 import AnalyticsContextBar from '../queryContext';
 import { getScope } from '@/stores/scope';
 import type {
@@ -499,6 +500,7 @@ export default function AnalyticsPaymentsPage() {
             ]}
           />
         </Card>
+        <CohortMonetizationCard range={range} />
         {hasBreakdowns ? (
           <>
             <div style={{ marginTop: 12 }}>

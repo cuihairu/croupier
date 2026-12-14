@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Alert,
   Card,
   Space,
   DatePicker,
@@ -10,12 +11,16 @@ import {
   Switch,
   InputNumber,
   Checkbox,
+  Tag,
+  Tooltip,
+  Typography,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { PageContainer } from '@ant-design/pro-components';
 import { FormattedMessage, useIntl } from '@umijs/max';
 import { exportToXLSX } from '@/utils/export';
 import { fetchAnalyticsEvents, fetchAnalyticsFunnel } from '@/services/api/analytics';
+import type { AnalyticsFunnelEntity } from '@/services/api/analytics';
 import type { EventRow, FunnelStep } from './types';
 import PathControls from './PathControls';
 import AdoptionControls from './AdoptionControls';
@@ -56,11 +61,16 @@ export default function AnalyticsBehaviorPage() {
   const [seq, setSeq] = useState<boolean>(false);
   const [sameSess, setSameSess] = useState<boolean>(false);
   const [gapSec, setGapSec] = useState<number>(0);
+  // DATA-038: quest lifecycle funnel mode + per-quest reconciliation rows.
+  const [questMode, setQuestMode] = useState<boolean>(false);
+  const [entities, setEntities] = useState<AnalyticsFunnelEntity[] | null>(null);
+  const [unattributed, setUnattributed] = useState<number>(0);
   const loadFunnel = async (opts?: {
     steps?: string[];
     sequential?: boolean;
     sameSession?: boolean;
     gapSec?: number;
+    quest?: boolean;
   }) => {
     setLoading(true);
     try {
@@ -68,16 +78,24 @@ export default function AnalyticsBehaviorPage() {
       const useSeq = opts?.sequential ?? seq;
       const useSameSess = opts?.sameSession ?? sameSess;
       const useGapSec = opts?.gapSec ?? gapSec;
-      const params: Record<string, string | number> = {
-        steps: st.join(','),
-        sequential: useSeq ? 1 : 0,
-      };
+      const useQuest = opts?.quest ?? questMode;
+      const params: Record<string, string | number> = useQuest
+        ? {
+            preset: 'quest',
+            windowMinutes: useGapSec > 0 ? Math.max(1, Math.ceil(useGapSec / 60)) : 30,
+          }
+        : {
+            steps: st.join(','),
+            sequential: useSeq ? 1 : 0,
+          };
       if (useSameSess) params.sameSession = 1;
       if (useGapSec && useGapSec > 0) params.gapSec = useGapSec;
       if (range && range[0]) params.start = range[0].toISOString();
       if (range && range[1]) params.end = range[1].toISOString();
       const r = await fetchAnalyticsFunnel(params);
       setFunnel(r?.steps || []);
+      setEntities(r?.entities ?? null);
+      setUnattributed(r?.unattributedEvents || 0);
     } finally {
       setLoading(false);
     }
@@ -237,9 +255,25 @@ export default function AnalyticsBehaviorPage() {
                   defaultMessage: '步骤（事件名）',
                 })}
                 value={steps}
-                onChange={(v) => setSteps(v)}
+                onChange={(v) => {
+                  setSteps(v);
+                  setQuestMode(false);
+                }}
                 style={{ minWidth: 360 }}
               />
+              <Button
+                type={questMode ? 'primary' : 'default'}
+                onClick={() => {
+                  setQuestMode(true);
+                  setSteps(['quest_start', 'quest_progress', 'quest_complete']);
+                  void loadFunnel({ quest: true });
+                }}
+              >
+                <FormattedMessage
+                  id="pages.analyticsBehavior.funnel.button.questPreset"
+                  defaultMessage="任务漏斗"
+                />
+              </Button>
               <Switch
                 checked={seq}
                 onChange={setSeq}
@@ -278,6 +312,7 @@ export default function AnalyticsBehaviorPage() {
                 onClick={() => {
                   try {
                     const params = new URLSearchParams();
+                    if (questMode) params.set('preset', 'quest');
                     if (steps && steps.length > 0) params.set('steps', steps.join(','));
                     if (seq) params.set('sequential', '1');
                     if (sameSess) params.set('same_session', '1');
@@ -297,14 +332,25 @@ export default function AnalyticsBehaviorPage() {
             </Space>
           }
         >
+          {entities && unattributed > 0 ? (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 8 }}
+              title={intl.formatMessage(
+                {
+                  id: 'pages.analyticsBehavior.funnel.unattributed',
+                  defaultMessage: '{count} 条步骤事件缺少 quest_id，未计入任何任务漏斗',
+                },
+                { count: unattributed },
+              )}
+            />
+          ) : null}
           <Table<FunnelStep>
             size="small"
             pagination={false}
-            dataSource={(funnel || []).map((s: FunnelStep, _i: number) => ({
-              step: s.step,
-              users: s.users,
-              rate: s.rate,
-            }))}
+            rowKey="step"
+            dataSource={(funnel || []).map((s: FunnelStep) => ({ ...s }))}
             columns={[
               {
                 title: intl.formatMessage({
@@ -312,6 +358,30 @@ export default function AnalyticsBehaviorPage() {
                   defaultMessage: '步骤',
                 }),
                 dataIndex: 'step',
+                render: (v: string, row: FunnelStep) => (
+                  <Space size={4}>
+                    <span>{v}</span>
+                    {row.state === 'missing' ? (
+                      <Tooltip title={row.missingReason}>
+                        <Tag color="warning">
+                          {intl.formatMessage({
+                            id: 'pages.analyticsBehavior.funnel.state.missing',
+                            defaultMessage: '事件未埋点',
+                          })}
+                        </Tag>
+                      </Tooltip>
+                    ) : row.state === 'no_data' || row.state === 'unavailable' ? (
+                      <Tooltip title={row.missingReason}>
+                        <Tag>
+                          {intl.formatMessage({
+                            id: `pages.analyticsBehavior.funnel.state.${row.state}`,
+                            defaultMessage: '转化率不可用',
+                          })}
+                        </Tag>
+                      </Tooltip>
+                    ) : null}
+                  </Space>
+                ),
               },
               {
                 title: intl.formatMessage({
@@ -326,18 +396,63 @@ export default function AnalyticsBehaviorPage() {
                   defaultMessage: '转化率',
                 }),
                 dataIndex: 'rate',
-                render: (v: number) => (v != null ? `${v}%` : '-'),
+                render: (v: number | null) => (v != null ? `${v}%` : '-'),
               },
             ]}
           />
+          {entities ? (
+            <>
+              <Typography.Title level={5} style={{ marginTop: 12, marginBottom: 8 }}>
+                <FormattedMessage
+                  id="pages.analyticsBehavior.funnel.entities.title"
+                  defaultMessage="按任务拆分"
+                />
+              </Typography.Title>
+              <Table<AnalyticsFunnelEntity>
+                size="small"
+                pagination={false}
+                rowKey="entity"
+                dataSource={entities}
+                columns={[
+                  {
+                    title: 'quest_id',
+                    dataIndex: 'entity',
+                  },
+                  {
+                    title: intl.formatMessage({
+                      id: 'pages.analyticsBehavior.funnel.entities.started',
+                      defaultMessage: '领取人数',
+                    }),
+                    dataIndex: 'startedUsers',
+                  },
+                  {
+                    title: intl.formatMessage({
+                      id: 'pages.analyticsBehavior.funnel.entities.completed',
+                      defaultMessage: '完成人数',
+                    }),
+                    dataIndex: 'completedUsers',
+                  },
+                  {
+                    title: intl.formatMessage({
+                      id: 'pages.analyticsBehavior.funnel.entities.conversion',
+                      defaultMessage: '整体完成率',
+                    }),
+                    dataIndex: 'overallConversion',
+                    render: (v: number | null) => (v != null ? `${v}%` : '-'),
+                  },
+                ]}
+              />
+            </>
+          ) : null}
           <div style={{ marginTop: 8 }}>
             <Button
               onClick={async () => {
-                const rowsOut = [['step', 'users', 'rate']].concat(
+                const rowsOut = [['step', 'users', 'rate', 'state']].concat(
                   (funnel || []).map((s: FunnelStep) => [
                     String(s.step),
                     String(s.users),
-                    String(s.rate),
+                    s.rate == null ? '' : String(s.rate),
+                    s.state || '',
                   ]),
                 );
                 await exportToXLSX('funnel.csv', [{ sheet: 'funnel', rows: rowsOut }]);

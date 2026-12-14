@@ -378,6 +378,13 @@ export async function fetchAnalyticsEvents(params?: AnalyticsParams) {
     total: response.total || 0,
   };
 }
+export type AnalyticsFunnelEntity = {
+  entity: string;
+  startedUsers: number;
+  completedUsers: number;
+  overallConversion: number | null;
+};
+
 export async function fetchAnalyticsFunnel(params?: AnalyticsParams) {
   const source = analyticsRequestParams(params);
   if (typeof source.steps === 'string') {
@@ -387,16 +394,56 @@ export async function fetchAnalyticsFunnel(params?: AnalyticsParams) {
       .filter(Boolean);
   }
   const response = await request<{
-    steps?: Array<{ step?: string; users?: number; conversionRate?: number; dropOffRate?: number }>;
+    steps?: Array<{
+      step?: string;
+      users?: number;
+      conversionRate?: number | null;
+      dropOffRate?: number | null;
+      state?: string;
+      observedEvents?: number;
+      missingReason?: string;
+    }>;
+    entityProp?: string;
+    missingSteps?: string[];
+    unattributedEvents?: number;
+    entities?: Array<{
+      entity?: string;
+      startedUsers?: number;
+      completedUsers?: number;
+      overallConversion?: number | null;
+    }>;
   }>('/api/v1/analytics/behavior/funnel', { params: source });
   return {
-    steps: (response.steps || []).map((item) => ({
-      step: item.step || '',
-      users: item.users || 0,
-      rate: item.conversionRate || 0,
-      conversionRate: item.conversionRate || 0,
-      dropOffRate: item.dropOffRate || 0,
-    })),
+    steps: (response.steps || []).map((item) => {
+      // DATA-038: an explicit non-ok state (missing instrumentation / empty
+      // upstream) means "no rate", never 0%. Legacy payloads without a state
+      // keep their original numeric mapping.
+      const gap = item.state != null && item.state !== 'ok';
+      const conversion = gap ? null : (item.conversionRate ?? 0);
+      return {
+        step: item.step || '',
+        users: item.users || 0,
+        rate: conversion,
+        conversionRate: conversion,
+        dropOffRate: gap ? null : (item.dropOffRate ?? 0),
+        state: item.state || '',
+        observedEvents: item.observedEvents ?? 0,
+        missingReason: item.missingReason || '',
+      };
+    }),
+    ...(response.missingSteps ? { missingSteps: response.missingSteps } : {}),
+    ...(response.entities
+      ? {
+          entityProp: response.entityProp || '',
+          unattributedEvents: response.unattributedEvents || 0,
+          entities: response.entities.map((e): AnalyticsFunnelEntity => ({
+            entity: e.entity || '',
+            startedUsers: e.startedUsers || 0,
+            completedUsers: e.completedUsers || 0,
+            overallConversion: e.overallConversion ?? null,
+          })),
+        }
+      : {}),
   };
 }
 
@@ -928,6 +975,90 @@ export type EconomyResponse = {
 
 export async function fetchEconomy(params?: AnalyticsParams) {
   return request<EconomyResponse>('/api/v1/analytics/warehouse/economy', {
+    params: analyticsRequestParams(params),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Registration-cohort monetization (DATA-035 / DATA-036)
+// Source: croupier/internal/api/analytics/cohort_revenue.go
+// ---------------------------------------------------------------------------
+
+export type CohortWindowState = 'computed' | 'immature' | 'unavailable' | 'no_data';
+
+export type CohortRevenueMeta = {
+  source?: string;
+  authoritativeTable?: string;
+  scope?: string;
+  timezone?: string;
+  coveredFrom?: string;
+  coveredThrough?: string;
+  maturitySlackDays?: number;
+  sampled?: boolean;
+  paymentsWithoutOrderID?: number;
+  note?: string;
+};
+
+export type FirstPurchaseDetail = {
+  userId: string;
+  firstPaidAt: string;
+  orderId: string;
+  amountCents: number;
+  currency: string;
+  refunded: boolean;
+};
+
+export type FirstPurchaseCohortRow = {
+  cohortDay: string;
+  windowDays: number;
+  state: CohortWindowState;
+  users: number;
+  convertedUsers: number;
+  rate?: number | null;
+  refundedAfterFirstPurchase: number;
+  observationFrom: string;
+  observationTo: string;
+  conversions?: FirstPurchaseDetail[];
+  conversionsTruncated?: boolean;
+};
+
+export type FirstPurchaseCohortsResponse = {
+  cohorts?: FirstPurchaseCohortRow[];
+  meta?: CohortRevenueMeta;
+};
+
+export type LTVCohortRow = {
+  cohortDay: string;
+  windowDays: number;
+  currency: string;
+  state: CohortWindowState;
+  users: number;
+  payers: number;
+  grossCents: number;
+  refundsCents: number;
+  netCents: number;
+  grossLtvCents?: number | null;
+  refundLtvCents?: number | null;
+  netLtvCents?: number | null;
+  observationFrom: string;
+  observationTo: string;
+};
+
+export type LTVCohortsResponse = {
+  cohorts?: LTVCohortRow[];
+  currencies?: string[];
+  meta?: CohortRevenueMeta;
+};
+
+export async function fetchFirstPurchaseCohorts(params?: AnalyticsParams) {
+  return request<FirstPurchaseCohortsResponse>(
+    '/api/v1/analytics/payments/first-purchase-cohorts',
+    { params: analyticsRequestParams(params) },
+  );
+}
+
+export async function fetchLTVCohorts(params?: AnalyticsParams) {
+  return request<LTVCohortsResponse>('/api/v1/analytics/payments/ltv-cohorts', {
     params: analyticsRequestParams(params),
   });
 }

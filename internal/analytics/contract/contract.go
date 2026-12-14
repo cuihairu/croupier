@@ -40,6 +40,7 @@ var playerEvents = map[string]bool{
 	"level_up":        true,
 	"stage_complete":  true,
 	"quest_start":     true,
+	"quest_progress":  true,
 	"quest_complete":  true,
 	"item_gain":       true,
 	"item_consume":    true,
@@ -47,6 +48,21 @@ var playerEvents = map[string]bool{
 	"activity_reward": true,
 	"mail_claim":      true,
 	"social_interact": true,
+}
+
+// Quest task lifecycle (DATA-038): the three canonical player events of one
+// quest's funnel. quest_id in props identifies which quest the event belongs
+// to (the entity dimension); attemptId/attempt_id optionally groups retries.
+const (
+	QuestEventStart    = "quest_start"
+	QuestEventProgress = "quest_progress"
+	QuestEventComplete = "quest_complete"
+	QuestEntityProp    = "quest_id"
+)
+
+// QuestFunnelSteps returns the ordered lifecycle steps of the quest funnel.
+func QuestFunnelSteps() []string {
+	return []string{QuestEventStart, QuestEventProgress, QuestEventComplete}
 }
 
 // onlineEvents is the D5 heartbeat/session-start set.

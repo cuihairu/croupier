@@ -2,13 +2,16 @@ package analytics
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/cuihairu/croupier/internal/analytics/contract"
 	"github.com/cuihairu/croupier/internal/helper"
 	"github.com/cuihairu/croupier/internal/model"
 	"github.com/cuihairu/croupier/internal/svc"
@@ -190,23 +193,45 @@ func behaviorFunnel(ctx context.Context, svcCtx *svc.ServiceContext, req *Behavi
 	if req == nil {
 		return nil, errors.New("缺少请求参数")
 	}
-	if len(req.Steps) == 0 {
+
+	// DATA-038: resolve the quest preset (or explicit steps) + optional
+	// entity grouping and conversion window.
+	steps := req.Steps
+	entityProp := strings.TrimSpace(req.EntityProp)
+	if p := strings.ToLower(strings.TrimSpace(req.Preset)); p != "" {
+		switch p {
+		case "quest":
+			if len(steps) == 0 {
+				steps = contract.QuestFunnelSteps()
+			}
+			if entityProp == "" {
+				entityProp = contract.QuestEntityProp
+			}
+		default:
+			return nil, fmt.Errorf("unsupported funnel preset %q (supported: quest)", req.Preset)
+		}
+	}
+	if len(steps) == 0 {
 		return nil, errors.New("需要至少一个漏斗步骤")
 	}
+	if req.WindowMinutes < 0 {
+		return nil, errors.New("转化窗口不能为负")
+	}
 
-	steps := make([]string, 0, len(req.Steps))
+	canonicalSteps := make([]string, 0, len(steps))
 	seen := map[string]struct{}{}
-	for _, step := range req.Steps {
+	for _, step := range steps {
 		step = strings.TrimSpace(step)
 		if step == "" {
 			continue
 		}
-		if _, ok := seen[step]; ok {
+		if _, ok := seen[strings.ToLower(step)]; ok {
 			continue
 		}
-		seen[step] = struct{}{}
-		steps = append(steps, step)
+		seen[strings.ToLower(step)] = struct{}{}
+		canonicalSteps = append(canonicalSteps, step)
 	}
+	steps = canonicalSteps
 	if len(steps) == 0 {
 		return nil, errors.New("漏斗步骤不能为空")
 	}
@@ -221,59 +246,204 @@ func behaviorFunnel(ctx context.Context, svcCtx *svc.ServiceContext, req *Behavi
 		return nil, err
 	}
 
-	stepCounts := make([]int, len(steps))
-	uniqueUsers := make(map[string]struct{})
+	// DATA-038 (D9): distinguish "the step happened for 0 users" from "this
+	// event name never occurred in the window" (missing instrumentation).
+	observedByStep := make(map[string]int, len(steps))
+	stepLookup := make(map[string]int, len(steps))
+	for i, step := range steps {
+		stepLookup[strings.ToLower(step)] = i
+	}
+	for _, ev := range events {
+		if idx, ok := stepLookup[strings.ToLower(strings.TrimSpace(ev.EventType))]; ok {
+			observedByStep[steps[idx]]++
+		}
+	}
 
-	grouped := groupEventsByUserForFunnel(events, steps)
-	for _, list := range grouped {
+	maxWindow := time.Duration(req.WindowMinutes) * time.Minute
+	type chainKey struct {
+		user   string
+		entity string
+	}
+	grouped := make(map[chainKey][]model.BehaviorEvent)
+	unattributed := 0
+	for _, ev := range events {
+		if _, ok := stepLookup[strings.ToLower(strings.TrimSpace(ev.EventType))]; !ok {
+			continue
+		}
+		user := strings.TrimSpace(ev.UserID)
+		if user == "" {
+			continue
+		}
+		entity := ""
+		if entityProp != "" {
+			entity = funnelEntityValue(ev.Data[entityProp])
+			if entity == "" {
+				// The event belongs to a step but cannot be attributed to an
+				// entity (e.g. quest_id omitted). Exclude it from the chain and
+				// disclose it rather than merging every quest into one bucket.
+				unattributed++
+				continue
+			}
+		}
+		key := chainKey{user: user, entity: entity}
+		grouped[key] = append(grouped[key], ev)
+	}
+	for key := range grouped {
+		list := grouped[key]
+		sort.SliceStable(list, func(i, j int) bool {
+			return list[i].OccurredAt.Before(list[j].OccurredAt)
+		})
+		grouped[key] = list
+	}
+
+	stepCounts := make([]int, len(steps))
+	var missingSteps []string
+	for _, step := range steps {
+		if observedByStep[step] == 0 {
+			missingSteps = append(missingSteps, step)
+		}
+	}
+
+	// Entity-level reconciliation table (sorted by entity name) so each
+	// quest's started/completed counts can be checked against raw events.
+	type entityAgg struct {
+		started   int
+		completed int
+	}
+	byEntity := make(map[string]*entityAgg)
+	for key, list := range grouped {
+		agg := &entityAgg{}
+		if entityProp != "" {
+			if _, exists := byEntity[key.entity]; !exists {
+				byEntity[key.entity] = &entityAgg{}
+			}
+			agg = byEntity[key.entity]
+		}
 		progress := 0
+		var firstAt time.Time
 		for _, ev := range list {
 			if progress >= len(steps) {
 				break
 			}
-			if strings.EqualFold(ev.EventType, steps[progress]) {
-				stepCounts[progress]++
-				progress++
+			if !strings.EqualFold(strings.TrimSpace(ev.EventType), steps[progress]) {
+				continue
+			}
+			if progress > 0 && maxWindow > 0 && ev.OccurredAt.Sub(firstAt) > maxWindow {
+				// Late completion outside the conversion window does not
+				// advance the chain.
+				continue
+			}
+			if progress == 0 {
+				firstAt = ev.OccurredAt
+				agg.started++
+			}
+			progress++
+			stepCounts[progress-1]++
+			if progress == len(steps) {
+				agg.completed++
 			}
 		}
-	}
-
-	for user := range grouped {
-		uniqueUsers[user] = struct{}{}
 	}
 
 	responseSteps := make([]FunnelStep, len(steps))
-	var prev int
 	for i, step := range steps {
 		count := stepCounts[i]
-		var conversion float64
-		var dropOff float64
-		if i == 0 {
-			total := len(uniqueUsers)
-			if total > 0 {
-				conversion = float64(count) / float64(total)
-				dropOff = 1 - conversion
-			}
-			prev = count
-		} else {
-			if prev > 0 {
-				conversion = float64(count) / float64(prev)
-				dropOff = 1 - conversion
-			}
-			prev = count
-		}
-		responseSteps[i] = FunnelStep{
+		fs := FunnelStep{
 			Step:           step,
 			Users:          count,
-			ConversionRate: roundPercentage(conversion),
-			DropOffRate:    roundPercentage(dropOff),
+			ObservedEvents: observedByStep[step],
+			State:          "ok",
+		}
+		switch {
+		case observedByStep[step] == 0:
+			// DATA-038: the step's event was never emitted in the window.
+			// Report it as missing instead of 0 users / 0% drop-off.
+			fs.State = "missing"
+			fs.MissingReason = fmt.Sprintf("no %s events observed in window", step)
+		case i == 0 && len(grouped) == 0:
+			fs.State = "no_data"
+			fs.MissingReason = "no users entered the funnel in window"
+		case i == 0:
+			// First step always accounts for 100% of entrants.
+			conv := roundPercentage(1)
+			drop := roundPercentage(0)
+			fs.ConversionRate = &conv
+			fs.DropOffRate = &drop
+		case responseSteps[i-1].State != "ok" || stepCounts[i-1] == 0:
+			// Either the immediately preceding step is missing instrumentation
+			// (so step-to-step conversion is undefined) or it had zero users
+			// (everyone dropped off, so conversion is undefined, NOT 0% drop-off).
+			if responseSteps[i-1].State == "missing" {
+				fs.State = "unavailable"
+				fs.MissingReason = "previous step event missing in window"
+			} else {
+				fs.State = "no_data"
+				fs.MissingReason = "previous step had no users"
+			}
+		default:
+			prev := stepCounts[i-1]
+			conv := roundPercentage(float64(count) / float64(prev))
+			drop := roundPercentage(1 - float64(count)/float64(prev))
+			fs.ConversionRate = &conv
+			fs.DropOffRate = &drop
+		}
+		responseSteps[i] = fs
+	}
+
+	var entities []FunnelEntity
+	if entityProp != "" {
+		names := make([]string, 0, len(byEntity))
+		for name := range byEntity {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			agg := byEntity[name]
+			var overall *float64
+			if agg.started > 0 && stepCounts[0] > 0 && responseSteps[len(steps)-1].State == "ok" {
+				v := roundPercentage(float64(agg.completed) / float64(agg.started))
+				overall = &v
+			}
+			entities = append(entities, FunnelEntity{
+				Entity:            name,
+				StartedUsers:      agg.started,
+				CompletedUsers:    agg.completed,
+				OverallConversion: overall,
+			})
 		}
 	}
 
 	return &BehaviorFunnelResponse{
-		Steps:  responseSteps,
-		Sample: sample.disclosed(),
+		Steps:              responseSteps,
+		Sample:             sample.disclosed(),
+		EntityProp:         entityProp,
+		WindowMinutes:      req.WindowMinutes,
+		MissingSteps:       missingSteps,
+		UnattributedEvents: unattributed,
+		Entities:           entities,
 	}, nil
+}
+
+// funnelEntityValue reads an entity id from an event's props, accepting
+// strings and numbers (quest_id is commonly an integer id in games).
+func funnelEntityValue(v any) string {
+	switch x := v.(type) {
+	case string:
+		return strings.TrimSpace(x)
+	case float64:
+		if x == math.Trunc(x) {
+			return strconv.FormatInt(int64(x), 10)
+		}
+		return strconv.FormatFloat(x, 'f', -1, 64)
+	case int:
+		return strconv.Itoa(x)
+	case int64:
+		return strconv.FormatInt(x, 10)
+	case json.Number:
+		return strings.TrimSpace(x.String())
+	default:
+		return ""
+	}
 }
 
 func behaviorPaths(ctx context.Context, svcCtx *svc.ServiceContext, req *BehaviorPathsRequest) (*BehaviorPathsResponse, error) {

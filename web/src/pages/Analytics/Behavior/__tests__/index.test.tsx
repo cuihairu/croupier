@@ -317,9 +317,9 @@ describe('行为分析 漏斗', () => {
         {
           sheet: 'funnel',
           rows: [
-            ['step', 'users', 'rate'],
-            ['login', '100', '100'],
-            ['pay', '30', '30'],
+            ['step', 'users', 'rate', 'state'],
+            ['login', '100', '100', ''],
+            ['pay', '30', '30', ''],
           ],
         },
       ]),
@@ -687,5 +687,50 @@ describe('行为分析 功能采用率', () => {
     fireEvent.click(within(adoptionCard).getByRole('button', { name: /分层采用率/ }));
     await waitFor(() => expect(mBreakdown).toHaveBeenCalledTimes(2));
     expect(within(adoptionCard).queryByText('ios')).not.toBeInTheDocument();
+  });
+});
+
+// DATA-038: the quest lifecycle preset reuses the funnel card and surfaces
+// missing instrumentation + per-quest reconciliation instead of 0%.
+describe('行为分析 任务完成漏斗（DATA-038）', () => {
+  it('点击「任务漏斗」→ preset=quest + 30m 窗口；渲染缺失标记、按任务拆分表与未归因告警', async () => {
+    mFunnel.mockResolvedValueOnce({
+      steps: [
+        { step: 'quest_start', users: 2, rate: 100, state: 'ok' },
+        {
+          step: 'quest_progress',
+          users: 0,
+          rate: null,
+          state: 'missing',
+          missingReason: 'no quest_progress events observed in window',
+        },
+        { step: 'quest_complete', users: 0, rate: null, state: 'unavailable' },
+      ],
+      missingSteps: ['quest_progress'],
+      entityProp: 'quest_id',
+      unattributedEvents: 1,
+      entities: [
+        { entity: 'q-main-1', startedUsers: 2, completedUsers: 0, overallConversion: null },
+      ],
+    } as never);
+    renderPage();
+    await waitEvents();
+
+    fireEvent.click(within(FUNNEL_CARD()).getByRole('button', { name: /任务漏斗/ }));
+    await waitFor(() =>
+      expect(mFunnel).toHaveBeenLastCalledWith({ preset: 'quest', windowMinutes: 30 }),
+    );
+
+    const funnelCard = FUNNEL_CARD();
+    // one in the Select tags input, one in the funnel table's step cell
+    expect((await within(funnelCard).findAllByText('quest_start')).length).toBeGreaterThanOrEqual(
+      1,
+    );
+    expect(within(funnelCard).getByText('事件未埋点')).toBeInTheDocument();
+    expect(within(funnelCard).getByText('按任务拆分')).toBeInTheDocument();
+    expect(within(funnelCard).getByText('q-main-1')).toBeInTheDocument();
+    expect(within(funnelCard).getByText(/1 条步骤事件缺少 quest_id/)).toBeInTheDocument();
+    // missing + unavailable rates render '-' rather than 0%
+    expect(within(funnelCard).getAllByText('-').length).toBeGreaterThanOrEqual(2);
   });
 });

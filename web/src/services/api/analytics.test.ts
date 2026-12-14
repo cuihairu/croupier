@@ -212,6 +212,7 @@ describe('analytics API adapters (param/scope normalization matrix)', () => {
         ],
       },
       peakOnlineMeta: null,
+      sources: {},
     });
   });
 
@@ -237,6 +238,7 @@ describe('analytics API adapters (param/scope normalization matrix)', () => {
       revenueByCurrency: [],
       series: { newUsers: [], peakOnline: [], revenue: [], revenueSeriesByCurrency: [] },
       peakOnlineMeta: null,
+      sources: {},
     });
   });
 
@@ -465,7 +467,18 @@ describe('analytics API adapters (param/scope normalization matrix)', () => {
     mockedRequest.mockResolvedValueOnce({ steps: [{}] });
 
     await expect(fetchAnalyticsFunnel({ steps: 'a, b ,' })).resolves.toEqual({
-      steps: [{ step: '', users: 0, rate: 0, conversionRate: 0, dropOffRate: 0 }],
+      steps: [
+        {
+          step: '',
+          users: 0,
+          rate: 0,
+          conversionRate: 0,
+          dropOffRate: 0,
+          state: '',
+          observedEvents: 0,
+          missingReason: '',
+        },
+      ],
     });
     expect(mockedRequest).toHaveBeenCalledWith('/api/v1/analytics/behavior/funnel', {
       params: { steps: ['a', 'b'], gameId: 'game-a', env: 'prod' },

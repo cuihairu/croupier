@@ -63,6 +63,8 @@ jest.mock('@/services/api/analytics', () => ({
   fetchAnalyticsPaymentsSummary: jest.fn(),
   fetchAnalyticsTransactions: jest.fn(),
   fetchProductTrend: jest.fn(),
+  fetchFirstPurchaseCohorts: jest.fn().mockResolvedValue({ cohorts: [] }),
+  fetchLTVCohorts: jest.fn().mockResolvedValue({ cohorts: [], currencies: [] }),
 }));
 
 jest.mock('@/utils/export', () => ({
