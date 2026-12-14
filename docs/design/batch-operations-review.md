@@ -4,7 +4,7 @@ title: Batch Operations Review
 
 # Batch Operations Review
 
-Date: 2026-11-28. Status: **proposal awaiting owner decision**. This page is
+Date: 2026-11-28. Status: **accepted by owner (2026-12-15)**. This page is
 the GAME-011 方案决策 deliverable. It reviews
 [batch-operations-compensation-design](batch-operations-compensation-design.md)
 (still `pending design review`), confirms its already-drafted rulings as
@@ -137,10 +137,10 @@ guardrail, pause/resume, failure threshold). This review adds one:
 
 ## 6. Decisions needed from the owner
 
-- [ ] **D1** domains/caps/thresholds — approve mail+compensation first, 5,000-object default cap, §4.3 table as default policy
-- [ ] **D2** storage form — approve dedicated `batch_operations`/`batch_items` tables with a separate batch-event table (not `TaskEvent`)
-- [ ] **D3** dry-run validity — approve 24h default, config-gated
-- [ ] **D4** retry owner — approve on-duty ops with dedicated key; initiator own-batch within validity; approver not auto-granted
+- [x] **D1** domains/caps/thresholds — approve mail+compensation first, 5,000-object default cap, §4.3 table as default policy
+- [x] **D2** storage form — approve dedicated `batch_operations`/`batch_items` tables with a separate batch-event table (not `TaskEvent`)
+- [x] **D3** dry-run validity — approve 24h default, config-gated
+- [x] **D4** retry owner — approve on-duty ops with dedicated key; initiator own-batch within validity; approver not auto-granted
 - [ ] **D5** compensation drafts — approve draft-only creation with the listed re-approval summary contents
 - [ ] **D6** units/multipliers — approve integer minor units / decimal strings, resolve-before-freeze, single-currency batches
 - [ ] Design §8 scenarios + §5 scenario 8 — confirm as the implementation's verification bar

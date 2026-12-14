@@ -4,7 +4,7 @@ title: 受管程序配置更新方案评审
 
 # 受管程序配置更新方案评审
 
-日期：2026-11-28。状态：**提案待 owner 决策**。本页是 OPS-013 方案决策交付物：
+日期：2026-11-28。状态：**owner 已批准（2026-12-15）**。本页是 OPS-013 方案决策交付物：
 把远程更新**受管程序配置**（`OpsConfig.ManagedProcesses` 的
 command/args/env/schedule）的五个开放问题收敛成具体提案，复用
 `core/configsync` 拉取先例与 §10.4 更新机制。本页不改任何代码——实施以 owner
@@ -99,9 +99,9 @@ agent 自有的配置目录，不接受 server 指定路径。约束：
 
 ## 4. 待 owner 决策
 
-- [ ] **D1** 载荷通道——批准 `config_versions` 拉取（键 `ops.managed_processes`）为分发通道
-- [ ] **D2** 校验严格度——批准 apply 前整体 `Validate()` + last-good 保留（含未知字段拒绝）
-- [ ] **D3** 原子性形态——批准受影响集重启 + 稳定窗回滚（不整批重启）
-- [ ] **D4** 体积上限——批准与 `MaxPushFileBytes` 对齐的天花板（缺省 1 MiB）
+- [x] **D1** 载荷通道——批准 `config_versions` 拉取（键 `ops.managed_processes`）为分发通道
+- [x] **D2** 校验严格度——批准 apply 前整体 `Validate()` + last-good 保留（含未知字段拒绝）
+- [x] **D3** 原子性形态——批准受影响集重启 + 稳定窗回滚（不整批重启）
+- [x] **D4** 体积上限——批准与 `MaxPushFileBytes` 对齐的天花板（缺省 1 MiB）
 - [ ] **D5** 审批强度——配置签发是单操作员（闸+审计即可）还是双人（复用审批 workflow）？
 - [ ] 验收映射 §3（A1–A7）——确认其为实施的验证基准

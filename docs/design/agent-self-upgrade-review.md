@@ -4,7 +4,7 @@ title: Agent Self-Upgrade Review
 
 # Agent Self-Upgrade Review
 
-Date: 2026-11-28. Status: **proposal awaiting owner decision**. This page is the
+Date: 2026-11-28. Status: **accepted by owner (2026-12-15)**. This page is the
 OPS-012 方案决策 deliverable. It consolidates the v0.1 draft in
 [agent-supervisor-design §10.5](agent-supervisor-design.md) into a decision
 sheet with recommendations, and drafts the acceptance plan for the two required
@@ -137,8 +137,8 @@ Design constraints (carried from §10.5):
 
 ## 5. Decisions needed from the owner
 
-- [ ] **D1** upgrade source — approve option (a) staged relay (or pick b/c)
-- [ ] **D2** trigger model — approve option (a) manual API with independent key (or pick b/c)
-- [ ] **D3** restart handover — approve option (b) fork+exec (or pick a/c)
-- [ ] **D4** failure posture — approve rename-not-delete backup + 10s stability window + event closed-set extension
+- [x] **D1** upgrade source — approve option (a) staged relay (or pick b/c)
+- [x] **D2** trigger model — approve option (a) manual API with independent key (or pick b/c)
+- [x] **D3** restart handover — approve option (b) fork+exec (or pick a/c)
+- [x] **D4** failure posture — approve rename-not-delete backup + 10s stability window + event closed-set extension
 - [ ] Acceptance plan §3 (A1–A3) — confirm as the implementation's verification bar

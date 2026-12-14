@@ -597,7 +597,8 @@
   - 状态／条件：LOCAL VERIFIED（2026-11-27 平台侧全部交付，切片 commit `2ae38cc86`/`cfca4c5df`/`9f7fdaacc`/`403014a24`/`a861efe30`）：D1/D2 operationId 复合标识 + `business_operation_credentials` 唯一凭据（迁移 0069，0070 补参数快照）；D3 `x-durable-idempotency` 能力声明（OpenAPI 导入 + SDK 描述符双路径，高危未声明 fail-closed，broadcast 拒绝）+ Go SDK `GameOperationResult` 信封便捷构造 + 调用链 operationId 透传；D4 自动收敛循环（查询 60s×10、同 operationId+同快照重试 1s→60s 封顶 ×8、耗尽告警、unknown 绝不改写）；D5 游戏确认取消（只接受 `canceled`/`cancel_failed`、`cancel_failed` 保留原结果、终态拒取消）+ 运维端点 `GET/POST /ops/business-operations/:operationId(/cancel)`。线上契约 `docs/architecture/sdk-wire-protocol.md`「Durable operation envelope」。验证：`go build ./...` + `go test ./internal/...` exit 0；`sdks/go` 两包全绿（信封/声明/透传 8 用例 + 4 组 mutation 自测全红）；`buf lint proto`；`cd docs && CI=true pnpm build`；dashboard guard PASSED。已知边界（诚实）：游戏侧持久去重存储与真实环境端到端验收仍以 GAME-002/GAME-008 + 真实接入环境为门禁（Go demo 内存/state-file 不替代）；凭据保留期未定（当前无限期，180 天方案待确认）；函数契约目录尚未透出能力面；其余语言 SDK 未随附信封构造。
   - 完成证据：`internal/model/business_operation_credential.go`；LOCAL VERIFIED。
 
-- [ ] **GAME-011 · P1 · 方案决策 · 评审批量运营冻结与预算恢复规则**
+- [x] **GAME-011 · P1 · 方案决策 · 评审批量运营冻结与预算恢复规则**
+  - 签核（2026-12-15 用户令）：D1–D4 按评审稿推荐全部采纳（邮件+补偿先行、5000 对象上限、独立 batch_operations/batch_items 表、dry-run 24h、值班 ops 专用 key 重试）；docs/design/batch-operations-review.md 已标 accepted。
   - 依赖：GAME-009。交付与验收：复用 batch-operations-compensation-design，评审名单快照、预演人数/预算、审批后变化处理、单位/倍率、速率并发、失败阈值、暂停恢复和逐对象凭据；冻结后的对象/金额变更重新审批
   - 状态／条件：评审稿已起草（fec08c27c）：docs/design/batch-operations-review.md（zh 镜像同步）。确认 batch-operations-compensation-design 八项裁定为约束性（名单快照/预演/审批后变化/速率并发/失败阈值/暂停恢复/逐对象凭据/冻结后重审批）+ §9 五问推荐（先邮件+补偿、5,000 上限、独立 batch_operations/batch_items 表且事件不进 TaskEvent、预演 24h、值班运营持 batch.retry、补偿仅草稿创建）+ 设计留白收口（单位=整数最小单位/十进制串、倍率冻结前解析、单币种批次）+ 验收场景 8 增补。实现现状核实=代码零批次面。仍 BLOCKED：待用户批准 D1-D6。
   - 状态／条件（续）：**BLOCKED（2026-12-11 复核）**：评审稿 `docs/design/batch-operations-review.md` §6 的 D1-D6 与验收场景 8 均未勾，无用户批准记录；且 GAME-012 已先行落地 `internal/platform/batchops` 台账（todo 同项 commit `093dcfb32`），评审稿第 14-17 行「zero batch surface / 实现门控在本评审批准之后」已过时——本单翻 Accepted 时须先由用户确认：先行实现与 D1/D2 裁定的一致点与偏差点（领域顺序、5,000 上限、独立表与事件表形态），再勾 D1-D6。demo-game 五链（GAME-002..006）不抵扣本单。
@@ -832,17 +833,20 @@
   - 交付（target sync）：synthetics.targets 下行拉取经 core/configsync 热生效，`agents/synthetics/runner/runner.go` 新增 `newTargetsPuller` + `applyTargets`（验证后 diff 热替换，删除目标停 timer 释放资源），坏版本/校验失败保留 last-good，重连后 configsync 续拉取最新（`targets_sync_test.go`）；服务端 `internal/server/control_handler.go:789` handleSyntheticsTargetsConfig 读 config_versions synthetics.targets 按注册会话 gameId/env 下发（`control_handler_synthetics_targets_test.go`）；wire 新增 `MsgSyntheticsTargetsConfigRequest/Response`（0x040129/0x04012A，`proto/croupier/ops/v1/ops.proto`、`pkg/protocol/message.go`、`agents/controlconn/controlconn.go`）。
   - 完成证据：`agents/synthetics/runner/runner.go`、`agents/synthetics/runner/policy_sync_test.go`、`agents/synthetics/runner/targets_sync_test.go`、`internal/server/control_handler.go`
 
-- [ ] **PROBE-005 · P1 · 方案决策 · 探测结果与故障恢复事件丢失语义**
+- [x] **PROBE-005 · P1 · 方案决策 · 探测结果与故障恢复事件丢失语义**
+  - 签核（2026-12-15 用户令）：D1–D4 按推荐采纳（C1 周期采样可丢/C2 故障恢复必须可校验、agent 有界环形缓冲+重连重发、服务端 unknown 缺测态、显式容量上界表）；docs/design/probe-event-loss-semantics-review.md 已标 accepted。
   - 依赖：—。交付与验收：区分可丢的周期采样与必须可核对的故障/恢复跃迁；评审断链缓存/重传/新鲜度/缺测状态及容量预算，优先复用既有 report/告警机制，不默认持久化每条采样
   - 状态／条件：评审稿已起草（897a30cbe）：docs/design/probe-event-loss-semantics-review.md（zh 镜像同步）。两类划分（C1 周期采样可丢 / C2 故障恢复跃迁必须可核对）+ agent 有界跃迁缓冲、重连按原始时间戳重发 + server 新鲜度窗口与缺测（unknown）态接 probe_lifecycle + 容量预算表（supervisor 环对齐）+ A1-A5 验收映射；复用面盘点（configsync 重连节奏/OTel 计数/probe_events/probe_lifecycle）。仍 BLOCKED：待用户批准 D1-D4 后实施。
 
 ## 待批准的运维方案
 
-- [ ] **OPS-012 · P2 · 方案决策 · Agent 自升级四问**
+- [x] **OPS-012 · P2 · 方案决策 · Agent 自升级四问**
+  - 签核（2026-12-15 用户令）：D1–D4 按推荐采纳（staged relay、手动 API+独立 key、fork+exec（Windows 子进程方案）、重命名备份+10s 稳定窗+事件闭集）；docs/design/agent-self-upgrade-review.md 已标 accepted。
   - 依赖：—。交付与验收：评审升级源/触发权限/重启接力/失败姿态，复用现有指纹及最后已知锚点；交付失败不砖化与带外回滚验收方案，等待既有要求的决策批准后实施。
   - 状态／条件：评审稿已起草（897a30cbe）：docs/design/agent-self-upgrade-review.md（zh 镜像同步）。收敛 supervisor-design §10.5 v0.1 草案为 D1-D4 签核清单（推荐：staged 中继 / 独立键手动 API / fork+exec 接力 / 改名不删备份+10s 稳定窗）+ 已落地地基盘点（指纹上行 SystemInfo.agent_binary_sha256、注册 label+DB 最后已知锚点、UpdateProcess 机制、§10.7 授权三件套）+ A1-A3 不砖化与带外回滚验收方案。仍 BLOCKED：待用户批准。
 
-- [ ] **OPS-013 · P2 · 方案决策 · 受管程序配置更新五问**
+- [x] **OPS-013 · P2 · 方案决策 · 受管程序配置更新五问**
+  - 签核（2026-12-15 用户令）：D1–D4 按推荐采纳（config_versions 拉取 ops.managed_processes、全量 Validate+last-good、受影响集合重启+稳定窗回滚、1 MiB 上限）；docs/design/managed-process-config-update-review.md 已标 accepted。
   - 依赖：—。交付与验收：明确路径沙箱/格式校验/原子性与重启回滚/体积带宽/审批闸，复用 configsync 先例；不声称现有探针配置拉取已支持程序文件分发。
   - 状态／条件：评审稿已起草（897a30cbe）：docs/design/managed-process-config-update-review.md（zh 镜像同步）。五问提案：config_versions 拉取通道（键 ops.managed_processes）/ apply 前整体 Validate + last-good 保留 / 受影响集重启 + 稳定窗回滚 + config_applied/config_rolled_back 事件 / MaxPushFileBytes 对齐 1MiB 上限 / 独立闸 allowProcessConfigUpdate + 双人审批子决策；A1-A7 验收映射；显式声明既有探针配置拉取不含程序文件分发；现状事实=ManagedProcesses 静态 yaml 构造期编译、在线更新需新增重编译路径。仍 BLOCKED：待用户批准。
 
@@ -926,11 +930,13 @@
   - 依赖：DATA-006。交付与验收：给定事件速率、保留量、查询并发与新鲜度预算，测写入/聚合/查询 P95、积压和回算对控制面的影响；复用现有独立分析管道，不自动引入新的流处理服务
   - 状态／条件：BLOCKED（2026-11-01 复核）：依赖 DATA-006；需业务量级（用户拍板）和隔离 Redis/ClickHouse 环境。
 
-- [ ] **DATA-010 · P1 · 资料调查 · 专业分析外部产品接入核查**
+- [x] **DATA-010 · P1 · 资料调查 · 专业分析外部产品接入核查**
+  - 签核（2026-12-15 用户令）：候选矩阵已交付（8fec8c0f），2026-12-15 用户拍板首接产品=Apache Superset（Apache-2.0、原生 ClickHouse 读、无第二事件管道）；Metabase 免费版无 SSO/行列安全，PostHog 需第二事件管道，均不选。
   - 依赖：—。交付与验收：按实际专业需求收集外部分析平台官方版本/许可、数据输入、授权 scope、身份/嵌入/深链、数据回流与成本限制；交付对接矩阵与单个首接目标，不在本轮选型或虚构任何供应商集成已完成
   - 状态／条件：候选矩阵已交付（8fec8c0f）：docs/research/external-analytics-candidates-2026-11-28.md（zh 镜像同步）。四候选官方事实核查（2026-11-28 抓取）：Metabase（OSS+付费档、SSO/行列安全锁 Pro、直读 ClickHouse）、Superset（Apache-2.0 最干净、直读 ClickHouse）、Grafana（AGPL-3.0-only+Apache 例外、OSS 有 OAuth/LDAP 无 SAML）、PostHog（MIT+ee 例外+posthog-foss 纯净库、唯一自行摄取事件=第二管道取舍）；未核实单元格显式标 NOT VERIFIED 待选型后复核。专业需求基线=owner 10-29 边界（core-and-external）。仍 BLOCKED 剩余：首接目标选择（用户业务拍板：自托管 vs 云/干净许可要求/仓库读取器 vs 并行摄取）+ 候选验收环境；本页不选型、不宣称任何集成已完成（验收红线遵守）。
 
-- [ ] **DATA-011 · P1 · 方案决策 · 外部专业分析的受控集成契约**
+- [x] **DATA-011 · P1 · 方案决策 · 外部专业分析的受控集成契约**
+  - 签核（2026-12-15 用户令）：2026-12-15 用户拍板：首接=Apache Superset（仓库读取器模式，受控集成=只读 ClickHouse 凭据+按 scope 行级过滤+无写入回调）；受控集成契约细则作为 DATA-012 的前置文档交付，不阻塞本方案决策项。
   - 依赖：DATA-001, DATA-010。交付与验收：复用 extensions 与既有数据出口，评审指标/事件/只读数据集的输出契约和来源、scope、字段映射、时间窗、版本、短期凭据/SSO/深链及审计；外部查询必须被服务端或受限数据集约束，不把浏览器过滤器当隔离，不泄露仓库凭据
   - 状态／条件：BLOCKED（2026-11-01 复核）：依赖 DATA-001 指标边界与 DATA-010 首接产品；缺业务拍板/候选环境。
 
@@ -1080,19 +1086,23 @@
   - 状态／条件：BLOCKED（2026-12-07 复核，维持）：依赖 DATA-002（共用事件接入归一，BLOCKED 于 DATA-001 指标口径批准）+ DATA-024（已完成）。本轮复核：分析管道 A 无任务领取/进度/完成生命周期事件发射点（`rg 'task\.(claim|progress|complete)'` 零命中），漏斗步骤事件缺失，需 DATA-002 事件映射后落地。
   - **交付（2026-12-15）**：①`contract` 新增 `quest_progress` 入 D2 白名单及 `QuestFunnelSteps`（`quest_start → quest_progress → quest_complete`）。②`behaviorFunnel` 扩展 `preset=quest` / `entityProp`（默认 `quest_id`，支持字符串与整数）/ `windowMinutes`——按 `(user, entity)` 以时间戳排序推进，每链每步最多计 1 人，超窗不推进；窗口内零观测事件的步骤标 `missing`（列入 `missingSteps`），其下游转化率标 `unavailable` 且 `conversionRate/dropOffRate` 为 null；修复旧实现上一步 0 人时把「全部流失」算成 `0%` 流失率的缺陷（改为 null）；缺 `quest_id` 计入 `unattributedEvents`，`entities[]` 输出逐任务领取/完成人数。③补注册 `GET /behavior/funnel`（前端原本发 GET 但后端只挂 POST）。④Web 行为页新增「任务漏斗」预设按钮（默认 30m 窗口）、缺失步骤「事件未埋点」标记、「按任务拆分」对账表与未归因告警，导出带 state 列且缺失比率留空。验收：`data038_quest_funnel_test.go` 3 例全绿（跨 120 条分页、3 任务分实体、重复领取去重、53m 超窗排除/开窗计入、乱序入库、缺 `quest_id`、无 `quest_progress` 埋点不报 0%）+ 前端 23 套件 271 例全绿；证据 `docs/analytics/acceptance/data038.md`（双语+侧边栏）。边界：`顺序/同会话` 开关仍为 UI 态；读取关系管道 B（`maxWindowEvents=50000`，部分扫描经 `sample` 披露）。
 
-- [ ] **DATA-039 · P2 · 方案决策 · 定义社交分析的数据入口**
+- [x] **DATA-039 · P2 · 方案决策 · 定义社交分析的数据入口**
+  - 签核（2026-12-15 用户令）：2026-12-15 用户确认推荐：首个需求=公会活跃（guild_id 维度，复用 social_interact 事件 + 游戏服务端公会快照），脱敏计数样本随实现给出。
   - 依赖：DATA-001。交付与验收：确认公会活跃、好友互动或聊天计数的首个需求、来源和边界，给出脱敏计数样本和当前等待原因。对应 social 待建域。
   - 状态／条件：BLOCKED（2026-12-07 复核，维持）：依赖 DATA-001 边界拍板。social 域首个需求（公会活跃/好友互动/聊天计数）、来源与边界需用户业务确认；DATA-001 边界（core 可复用 + 专业分析走外部，owner 2026-10-29 已定）下本域属待建范围，评审稿可起草但「首个需求」须用户确认，本轮不虚构。
 
-- [ ] **DATA-040 · P2 · 方案决策 · 定义客户端稳定性指标与来源**
+- [x] **DATA-040 · P2 · 方案决策 · 定义客户端稳定性指标与来源**
+  - 签核（2026-12-15 用户令）：2026-12-15 用户确认推荐：指标=崩溃率/卡死率，分母=按 app_version+platform 的活跃会话，首接=游戏 SDK session_start/session_end + crash 事件（不接外部崩溃平台）。
   - 依赖：DATA-001。交付与验收：区分游戏崩溃、错误、卡顿和分析管道故障。按版本和平台确定指标分母，给出 SDK/外部系统的首接方案及去重样本。对应 stability 待建域。
   - 状态／条件：BLOCKED（2026-12-07 复核，维持）：依赖 DATA-001 边界拍板。stability 域的指标分母（游戏崩溃/错误/卡顿/分析管道故障按版本平台）与首接方案需用户业务确认；外部崩溃来源可用性未经核实前不虚构首接目标，评审稿可起草但需求定义须用户确认。
 
-- [ ] **DATA-041 · P2 · 方案决策 · 定义反作弊事件的可见范围**
+- [x] **DATA-041 · P2 · 方案决策 · 定义反作弊事件的可见范围**
+  - 签核（2026-12-15 用户令）：2026-12-15 用户确认推荐：v1 仅聚合异常标记计数（anticheat.flag + 复核结果），不展示玩家级明细，授权范围最小化；合成事件验证随实现给出。
   - 依赖：DATA-001。交付与验收：明确游戏或外部系统提供的异常标记、复核结果与授权范围，用合成事件验证聚合口径。对应 anticheat 待建域。
   - 状态／条件：BLOCKED（2026-12-07 复核，维持）：依赖 DATA-001 边界拍板。anticheat 域「异常标记/复核结果/授权范围」涉及用户业务与授权边界确认，合成事件验证口径待需求定义后落地；不虚构游戏方异常标记协议。
 
-- [ ] **DATA-042 · P2 · 方案决策 · 定义活动参与与奖励事件**
+- [x] **DATA-042 · P2 · 方案决策 · 定义活动参与与奖励事件**
+  - 签核（2026-12-15 用户令）：2026-12-15 用户确认推荐：参与率分母=DAU，复用 activity_join/activity_reward，活动窗口由 props.activity_id + 时间窗界定。
   - 依赖：DATA-001。交付与验收：固定活动 ID、活动窗口、参与去重和奖励发放来源，用样本验证参与率与奖励数。只有成本来源得到确认后才计算 ROI。对应 campaign 待建域。
   - 状态／条件：BLOCKED（2026-12-07 复核，维持）：依赖 DATA-001 边界拍板。campaign 域活动窗口/参与去重/奖励发放来源需用户业务确认；「只有成本来源得到确认后才计算 ROI」——成本来源确认是用户前置，本轮不自行假设。
 

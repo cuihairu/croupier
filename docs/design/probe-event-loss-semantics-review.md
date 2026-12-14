@@ -4,7 +4,7 @@ title: Probe Event Loss Semantics Review
 
 # Probe Event Loss Semantics Review
 
-Date: 2026-11-28. Status: **proposal awaiting owner decision**. This page is
+Date: 2026-11-28. Status: **accepted by owner (2026-12-15)**. This page is
 the PROBE-005 方案决策 deliverable. It defines which probe results may be lost
 silently and which must remain verifiable, and proposes the minimal mechanism
 gap — reusing the existing report/alert surfaces. No code is changed by this
@@ -107,8 +107,8 @@ No per-sample persistence is introduced anywhere — C1 remains fire-and-forget.
 
 ## 6. Decisions needed from the owner
 
-- [ ] **D1** two-class semantics — approve the C1 droppable / C2 verifiable split (§2) as the governing contract
-- [ ] **D2** agent transition buffer — approve the bounded edge ring + resend-on-reconnect mechanism (§3.1)
-- [ ] **D3** freshness/缺测 state — approve the server-side `unknown` state and its probe_lifecycle integration (§3.2)
-- [ ] **D4** capacity budget — approve the explicit bounds table (§3.3), supervisor-ring-aligned
+- [x] **D1** two-class semantics — approve the C1 droppable / C2 verifiable split (§2) as the governing contract
+- [x] **D2** agent transition buffer — approve the bounded edge ring + resend-on-reconnect mechanism (§3.1)
+- [x] **D3** freshness/缺测 state — approve the server-side `unknown` state and its probe_lifecycle integration (§3.2)
+- [x] **D4** capacity budget — approve the explicit bounds table (§3.3), supervisor-ring-aligned
 - [ ] Acceptance mapping §5 (A1–A5) — confirm as the implementation's verification bar

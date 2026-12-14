@@ -4,7 +4,7 @@ title: Managed-Process Config Update Review
 
 # Managed-Process Config Update Review
 
-Date: 2026-11-28. Status: **proposal awaiting owner decision**. This page is
+Date: 2026-11-28. Status: **accepted by owner (2026-12-15)**. This page is
 the OPS-013 方案决策 deliverable. It resolves the five open questions for
 remotely updating **managed-process configuration** (command/args/env/schedule
 of `OpsConfig.ManagedProcesses`) into a concrete proposal, reusing the
@@ -119,9 +119,9 @@ running** (configsync precedent). Validation failure never restarts a process.
 
 ## 4. Decisions needed from the owner
 
-- [ ] **D1** payload channel — approve `config_versions` pull (key `ops.managed_processes`) as the distribution channel
-- [ ] **D2** validation strictness — approve full-`Validate()`-before-apply with last-good retention (unknown-field rejection included)
-- [ ] **D3** atomicity shape — approve affected-set restart + stability-window rollback (no whole-fleet restart)
-- [ ] **D4** size cap — approve `MaxPushFileBytes`-aligned ceiling (default 1 MiB) for the payload
+- [x] **D1** payload channel — approve `config_versions` pull (key `ops.managed_processes`) as the distribution channel
+- [x] **D2** validation strictness — approve full-`Validate()`-before-apply with last-good retention (unknown-field rejection included)
+- [x] **D3** atomicity shape — approve affected-set restart + stability-window rollback (no whole-fleet restart)
+- [x] **D4** size cap — approve `MaxPushFileBytes`-aligned ceiling (default 1 MiB) for the payload
 - [ ] **D5** approval strength — is config issuance single-operator (gate + audit only) or two-person (reuse the approval workflow)?
 - [ ] Acceptance mapping §3 (A1–A7) — confirm as the implementation's verification bar
