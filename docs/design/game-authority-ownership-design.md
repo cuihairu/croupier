@@ -94,6 +94,14 @@ A one-shot deletion of `players` or `UpdateBalance` is not recommended: demos, t
 
 ## 7. Decisions Pending Review
 
+**Resolved 2026-12-15 by owner sign-off**: all five items are ruled by
+[ADR 0002](../architecture/adr/0002-game-authority-target-ref.md) (Accepted
+2026-12-15) — read-only archive mode with per-game retention in closure phase
+E, credential seam deferred to GAME-009/010, minimal read-only query contract
+per §4 of the identity model, display-cache default TTL 60s, and replica
+persistence limited to audit/approval snapshots plus per-object task results.
+The items below remain as the original open-question record.
+
 1. The retention period of the local `players` demo/history data, and whether the old workbench gains a read-only archive mode.
 2. Whether game execution credentials extend `ExecutionLog` fields, adopt a structured response convention, or add a credential table; this decision couples with item 3's execution contract.
 3. The minimal required contract and error-code set for account/character/asset query functions across games.

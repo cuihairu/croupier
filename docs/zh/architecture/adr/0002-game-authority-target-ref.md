@@ -4,7 +4,7 @@ title: "ADR 0002: 游戏数据权威归属与统一目标引用"
 
 # ADR 0002: 游戏数据权威归属与统一目标引用
 
-**状态：** Proposed（2026-11-13）。本页是
+**状态：** Accepted（2026-12-15）。本页是
 [游戏数据权威与归属设计](../../design/game-authority-ownership-design.md)与
 [玩家身份与业务目标模型](../../design/player-identity-target-model-design.md)
 （todo GAME-007/GAME-008）的合并决策记录，**尚未 Accepted**——两份源设计

@@ -4,7 +4,7 @@ title: 玩家工单身份方案评审
 
 # 玩家工单身份方案评审
 
-日期：2026-11-28。状态：**提案待 owner 决策**。本页是 AUD-041 方案决策交付物：
+日期：2026-11-28。状态：**owner 已批准（2026-12-15）**——D1–D4 按原案通过，可进入实现。本页是 AUD-041 方案决策交付物：
 评审公开玩家工单的身份缺口（`internal/api/support/player.go`），对比两个候选
 身份来源（SDK 签名 vs 玩家会话 proof），并给出 create/list 两端的强制面提案。
 本页不改任何代码——实施以 owner 对契约的拍板为门。
@@ -78,10 +78,10 @@ title: 玩家工单身份方案评审
 
 ## 6. 待 owner 决策
 
-- [ ] **D1** 身份来源——批准选项 (b)：游戏签发 HS256 `player-support-token`（≤15 分钟，`aud: support`），身份只取 claims
-- [ ] **D2** 强制面——批准 create 与 list 双端 token 闸；提交 playerId 忽略
-- [ ] **D3** secret 注册面——批准只写按游戏 secret 列 + 编号迁移 + 两版本轮换
-- [ ] **D4** 匿名 create——确认 v1 **无**匿名提单路径（按游戏匿名提单 opt-in 待有游戏提出再议）
+- [x] **D1** 身份来源——批准选项 (b)：游戏签发 HS256 `player-support-token`（≤15 分钟，`aud: support`），身份只取 claims
+- [x] **D2** 强制面——批准 create 与 list 双端 token 闸；提交 playerId 忽略
+- [x] **D3** secret 注册面——批准只写按游戏 secret 列 + 编号迁移 + 两版本轮换
+- [x] **D4** 匿名 create——确认 v1 **无**匿名提单路径（按游戏匿名提单 opt-in 待有游戏提出再议）
 - [ ] 验收映射 §5（A1–A7）——确认其为实施的验证基准
 
 ## 7. 已知边界

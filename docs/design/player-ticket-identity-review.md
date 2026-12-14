@@ -4,7 +4,7 @@ title: Player Ticket Identity Review
 
 # Player Ticket Identity Review
 
-Date: 2026-11-28. Status: **proposal awaiting owner decision**. This page is
+Date: 2026-11-28. Status: **accepted by owner (2026-12-15)** — D1–D4 approved as proposed; implementation may proceed. This page is
 the AUD-041 方案决策 deliverable. It reviews the public player-ticket identity
 gap (`internal/api/support/player.go`), compares the two candidate identity
 sources (SDK signature vs player session proof), and proposes the enforcement
@@ -90,10 +90,10 @@ cross-game claims).
 
 ## 6. Decisions needed from the owner
 
-- [ ] **D1** identity source — approve option (b): game-issued HS256 `player-support-token` (≤15 min, `aud: support`), identity from claims only
-- [ ] **D2** enforcement — approve token gates on both create and list; submitted playerId ignored
-- [ ] **D3** secret registry — approve write-only per-game secret column + numbered migration + two-version rotation
-- [ ] **D4** anonymous create — confirm there is **no** anonymous ticket path in v1 (a per-game opt-in for anonymous filing is deferred until a game asks)
+- [x] **D1** identity source — approve option (b): game-issued HS256 `player-support-token` (≤15 min, `aud: support`), identity from claims only
+- [x] **D2** enforcement — approve token gates on both create and list; submitted playerId ignored
+- [x] **D3** secret registry — approve write-only per-game secret column + numbered migration + two-version rotation
+- [x] **D4** anonymous create — confirm there is **no** anonymous ticket path in v1 (a per-game opt-in for anonymous filing is deferred until a game asks)
 - [ ] Acceptance mapping §5 (A1–A7) — confirm as the implementation's verification bar
 
 ## 7. Known boundaries

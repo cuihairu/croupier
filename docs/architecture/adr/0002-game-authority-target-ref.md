@@ -4,7 +4,7 @@ title: "ADR 0002: Game data authority ownership and the unified target reference
 
 # ADR 0002: Game data authority ownership and the unified target reference
 
-**Status:** Proposed (2026-11-13). This ADR consolidates
+**Status:** Accepted (2026-12-15). This ADR consolidates
 [game data authority and ownership design](../../design/game-authority-ownership-design.md)
 and the [player identity and business target model](../../design/player-identity-target-model-design.md)
 (todo items GAME-007/GAME-008) into one decision record. It is **not accepted
@@ -119,7 +119,13 @@ marked **[sign-off]** are the ones the project owner must confirm.
 
 ## Sign-off checklist
 
-- [ ] Owner accepts/amends decisions 2, 5, 6 (the [sign-off] items).
+- [x] Owner accepts/amends decisions 2, 5, 6 (the [sign-off] items).
+      Accepted 2026-12-15 as recommended: read-only archive mode, per-game
+      retention in closure phase E, game-authority mapping sources, replica
+      persistence limited to audit/approval snapshots + per-object task
+      results, display-cache default TTL 60s (per-game overridable).
 - [ ] Integrator supplies identity-mapping samples (server, character,
       account, one merge case).
-- [ ] Flip Status to Accepted with date; GAME-008 unblocks.
+- [x] Flip Status to Accepted with date; GAME-008 unblocks (2026-12-15).
+      Note: the resolution path still waits for the integrator's
+      identity-mapping samples (previous checklist item).

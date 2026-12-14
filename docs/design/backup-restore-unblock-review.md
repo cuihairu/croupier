@@ -1,6 +1,6 @@
 # Backup Restore Drill: Unblock Decision Review
 
-Date: 2026-11-28. Status: **proposal awaiting owner decision**. Deliverable
+Date: 2026-11-28. Status: **accepted by owner (2026-12-15)** — D1(a)/D2/D3(a)/D4 approved as proposed; image + first-backup implementation and the drill window may proceed. Deliverable
 for DEPLOY-002's named blocker (deploy-inventory-2026-11-28.md §9) and the
 shape decision OPS-008 Stage C reserved ("恢复演练模式…暂缓，不盲建").
 **Nothing is implemented here** — no image change, no backup created, no
@@ -82,10 +82,10 @@ semantics; that replay question is explicitly out of scope here.
 
 ## 7. Decisions needed from the owner
 
-- [ ] D1: approve option (a) base-debian12 + pg_dump closure COPY (or choose b/fallback).
-- [ ] D2: confirm first backup scope = platform meta DB.
-- [ ] D3: approve runbook-first drill (a) and authorize a deploy-host window to run it (live-host discipline), or defer drill shape again (OPS-008 Stage C stays deferred).
-- [ ] D4: confirm credential rotation stays out of DEPLOY-002 scope.
+- [x] D1: approve option (a) base-debian12 + pg_dump closure COPY (or choose b/fallback).
+- [x] D2: confirm first backup scope = platform meta DB.
+- [x] D3: approve runbook-first drill (a) and authorize a deploy-host window to run it (live-host discipline), or defer drill shape again (OPS-008 Stage C stays deferred).
+- [x] D4: confirm credential rotation stays out of DEPLOY-002 scope.
 
 ## 8. Boundary
 
