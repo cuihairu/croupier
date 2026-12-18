@@ -28,9 +28,12 @@ func TestGetAgentOpsClient(t *testing.T) {
 	}
 }
 
-// TestAgentOpsClient_GetClient_NonExistent tests getting client for non-existent agent
+// TestAgentOpsClient_GetClient_NonExistent tests getting client for non-existent agent.
+// The resolver is explicit so the assertion does not depend on which test ran before:
+// the global client and its resolver are shared package state.
 func TestAgentOpsClient_GetClient_NonExistent(t *testing.T) {
 	client := GetAgentOpsClient()
+	client.SetSessionResolver(&mockSessionResolver{agentExists: false})
 
 	// Test with non-existent agent
 	_, err := client.GetClient(context.Background(), "non-existent-agent")
@@ -42,6 +45,7 @@ func TestAgentOpsClient_GetClient_NonExistent(t *testing.T) {
 // TestAgentOpsClient_GetClient_EmptyAgentID tests with empty agent ID
 func TestAgentOpsClient_GetClient_EmptyAgentID(t *testing.T) {
 	client := GetAgentOpsClient()
+	client.SetSessionResolver(&mockSessionResolver{agentExists: false})
 
 	_, err := client.GetClient(context.Background(), "")
 	if err == nil {
