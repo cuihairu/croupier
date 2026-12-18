@@ -134,6 +134,7 @@ func TestEnsureUpToDate_FreshDatabaseRunsBaselineAndMigrations(t *testing.T) {
 		"0069_add_probe69.sql": "-- +goose Up\nCREATE TABLE probe69 (id INTEGER PRIMARY KEY);\n\n-- +goose Down\nDROP TABLE probe69;\n",
 		"0070_add_probe70.sql": "-- +goose Up\nCREATE TABLE probe70 (id INTEGER PRIMARY KEY);\n\n-- +goose Down\nDROP TABLE probe70;\n",
 		"0071_add_probe71.sql": "-- +goose Up\nCREATE TABLE probe71 (id INTEGER PRIMARY KEY);\n\n-- +goose Down\nDROP TABLE probe71;\n",
+		"0072_add_probe72.sql": "-- +goose Up\nCREATE TABLE probe72 (id INTEGER PRIMARY KEY);\n\n-- +goose Down\nDROP TABLE probe72;\n",
 	})
 
 	version, err := ensureUpToDate(context.Background(), db, fsys, ScopeMeta, baselineProbe)
@@ -234,6 +235,7 @@ func TestEnsureUpToDate_LegacyDatabaseBridgesOnceThenCatchesUp(t *testing.T) {
 		"0069_add_probe69.sql": "-- +goose Up\nCREATE TABLE probe69 (id INTEGER PRIMARY KEY);\n\n-- +goose Down\nDROP TABLE probe69;\n",
 		"0070_add_probe70.sql": "-- +goose Up\nCREATE TABLE probe70 (id INTEGER PRIMARY KEY);\n\n-- +goose Down\nDROP TABLE probe70;\n",
 		"0071_add_probe71.sql": "-- +goose Up\nCREATE TABLE probe71 (id INTEGER PRIMARY KEY);\n\n-- +goose Down\nDROP TABLE probe71;\n",
+		"0072_add_probe72.sql": "-- +goose Up\nCREATE TABLE probe72 (id INTEGER PRIMARY KEY);\n\n-- +goose Down\nDROP TABLE probe72;\n",
 	})
 	if _, err := ensureUpToDate(context.Background(), db, fsys, ScopeGame, baselineProbe); err != nil {
 		t.Fatalf("ensureUpToDate: %v", err)
@@ -314,6 +316,7 @@ func TestEnsureUpToDate_LegacyDatabaseBridgesOnceThenCatchesUp(t *testing.T) {
 		"0069_add_probe69.sql": "-- +goose Up\nCREATE TABLE probe69 (id INTEGER PRIMARY KEY);\n\n-- +goose Down\nDROP TABLE probe69;\n",
 		"0070_add_probe70.sql": "-- +goose Up\nCREATE TABLE probe70 (id INTEGER PRIMARY KEY);\n\n-- +goose Down\nDROP TABLE probe70;\n",
 		"0071_add_probe71.sql": "-- +goose Up\nCREATE TABLE probe71 (id INTEGER PRIMARY KEY);\n\n-- +goose Down\nDROP TABLE probe71;\n",
+		"0072_add_probe72.sql": "-- +goose Up\nCREATE TABLE probe72 (id INTEGER PRIMARY KEY);\n\n-- +goose Down\nDROP TABLE probe72;\n",
 	})
 	version, err := ensureUpToDate(context.Background(), db, fsys2, ScopeGame, nil)
 	if err != nil {
@@ -398,6 +401,7 @@ func TestEnsureUpToDate_UpToDateDatabaseSkipsBaseline(t *testing.T) {
 		"0069_add_probe69.sql": "-- +goose Up\nCREATE TABLE probe69 (id INTEGER PRIMARY KEY);\n\n-- +goose Down\nDROP TABLE probe69;\n",
 		"0070_add_probe70.sql": "-- +goose Up\nCREATE TABLE probe70 (id INTEGER PRIMARY KEY);\n\n-- +goose Down\nDROP TABLE probe70;\n",
 		"0071_add_probe71.sql": "-- +goose Up\nCREATE TABLE probe71 (id INTEGER PRIMARY KEY);\n\n-- +goose Down\nDROP TABLE probe71;\n",
+		"0072_add_probe72.sql": "-- +goose Up\nCREATE TABLE probe72 (id INTEGER PRIMARY KEY);\n\n-- +goose Down\nDROP TABLE probe72;\n",
 	})
 	if _, err := ensureUpToDate(context.Background(), db, fsys, ScopeMeta, baselineProbe); err != nil {
 		t.Fatalf("first ensureUpToDate: %v", err)
