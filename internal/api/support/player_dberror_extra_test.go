@@ -22,8 +22,7 @@ import (
 // callback error per op (op is "Query" or "Create").
 func newPlayerFailHandler(t *testing.T, op string) *PlayerHandler {
 	t.Helper()
-	name := fmt.Sprintf("support_fail_%s", strings.ReplaceAll(t.Name(), "/", "_"))
-	db, err := gorm.Open(gsqlite.Open(fmt.Sprintf("file:%s?mode=memory&cache=shared", name)), &gorm.Config{})
+	db, err := gorm.Open(gsqlite.Open(supportDBDSN(fmt.Sprintf("support_fail_%s", strings.ReplaceAll(t.Name(), "/", "_")))), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, model.AutoMigrate(db))
 

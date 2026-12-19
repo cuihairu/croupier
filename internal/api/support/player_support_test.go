@@ -34,8 +34,7 @@ const (
 // version for rotation tests).
 func newPlayerSupportHandler(t *testing.T, previousSecret string) (*PlayerHandler, *gorm.DB) {
 	t.Helper()
-	name := fmt.Sprintf("support_token_%s", strings.ReplaceAll(t.Name(), "/", "_"))
-	db, err := gorm.Open(gsqlite.Open(fmt.Sprintf("file:%s?mode=memory&cache=shared", name)), &gorm.Config{})
+	db, err := gorm.Open(gsqlite.Open(supportDBDSN(fmt.Sprintf("support_token_%s", strings.ReplaceAll(t.Name(), "/", "_")))), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&model.Game{}, &model.Ticket{}))
 	game := &model.Game{

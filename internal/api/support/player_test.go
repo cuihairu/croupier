@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,10 +20,25 @@ import (
 	"gorm.io/gorm"
 )
 
+// supportDBSeq makes every named in-memory DB name unique for the process so
+// repeated runs of the same test do not reopen a still-live DB.
+var supportDBSeq atomic.Uint64
+
+// supportDBDSN returns a DSN whose named in-memory database is unique per
+// invocation. A named shared-cache DB is destroyed only when its last
+// connection closes, and the gorm pool keeps one idle connection open, so two
+// iterations of the same test (-count=N, used by the nightly flaky probe)
+// would reopen the *same* database and hit the UNIQUE constraint on the
+// seeded demo game row.
+func supportDBDSN(base string) string {
+	return fmt.Sprintf("file:%s_%d_%d?mode=memory&cache=shared",
+		base, os.Getpid(), supportDBSeq.Add(1))
+}
+
 func newPlayerHandler(t *testing.T) *PlayerHandler {
 	t.Helper()
-	name := fmt.Sprintf("support_player_%s", strings.ReplaceAll(t.Name(), "/", "_"))
-	db, err := gorm.Open(gsqlite.Open(fmt.Sprintf("file:%s?mode=memory&cache=shared", name)), &gorm.Config{})
+	db, err := gorm.Open(gsqlite.Open(supportDBDSN(
+		fmt.Sprintf("support_player_%s", strings.ReplaceAll(t.Name(), "/", "_")))), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, model.AutoMigrate(db))
 	return NewPlayerHandler(&svc.ServiceContext{
