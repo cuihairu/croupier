@@ -2,7 +2,7 @@
 
 日期：2026-12-15。状态：**LOCAL VERIFIED**（可执行样本 + 控制台卡片）。
 
-可执行形态：[`internal/api/analytics/data038_quest_funnel_test.go`](../../../../internal/api/analytics/data038_quest_funnel_test.go)。
+可执行形态：`internal/api/analytics/data038_quest_funnel_test.go`。
 生产代码：`internal/api/analytics/behavior.go`（`behaviorFunnel`）、
 `internal/analytics/contract/contract.go`（`QuestFunnelSteps`）。
 

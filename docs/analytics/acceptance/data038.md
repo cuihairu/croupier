@@ -3,7 +3,7 @@
 Date: 2026-12-15. Status: **LOCAL VERIFIED** (executable sample + console card).
 
 Executable form:
-[`internal/api/analytics/data038_quest_funnel_test.go`](../../../internal/api/analytics/data038_quest_funnel_test.go).
+`internal/api/analytics/data038_quest_funnel_test.go`.
 Production code: `internal/api/analytics/behavior.go` (`behaviorFunnel`),
 `internal/analytics/contract/contract.go` (`QuestFunnelSteps`).
 

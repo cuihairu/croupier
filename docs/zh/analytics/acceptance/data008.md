@@ -3,7 +3,7 @@
 日期：2026-12-14。状态：**LOCAL VERIFIED**（可执行验收 + 固定样本）。责任域：数据分析链（DATA-001 已批准口径 D1–D9）。
 
 本页是 [内置指标口径评审](../../design/builtin-metrics-definitions-review.md) §4 中 A1–A10 验收条的存档证据。可执行形态见
-[`internal/analytics/worker/data008_acceptance_test.go`](../../../../internal/analytics/worker/data008_acceptance_test.go)；下面的数字是它的**一次运行结果**，评审可复跑并对比。
+`internal/analytics/worker/data008_acceptance_test.go`；下面的数字是它的**一次运行结果**，评审可复跑并对比。
 
 ```
 go test ./internal/analytics/worker/ -run TestDATA008 -count=1 -v

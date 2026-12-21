@@ -6,7 +6,7 @@ sample). Owner: analytics chain (DATA-001 accepted definitions D1–D9).
 This page is the recorded evidence for the A1–A10 verification bar accepted in
 [builtin-metrics-definitions-review](../../design/builtin-metrics-definitions-review.md)
 §4. The executable form is
-[`internal/analytics/worker/data008_acceptance_test.go`](../../../internal/analytics/worker/data008_acceptance_test.go);
+`internal/analytics/worker/data008_acceptance_test.go`;
 the numbers below are one run of it, so a reviewer can re-run and diff.
 
 ```
