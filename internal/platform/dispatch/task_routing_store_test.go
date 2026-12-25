@@ -209,12 +209,16 @@ func TestMemoryTaskRoutingStore_ListEmpty(t *testing.T) {
 	}
 }
 
-// TestMemoryTaskRoutingStore_Cleanup tests cleaning up expired tasks
+// TestMemoryTaskRoutingStore_Cleanup tests cleaning up expired tasks.
+// The clock is injected so the cutoff never races scheduler delays (the
+// wall-clock form flaked on loaded runners).
 func TestMemoryTaskRoutingStore_Cleanup(t *testing.T) {
 	store := NewMemoryTaskRoutingStore()
+	clock := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	store.SetNow(func() time.Time { return clock })
 
 	_ = store.Set("old-task", "agent-old")
-	time.Sleep(10 * time.Millisecond)
+	clock = clock.Add(10 * time.Millisecond)
 
 	_ = store.Set("new-task", "agent-new")
 
@@ -239,10 +243,12 @@ func TestMemoryTaskRoutingStore_Cleanup(t *testing.T) {
 // TestMemoryTaskRoutingStore_CleanupAll tests cleaning up all tasks
 func TestMemoryTaskRoutingStore_CleanupAll(t *testing.T) {
 	store := NewMemoryTaskRoutingStore()
+	clock := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	store.SetNow(func() time.Time { return clock })
 
 	_ = store.Set("task-1", "agent-1")
 	_ = store.Set("task-2", "agent-2")
-	time.Sleep(10 * time.Millisecond)
+	clock = clock.Add(10 * time.Millisecond)
 
 	_ = store.Cleanup(1 * time.Millisecond)
 

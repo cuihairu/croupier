@@ -163,12 +163,22 @@ func (s *FileTaskRoutingStore) save() error {
 type MemoryTaskRoutingStore struct {
 	mu       sync.RWMutex
 	routings map[string]*TaskRouting
+	now      func() time.Time
 }
 
 func NewMemoryTaskRoutingStore() *MemoryTaskRoutingStore {
 	return &MemoryTaskRoutingStore{
 		routings: make(map[string]*TaskRouting),
+		now:      time.Now,
 	}
+}
+
+// SetNow overrides the clock (for tests).
+func (s *MemoryTaskRoutingStore) SetNow(fn func() time.Time) {
+	if fn == nil {
+		fn = time.Now
+	}
+	s.now = fn
 }
 
 func (s *MemoryTaskRoutingStore) Get(taskID string) (*TaskRouting, error) {
@@ -186,7 +196,7 @@ func (s *MemoryTaskRoutingStore) Set(taskID, agentID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	now := time.Now()
+	now := s.now()
 	routing := &TaskRouting{
 		TaskID:    taskID,
 		AgentID:   agentID,
@@ -225,7 +235,7 @@ func (s *MemoryTaskRoutingStore) Cleanup(ttl time.Duration) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	cutoff := time.Now().Add(-ttl)
+	cutoff := s.now().Add(-ttl)
 	for taskID, routing := range s.routings {
 		if routing.UpdatedAt.Before(cutoff) {
 			delete(s.routings, taskID)
