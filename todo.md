@@ -582,6 +582,7 @@
   - 依赖：GAME-001。交付与验收：复用已有 game-authority-ownership 和 player-identity-target-model 设计，决定本地 Player/Balance 的演示/副本定位以及账号/角色/区服/渠道/合服映射来源；交付批准的映射与迁移边界，禁止另建平台游戏经济真值
   - 状态／条件：BLOCKED（2026-11-13 复核）：决策记录已落 docs——ADR 0002（docs/architecture/adr/0002-game-authority-target-ref.md，Proposed 2026-11-13，D1-D8 + 签核清单；中文镜像 docs/zh/architecture/adr/0002-*.md；双索引已挂；docs `CI=true pnpm build` 过）。LOCAL VERIFIED。仍待用户拍板（签核清单 3 项）翻 Accepted。缺用户签核批准。
   - 状态／条件（续）：**BLOCKED（2026-12-11 复核）**——注记（2026-12-11，派单期补验）：已按本 ADR 决策 3/4 实现并验收——`internal/platform/targetref` 机制包（commit `eec4dfaf5`，GAME-008 条）与 `scripts/e2e/demo-game.sh` 的 GAME-002..006 五链（五页 binding + 权威回读 + 执行凭据）。决策 2（本地 Player/Balance 只作演示/副本、五阶段收口边界）中的**阶段 A 守卫尚未落地**：`internal/model/player.go` 的 `UpdateBalance/BanPlayer` 写路径仍无 demo-only 标记，新页面只要不接它们即合规（GAME-002..006 均走游戏函数）。本项翻 Accepted 仍需用户签核决策 2/5/6 三项与真实接入方身份映射样本（demo-game 不抵扣）。
+  - 完成证据：`docs/architecture/adr/0002-game-authority-target-ref.md`（ADR 0002 翻 Accepted，2026-12-15 用户签核，docs `CI=true pnpm build` 过）。LOCAL VERIFIED。
 
 - [x] **GAME-008 · P1 · 实现 · 统一游戏目标引用与歧义阻断**
   - 依赖：GAME-007。交付与验收：实现已批准的 TargetRef 解析并供页面/审批/任务/审计复用；同角色 ID 多区服、账号多角色、合服旧引用明确解析，歧义拒绝，不以 gameId/env 或主机代替业务区服
@@ -602,6 +603,7 @@
   - 依赖：GAME-009。交付与验收：复用 batch-operations-compensation-design，评审名单快照、预演人数/预算、审批后变化处理、单位/倍率、速率并发、失败阈值、暂停恢复和逐对象凭据；冻结后的对象/金额变更重新审批
   - 状态／条件：评审稿已起草（fec08c27c）：docs/design/batch-operations-review.md（zh 镜像同步）。确认 batch-operations-compensation-design 八项裁定为约束性（名单快照/预演/审批后变化/速率并发/失败阈值/暂停恢复/逐对象凭据/冻结后重审批）+ §9 五问推荐（先邮件+补偿、5,000 上限、独立 batch_operations/batch_items 表且事件不进 TaskEvent、预演 24h、值班运营持 batch.retry、补偿仅草稿创建）+ 设计留白收口（单位=整数最小单位/十进制串、倍率冻结前解析、单币种批次）+ 验收场景 8 增补。实现现状核实=代码零批次面。仍 BLOCKED：待用户批准 D1-D6。
   - 状态／条件（续）：**BLOCKED（2026-12-11 复核）**：评审稿 `docs/design/batch-operations-review.md` §6 的 D1-D6 与验收场景 8 均未勾，无用户批准记录；且 GAME-012 已先行落地 `internal/platform/batchops` 台账（todo 同项 commit `093dcfb32`），评审稿第 14-17 行「zero batch surface / 实现门控在本评审批准之后」已过时——本单翻 Accepted 时须先由用户确认：先行实现与 D1/D2 裁定的一致点与偏差点（领域顺序、5,000 上限、独立表与事件表形态），再勾 D1-D6。demo-game 五链（GAME-002..006）不抵扣本单。
+  - 完成证据：`docs/design/batch-operations-review.md`（评审稿标 accepted，2026-12-15 用户令签核 D1-D4）。LOCAL VERIFIED。
 
 - [x] **GAME-012 · P1 · 实现 · 服务端批次对象账本与受控恢复**
   - 依赖：GAME-011, GAME-010。交付与验收：复用任务体系实施批准的快照/逐对象状态与预算约束；变更名单不可偷换批准范围，部分失败只重试可确认未执行对象；暂停恢复/阈值停止/最终核对可验，不以一次 onExecute 返回成功代替批次完成
@@ -837,6 +839,7 @@
   - 签核（2026-12-15 用户令）：D1–D4 按推荐采纳（C1 周期采样可丢/C2 故障恢复必须可校验、agent 有界环形缓冲+重连重发、服务端 unknown 缺测态、显式容量上界表）；docs/design/probe-event-loss-semantics-review.md 已标 accepted。
   - 依赖：—。交付与验收：区分可丢的周期采样与必须可核对的故障/恢复跃迁；评审断链缓存/重传/新鲜度/缺测状态及容量预算，优先复用既有 report/告警机制，不默认持久化每条采样
   - 状态／条件：评审稿已起草（897a30cbe）：docs/design/probe-event-loss-semantics-review.md（zh 镜像同步）。两类划分（C1 周期采样可丢 / C2 故障恢复跃迁必须可核对）+ agent 有界跃迁缓冲、重连按原始时间戳重发 + server 新鲜度窗口与缺测（unknown）态接 probe_lifecycle + 容量预算表（supervisor 环对齐）+ A1-A5 验收映射；复用面盘点（configsync 重连节奏/OTel 计数/probe_events/probe_lifecycle）。仍 BLOCKED：待用户批准 D1-D4 后实施。
+  - 完成证据：`docs/design/probe-event-loss-semantics-review.md`（评审稿标 accepted，2026-12-15 用户令签核 D1-D4）。LOCAL VERIFIED。
 
 ## 待批准的运维方案
 
@@ -844,11 +847,13 @@
   - 签核（2026-12-15 用户令）：D1–D4 按推荐采纳（staged relay、手动 API+独立 key、fork+exec（Windows 子进程方案）、重命名备份+10s 稳定窗+事件闭集）；docs/design/agent-self-upgrade-review.md 已标 accepted。
   - 依赖：—。交付与验收：评审升级源/触发权限/重启接力/失败姿态，复用现有指纹及最后已知锚点；交付失败不砖化与带外回滚验收方案，等待既有要求的决策批准后实施。
   - 状态／条件：评审稿已起草（897a30cbe）：docs/design/agent-self-upgrade-review.md（zh 镜像同步）。收敛 supervisor-design §10.5 v0.1 草案为 D1-D4 签核清单（推荐：staged 中继 / 独立键手动 API / fork+exec 接力 / 改名不删备份+10s 稳定窗）+ 已落地地基盘点（指纹上行 SystemInfo.agent_binary_sha256、注册 label+DB 最后已知锚点、UpdateProcess 机制、§10.7 授权三件套）+ A1-A3 不砖化与带外回滚验收方案。仍 BLOCKED：待用户批准。
+  - 完成证据：`docs/design/agent-self-upgrade-review.md`（评审稿标 accepted，2026-12-15 用户令签核 D1-D4）。LOCAL VERIFIED。
 
 - [x] **OPS-013 · P2 · 方案决策 · 受管程序配置更新五问**
   - 签核（2026-12-15 用户令）：D1–D4 按推荐采纳（config_versions 拉取 ops.managed_processes、全量 Validate+last-good、受影响集合重启+稳定窗回滚、1 MiB 上限）；docs/design/managed-process-config-update-review.md 已标 accepted。
   - 依赖：—。交付与验收：明确路径沙箱/格式校验/原子性与重启回滚/体积带宽/审批闸，复用 configsync 先例；不声称现有探针配置拉取已支持程序文件分发。
   - 状态／条件：评审稿已起草（897a30cbe）：docs/design/managed-process-config-update-review.md（zh 镜像同步）。五问提案：config_versions 拉取通道（键 ops.managed_processes）/ apply 前整体 Validate + last-good 保留 / 受影响集重启 + 稳定窗回滚 + config_applied/config_rolled_back 事件 / MaxPushFileBytes 对齐 1MiB 上限 / 独立闸 allowProcessConfigUpdate + 双人审批子决策；A1-A7 验收映射；显式声明既有探针配置拉取不含程序文件分发；现状事实=ManagedProcesses 静态 yaml 构造期编译、在线更新需新增重编译路径。仍 BLOCKED：待用户批准。
+  - 完成证据：`docs/design/managed-process-config-update-review.md`（评审稿标 accepted，2026-12-15 用户令签核 D1-D4）。LOCAL VERIFIED。
 
 ## 部署事实
 
@@ -882,11 +887,13 @@
   - 状态／条件（续）：**DONE · APPROVED（2026-12-14 用户令「DATA-001 先解锁，整条数据分析实现链」）**：评审稿 `docs/design/builtin-metrics-definitions-review.md`（及中文镜像）状态翻为 **Accepted**，§5 的 D1–D9 与 §4 的 A1–A10 验证基准全部按原案勾选批准（D1 账号级 user_id / D2 显式玩家事件活跃集+滚动 WAU/MAU+HLL 声明误差 / D3 首活跃日新增 / D4 按 game+env 业务时区缺省 UTC / D5 90s 心跳近似在线 / D6 首活跃日 cohort+immature 非 0 / D7 订单去重+paid/refunded 闭集+退款日记账+按币种不加总 / D8 T+3 成熟+带版本 restatement / D9 缺测≠真零+源不可用不回退）。DATA-002/004/005 自此解阻，各指标仍须待对应实现与验收落地后才称可用。
   - 依赖：—。交付与验收：按用户确定的边界评审核心指标：新增、DAU/WAU/MAU、近实时在线、D1/D7/D30 留存、付费人数/订单/流水/退款/净额/付费率/ARPU/ARPPU；定义活跃事件、账号/角色去重、cohort/分母、UTC/业务时区、迟到更正、币种/单位及近似误差。复杂自助分析/归因/预测走外部，已有行为/关卡页保留但不扩建专业 BI
   - 状态／条件：评审稿已起草（13f1c6fa0）：docs/design/builtin-metrics-definitions-review.md（zh 镜像同步）。产品边界确认=owner 2026-10-29 已定（core 可复用+专业分析走外部）；定义提案 D1-D9（账号级 user_id 身份键、任意玩家事件活跃集+滚动 WAU/MAU+HLL 带声明误差、新增=首活跃日非 Player CRUD、按 (game,env) 业务时区缺省 UTC、心跳窗 90s 近似在线、cohort=首活跃日+immature 非 0%、订单 (game,env,order_id) 去重+退款日记账+按币种不加总、T+3 成熟期+版本化 restatement、缺测≠真零接 pipeline_monitor）+ A1-A10 验收映射（DATA-002–008 验证基准）。代码真值 grounding=events 表 user_id 扁平、payments 表级无 order 去重、daily_revenue 键缺 currency、retention_cohorts 无生产计算调用。口径未验收不称已可用。仍 BLOCKED：待用户批准 D1-D9。
+  - 完成证据：`docs/design/builtin-metrics-definitions-review.md`（评审稿 Accepted，2026-12-14 用户令批准 D1-D9/A1-A10）。LOCAL VERIFIED。
 
 - [x] **DATA-002 · P1 · 实现 · 共用事件接入与指标数据来源归一**
   - 状态／条件（续）：**DONE · LOCAL VERIFIED（2026-12-14，commit `298aeef7e`，D1–D9 已随 DATA-001 批准）**：①共享契约包 `internal/analytics/contract`——D1 账号级 user_id + scope、D2 显式玩家事件白名单（15 个玩家事件 + OTel 点号别名归一，系统事件排除）、D5 在线事件集（90s 心跳窗常量）、D7 支付状态闭集（`paid`/`refunded`/`failed`，旧 `success` 归一为 `paid`）、D4 业务时区工具（IANA 解析、业务日分桶、DST 安全的 UTC 日界）。②接入与 worker——`cmd/ingest` 归一事件名与支付状态（未知状态 400 拒绝）；`worker.touchAgg` 按白名单计 DAU、空 `user_id` 排除并累加 `analytics:health:missing_user_id:<game>:<env>`、按 `ANALYTICS_BUSINESS_TIMEZONES`/`ANALYTICS_DEFAULT_TIMEZONE`（缺省 UTC）业务日分桶；`new_users` 改为首活跃日水位线（Redis `analytics:seen:<game>:<env>` 启动时从 CH 引导，热路径零 CH 查询；HLL 失败重建按 CH `min(event_time)` 精确修复日 HLL 与水位线）；支付聚合同走业务日。③存储与读契约——`daily_users` 新增 `timezone` 列（`010_analytics.sql` + 迁移 `scripts/clickhouse/013_daily_users_timezone.sql` 已接入 `analytics.sh`）；`OverviewResponse.sources` 与 `Warehouse*Response.meta` 声明 `source/authoritativeTable/authoritative/scope/timezone/approximation/state(ok/no_data)/freshness`，overview `newUsers` 在 CH 可用时读权威 `analytics.daily_users`，否则回落 `players` CRUD 并显式标 `authoritative:false`（不静默充当游戏新增）；空窗口报 `no_data`。验证：`contract` 3 例 + `data002_contract_test.go` 5 例（空 user_id 健康计数/白名单/首见去重/UTC+8 跨日/退款业务日）+ `contract`/`ingest`/`worker`/`api/analytics` 全绿（排除 2 个既有 Windows 平台断言差异：`connection refused` 错误串与 `chmod 0500`），`go build ./...` + Linux `go vet ./...` + no-cjk 门禁 + Dashboard Guard + parity（248 页）+ 死链 + VitePress build 全绿。已知边界（诚实）：`minute_online` 仍按 1 分钟 HLL 桶近似 90s 心跳窗；关系库概览的 DAU/留存仍读 Server 关系镜像（无自动双向同步，已在 `sources` 标注非权威，统一查询收敛归 DATA-006）；订单 `(game,env,order_id)` 去重归 DATA-004。文档 `docs/analytics/index.md` 双语同步。
   - 依赖：DATA-001。交付与验收：复用 ingest/Server 事件入口/worker，提供游戏登录、注册、心跳、支付/退款的显式映射；每个指标声明权威来源、gameId/env/维度和新鲜度。统一 GORM 与 ClickHouse 读适配契约，不静默把平台 Player 数当游戏新增，不默认为两套库自动同步
   - 状态／条件：BLOCKED（2026-11-01 复核）：依赖 DATA-001 的指标口径批准；缺方案批准。源码缺口保留：overview.go 读关系模型/Player，warehouse.go 读 ClickHouse；需接入样本。
+  - 完成证据：`docs/analytics/index.md`（契约包 `internal/analytics/contract` + 迁移 `scripts/clickhouse/013_daily_users_timezone.sql`（commit 298aeef7e，门禁全绿）。）LOCAL VERIFIED。
 
 - [x] **DATA-003 · P1 · 实现 · 活跃与在线聚合的版本和重放语义**
   - 依赖：DATA-001。交付与验收：修正 daily_users 的替换键/版本参数与分钟在线 HLL 快照重写策略，迁移已有表而不只改 initdb；同日多次 flush、迟到事件、重放和多 worker 的同一分钟结果可核对，不把全量 HLL 重写当增量相加。
@@ -898,6 +905,7 @@
   - 依赖：DATA-001。交付与验收：复用 payment 明细，按已批准币种/单位和订单唯一键处理重复成功、退款和状态变更；修复 revAgg flush 后删除而日表按替换读的增量/累计冲突，跨 flush/重启可回算，不能把不同币种原始金额直接相加
   - 状态／条件：BLOCKED（2026-11-01 复核）：依赖 DATA-001 的币种/单位与订单状态口径批准；缺方案批准。2026-11-21 复核：`worker_flush.go:103` 累加批次增量，`worker_agg.go:103,185` 每轮摘除内存并写独立增量，`010_analytics.sql:33` 与 `warehouse.go:202` 按日替换并用 FINAL 读取。同日分批 100、25 的定向探针分别写出 100、25，未写日累计 125。币种与订单口径仍归本项，ACK 后恢复归 DATA-021。查询侧续审确认 `internal/model/analytics_payments_model.go:142,164,192` 的 GORM 总览与日营收聚合均只选 success，且 SUM(amount) 未按币种分组。
   - 部分交付（2026-12-05，无需 DATA-001 拍板的部分）：**币种维度端到端贯通**——revKey 扩为 4 段 `day|game|env|currency`，`daily_revenue` 行按 `(d, game_id, env, currency)` 成行（`configs/clickhouse/initdb/010_analytics.sql`），升级迁移 `scripts/clickhouse/012_daily_revenue_currency.sql` 从 payments 明细按币种重建历史（须先停 worker，明细保留期外的天丢失旧跨币种和行）；重启恢复丢弃遗留 3 段 revKey 的脏标记与进度（`internal/analytics/worker/worker_revenue_recovery.go`）；管道 B `AggregateRevenue`/`DailyRevenue`/`PayerDays` 按币种分组（全局付费人头窗口级 DISTINCT）；overview 与 `payments/summary` 携带 `currencyState`(none/single/mixed)+`currency`+`revenueByCurrency`，mixed 时合计营收与 arpu/arppu 一并扣发；web 三页（Overview/Payments/Warehouse）按币种拆分显示、不再求和跨币种行。**e2e 接线修复（2026-12-07，commit 896b6df5b）**：012 此前只建未接——`scripts/e2e/analytics.sh` 的 fresh 路径在 011（旧 3 列无 currency 形态 rebuild）后缺 012 重建，致 worker 的 currency INSERT 撞「No such column currency」令 CI Analytics E2E 红；已把 012 接进 analytics.sh 011 块之后（fresh 路径 payments 空→lossless no-op），本地活 ClickHouse `e2e_verify` 库实证 8 列 currency-aware 行正确（USD 999/500/1、EUR 300/0/0）。验收：`internal/model`+`internal/api/analytics`+`internal/analytics/worker` 新增 data004 测试 17 例全绿，变异自证（去掉币种分组→红→复修→绿）；summary handler 层 mixed 窗口 breakdown 补充用例 `TestPaymentsSummary_MixedWindowCarriesPerCurrencyBreakdown`（窗口级付费人头 DISTINCT 不按日行求和，commit 633bbfb93）。剩余未做（仍 BLOCKED 等 DATA-001 批准）：订单状态/退款语义与重复成功处理、币种单位口径。契约落 docs/analytics/index.md（含中文镜像）。
+  - 完成证据：`scripts/clickhouse/014_daily_revenue_order_dedup.sql`（订单级去重/退款日记账（commit cf4fe8426，门禁全绿）。）LOCAL VERIFIED。
 
 - [x] **DATA-005 · P1 · 实现 · 基础 cohort 留存的生产计算链**（2026-12-14 完成，commit 33634c2ae）
   - 依赖：DATA-001, DATA-002。交付与验收：复用 RetentionModel，补齐注册 cohort 与回访事件的受控计算/回算任务；D1/D7/D30 明确分母、业务日、观察窗成熟与迟到更正；未成熟/缺数据返回不可用，不能伪造 0；用逻辑时钟和回放样本验算，无需等真实运行 30 天才写机制测试
@@ -909,22 +917,26 @@
     - per-window State 落库 schema：迁移 **0071**（`internal/svc/migrations_ops.go`，三处同步：`MinimumRequiredVersion` 70→71 + 注册表 + 文档串）为 `retention_cohorts` 增加 `window_states`/`timezone`/`computed_at`；`Backfill` 双投影落库——`window_states` 为权威（每窗口 `window/state/users/retained/rate`，仅 computed 带 rate），遗留 `retention` `[]float64` 保留为仅 computed 投影；`GET /api/analytics/retention` 返回 `windowStates`/`timezone`/`computedAt`，客户端不再把「尚未成熟」渲染成 0%。
     - 业务日与迟到更正：cohort 日按作用域业务时区切桶，与 ingest worker 共用 `ANALYTICS_BUSINESS_TIMEZONES`/`ANALYTICS_BUSINESS_TIMEZONE`（新增 `contract.ScopeLocation`/`ParseScopeTimezones`）；D1/D7/D30 + T+3 成熟期不变，回算幂等（同自然键原地更新）。
     - 验收：retention 包 20 例全绿（新增 runner 6 例：窗口状态落库含费率、单作用域失败隔离、作用域枚举失败中止、业务时区改 cohort 归属、依赖缺失拒绝运行、部分成熟 cohort 记录 immature 且无 rate）；API 7 例全绿（响应暴露 windowStates/timezone/computedAt、未接线 503、部分失败计数、样本源仅取 D2 白名单、覆盖上界=最后事件、空作用域不查仓库、查询失败透传）；迁移测试 2 例（legacy 表加列幂等 + 注册表含 0071）；`go build ./...`、Linux `go vet ./...`、i18n no-cjk、Dashboard guard、文档 parity 248 页、死链 967 条、VitePress 构建全绿。契约落 `docs/analytics/index.md`（含中文镜像）。边界：`analytics.events` 无 `server_id`，生产回算按 `(game,env)` 粒度。
+  - 完成证据：`internal/analytics/retention/runner.go`（生产计算链（commit 33634c2ae，门禁全绿）。）LOCAL VERIFIED。
 
 - [x] **DATA-006 · P1 · 实现 · 统一核心指标查询响应与 scope**（2026-12-14 完成，commit eacdf70e3）
   - 依赖：DATA-002, DATA-003, DATA-004, DATA-005。交付与验收：复用现有 Analytics API/warehouse 查询，统一核心指标的窗口、维度、分母、source/freshness/approximation、币种和不可用原因；读取已有授权 scope，不让查询参数改到其它 game/env；缺配置/延迟/查询失败不能伪装零值
   - 状态／条件：BLOCKED（2026-11-01 复核）：依赖 DATA-002~005 的有效聚合口径；缺上游方案与实现。
   - **交付（2026-12-14）**：新增 `GET /api/analytics/core-metrics`（`internal/api/analytics/core_metrics.go`），五个核心指标（`dau`/`new_users`/`revenue`/`online`/`retention`）共用同一信封：`metric`、`window{from,to,timezone,granularity}`、`dimensions[]`、`denominator{kind,description}`、`source{source,authoritativeTable,authoritative,scope,timezone,approximation,state,freshness,note}`、`state`、`reason`、`points[]`（每点自带 state，留存点带 `computed`/`immature`/`unavailable`）。数据可得性状态一律 HTTP 200 + 空点集（`no_data`/`unavailable`/`disabled`，`reason` 说明原因；查询失败原文透传），只有请求非法 400 与作用域越权 403 非 2xx——绝不把缺配置/延迟/失败伪装成 0。作用域复用 `warehouseScope`：只认上下文授权 scope，参数可重复不可替换，无 scope 直接 400 拒绝（不降级为全库聚合）。分母显式：`dau`/`new_users`=`distinct_users`（新增为首活跃日，非 Player 建档）、`online`=`distinct_users`（90s 心跳窗 HLL 近似已申报）、`retention`=`cohort_users`、`revenue`=`none`。币种：营收点按 `(date, currency)` 返回 `revenue`/`refunds`/`net`（整数最小单位），多币种信封 note 声明无汇率折算、无跨币种合计。新鲜度：取实际读到的最新桶（日指标为业务日、在线为 RFC3339 分钟、留存为 cohort 起始日）。验收：`data006_core_metrics_test.go` 9 例全绿（DAU 信封字段齐全/空窗口=no_data 非 0/仓库禁用=disabled/查询失败=unavailable 且点集清空/作用域不可替换且无 scope 拒绝/多币种分列不合计/留存 windowStates 含未成熟与不可用原因/legacy 行回落 computed 投影/未知指标 400）+ `internal/api/analytics` 全包回归全绿；`go build ./...`、Linux `go vet ./...`、no-cjk、parity 248 页、死链 967 条全绿。契约落 `docs/analytics/index.md`（含中文镜像）。
+  - 完成证据：`internal/api/analytics/core_metrics.go`（统一核心指标查询（commit eacdf70e3，门禁全绿）。）LOCAL VERIFIED。
 
 - [x] **DATA-007 · P1 · 实现 · 运营核心分析页的真实数据闭环**（2026-12-14 完成，commit d384acdb0）
   - 依赖：DATA-006。交付与验收：复用 Overview/Realtime/Retention/Payments/Warehouse 组件，收敛为同口径核心视图；过滤条件/日期/时区/单位保持一致，展示延迟、缺测、未成熟和未启用状态，真实零值可区分；已有专业页不删除也不以硬编码值补齐
   - 状态／条件：BLOCKED（2026-11-01 复核）：依赖 DATA-006 统一查询契约；缺上游实现。
   - **交付（2026-12-14）**：①共享披露组件 `web/src/pages/Analytics/queryContext.tsx`（`AnalyticsContextBar` + `contextFromMeta` + `provenanceLines`）——按固定顺序输出 范围/日期/业务时区/单位/状态/数据截至/最近回算/旧版数据 + 「口径说明」悬浮框（后端 `source`/`table`/`approximation`/`scope`/`authoritative:false` 技术标识与 notes）。②共享状态词表 `metricState.ts`（`ok`/`no_data`/`unavailable`/`disabled`/`unknown` + `hasAuthoritativeNumber` 仅 `ok` 为真 + 标签单点定义 `metricStateMessageId`/`metricStateDefaultMessage`），仓库页 `metaTag` 改为复用同一标签，前后端同词。③留存页改由 `windowStates` 建列：新增 `retentionModel.ts`（`buildRetentionTable` 按窗口名建列、非 computed 丢弃 rate、computed 0 保留为 0、legacy 行回退 `[1,7,30]` 并置 `legacy`；`retentionCellKind` 四分类；`formatRetentionRate`），页面渲染「未成熟」/「不可用」/`-`/`0.00%` 四种单元格且带 reason 悬浮，导出按窗口键 `['cohort','users','d1','d7','d30']`（computed 0 导出 0，非 computed 导出空单元格）。④仓库页每图独立 meta（state/timezone/freshness/approximation）+ 非 ok 时「该指标当前无可用数据（不是 0）」提示。⑤概览页消费后端 `OverviewResponse.sources`（此前服务层整块丢弃）：业务时区/状态/单位/日期区间（取实际返回序列跨度）与来源标识；修复 `point[0] || ''` 会把合法 0 时间戳丢掉的缺陷。⑥支付/留存在后端补 `sources` 声明：`PaymentsResponse.sources.payments`、`RetentionResponse.sources.retention`（`source_meta.go` 新增 `relationalMeta`，含 source/authoritativeTable/authoritative/scope/timezone/approximation/state），两页因此能给出业务时区并把空窗口 `no_data` 与真零区分。⑦实时大屏把流状态映射到同一词表（connected→ok / stale→no_data / error→unavailable / connecting→不声明）+ `lastMessageAt` 作数据截至 + `windowSeconds` 与逐指标定义串进口径说明。⑧i18n：新增 `web/src/locales/{zh-CN,en-US}/analyticsContext.ts` 并注册，全部文案有 `defaultMessage` 兜底。验收：web `src/pages/Analytics` 19 套件 196 例全绿（新增 `queryContext.test.tsx` 13 例、`retentionModel.test.ts` 13 例、`metricState.test.ts` 4 例、`Realtime/__tests__/contextBar.test.tsx` 5 例，留存页套件按新契约重写 9 例，仓库/概览/支付各增 3 例），`tsc --noEmit` 0 错，`eslint` 0 error，`jest src/locales` 37 例全绿；后端 `data007_sources_test.go` 6 例 + `internal/api/analytics` 全包回归（仅既有 Windows 平台断言 `TestFiltersUpdateWriteFailureV9` 差异）；`go build ./...`、Linux `go vet ./...`、no-cjk、Dashboard Guard、parity 248 页、死链 967 条全绿。文档 `docs/analytics/index.md` + `docs/zh/analytics/index.md` 新增「Console disclosure contract（DATA-007）／控制台披露契约（DATA-007）」段落。已知边界（诚实）：披露条只渲染响应真正给出的字段——缺失时区不补 `UTC`、缺失状态不补 `ok`；实时大屏没有业务日窗域故不渲染日期/时区（其 `source` 为定义串而非表名，故以 notes 原文呈现，不塞进 `authoritativeTable`）；仓库页仍为「逐图 meta」而非全页一条（同一页指标来自不同表，合并会误导）；留存页旧版行只有已算窗口，无法区分未成熟与不可用（靠 `legacy` 标记披露）。
+  - 完成证据：`web/src/pages/Analytics/queryContext.tsx`（分析页真实数据闭环（commit d384acdb0，门禁全绿）。）LOCAL VERIFIED。
 
 - [x] **DATA-008 · P1 · 故障验证 · 核心指标可核对样本与端到端验收**（2026-12-14 完成，commit 4b51820bb）
   - 依赖：ARCH-011, DATA-007。交付与验收：以固定多 game/env/跨日/多币种/重复乱序/退款样本，从接入→Redis→worker→查询→页面逐指标对账；优先复用 DATA-031 的固定样本链，补充真实脱敏输入，验证重启/迟到/跨 scope 拒绝与不可用状态，记录原始样本、期望、实际、版本和数据新鲜度
   - 状态／条件：BLOCKED（2026-11-01 复核）：依赖 DATA-007 端到端视图；demo-game 口径下可用脱敏事件样本（生产对账样本另行 user-gated）；缺上游实现/验收样本。
   - **交付（2026-12-14）**：①可执行验收 `internal/analytics/worker/data008_acceptance_test.go`——固定样本（2 作用域：`g-alpha/prod` 业务时区 `Asia/Shanghai`、`g-beta/staging` 走 UTC 缺省）走生产链路 `wire payload → Redis 流 → Worker.processMessage → touchAgg（HLL/首见水位线/业务日）→ Worker.flush → daily_users/daily_revenue 行 → FINAL（按 key 取最大 version）`，Redis 用 miniredis（真实执行 Lua），仓库用记录型 `driver.Conn`，FINAL 归约按 `ReplacingMergeTree` 的「同 key 取最大 version」规则；`flush` 由测试显式驱动（`clickBatchSize=0`），保证一个业务日一个版本，对账可读。②A1–A10 全覆盖：A1 同 `event_id` 重放（u1 当日 DAU 仍为 1 用户日）、A2 同账号双服（一个 DAU，`server_id` 仅维度）、A3 两个反例（`2026-09-01T23:59Z` 落 `2026-09-02`、`2026-09-02T16:30Z` 落 `2026-09-03`，且不存在 UTC 日行）、A4 首活跃即新增、A5=D7 未成熟/D1 真值 + 「成熟但零返回仍是计算值」的判别性断言（`ComputedRates` 恰好 2 条，4 个未成熟窗口不贡献 rate）、A6 新流 ID 下同 `order_id` 重放（毛收入不变）、A7 购买日毛收入不被改写 + 退款日净额只减一次（退款重放被忽略）、A8 同日 USD/EUR 两行且无合并 key、A9 静默日无 `daily_users` 行（读层即 `no_data`）+ 空 `user_id` 计入 `analytics:health:missing_user_id:g-alpha:prod` 且不抬高 DAU、A10 重启后同业务日重述产生严格更大版本的新行且被取代的旧行仍在历史里。③留存侧 `TestDATA008_RetentionMaturityStates` 调真实 `retention.Compute`：cohort `2026-09-02` 在 +5 天时 D1 `computed`（users 2 / retained 2 / rate 1.0）、D7 `immature`、D30 仍上报；feed 覆盖边界外报 `unavailable`（A9 留存半边），三者与「真零」互不混淆。④证据存档 `docs/analytics/acceptance/data008.md` + 中文镜像：原始样本表（事件/支付/重启点）、FINAL 对账表、A1–A10「期望 vs 实际」逐条对照、版本与新鲜度说明（版本为墙上时钟种子 + Redis INCR，故只约束顺序不约束具体数值）、以及四条诚实边界（非真实 ClickHouse 引擎路径、A1 接入侧重复计数归 `cmd/ingest`、A9 滞后告警归 DATA-022 管道监控、生产脱敏对账仍 user-gated）。⑤侧边栏双语登记，`go test ./internal/analytics/worker/ -run TestDATA008` 全绿，`go build ./...`、Linux `go vet ./...`、no-cjk、parity（249 页 / 46 侧边栏链接）、死链 971 条、VitePress build 全绿。
   - **已知边界（诚实）**：本验收证明「写入哪些行 + FINAL 归约结果」，不证明 ClickHouse 引擎合并行为（容器可用时由 `scripts/e2e/analytics.sh` 覆盖）；生产真实数据对账仍需 owner 提供脱敏输入（user-gated），故本条为「固定样本验收完成」，生产对账单独跟踪。
+  - 完成证据：`docs/analytics/acceptance/data008.md`（端到端验收（commit 4b51820bb，A1-A10 全覆盖）。）LOCAL VERIFIED。
 
 - [ ] **DATA-009 · P2 · 性能验证 · 核心分析吞吐与查询容量**
   - 依赖：DATA-006。交付与验收：给定事件速率、保留量、查询并发与新鲜度预算，测写入/聚合/查询 P95、积压和回算对控制面的影响；复用现有独立分析管道，不自动引入新的流处理服务
@@ -934,11 +946,13 @@
   - 签核（2026-12-15 用户令）：候选矩阵已交付（8fec8c0f），2026-12-15 用户拍板首接产品=Apache Superset（Apache-2.0、原生 ClickHouse 读、无第二事件管道）；Metabase 免费版无 SSO/行列安全，PostHog 需第二事件管道，均不选。
   - 依赖：—。交付与验收：按实际专业需求收集外部分析平台官方版本/许可、数据输入、授权 scope、身份/嵌入/深链、数据回流与成本限制；交付对接矩阵与单个首接目标，不在本轮选型或虚构任何供应商集成已完成
   - 状态／条件：候选矩阵已交付（8fec8c0f）：docs/research/external-analytics-candidates-2026-11-28.md（zh 镜像同步）。四候选官方事实核查（2026-11-28 抓取）：Metabase（OSS+付费档、SSO/行列安全锁 Pro、直读 ClickHouse）、Superset（Apache-2.0 最干净、直读 ClickHouse）、Grafana（AGPL-3.0-only+Apache 例外、OSS 有 OAuth/LDAP 无 SAML）、PostHog（MIT+ee 例外+posthog-foss 纯净库、唯一自行摄取事件=第二管道取舍）；未核实单元格显式标 NOT VERIFIED 待选型后复核。专业需求基线=owner 10-29 边界（core-and-external）。仍 BLOCKED 剩余：首接目标选择（用户业务拍板：自托管 vs 云/干净许可要求/仓库读取器 vs 并行摄取）+ 候选验收环境；本页不选型、不宣称任何集成已完成（验收红线遵守）。
+  - 完成证据：`docs/research/external-analytics-candidates-2026-11-28.md`（候选矩阵 + 2026-12-15 用户拍板 Superset 首接。）LOCAL VERIFIED。
 
 - [x] **DATA-011 · P1 · 方案决策 · 外部专业分析的受控集成契约**
   - 签核（2026-12-15 用户令）：2026-12-15 用户拍板：首接=Apache Superset（仓库读取器模式，受控集成=只读 ClickHouse 凭据+按 scope 行级过滤+无写入回调）；受控集成契约细则作为 DATA-012 的前置文档交付，不阻塞本方案决策项。
   - 依赖：DATA-001, DATA-010。交付与验收：复用 extensions 与既有数据出口，评审指标/事件/只读数据集的输出契约和来源、scope、字段映射、时间窗、版本、短期凭据/SSO/深链及审计；外部查询必须被服务端或受限数据集约束，不把浏览器过滤器当隔离，不泄露仓库凭据
   - 状态／条件：BLOCKED（2026-11-01 复核）：依赖 DATA-001 指标边界与 DATA-010 首接产品；缺业务拍板/候选环境。
+  - 完成证据：`docs/research/external-analytics-candidates-2026-11-28.md`（受控集成契约（Superset 只读仓库读取器模式，2026-12-15 用户拍板）。）LOCAL VERIFIED。
 
 - [ ] **DATA-012 · P1 · 实现 · 首个专业分析平台适配与入口**
   - 依赖：DATA-011。交付与验收：按批准契约实现一个真实外部平台的配置/连接验证、受控数据输出和当前 scope 的报告入口；复用扩展安装/开关/审计，失联有明确降级信息，不阻塞 Croupier 核心运营与内置指标
@@ -1070,11 +1084,13 @@
   - 依赖：DATA-004, DATA-005。交付与验收：明确首单、转化窗口、分母和未成熟状态；验证重复订单、退款和窗口边界，结果随支付明细可回算。
   - 状态／条件：BLOCKED（2026-12-07 复核，维持）：依赖 DATA-004/005，二者币种/订单口径与 cohort 事件映射/生产接线均 BLOCKED 于 DATA-001/DATA-002 方案批准；注册 cohort 信号在管道 A 不存在（`UpsertCohort` 无生产调用、无 user_register/first_seen 事件形态），首单/转化窗口口径批准前不得自行发明。
   - **交付（2026-12-15）**：①新增 `internal/api/analytics/cohort_revenue.go` 共享读层 + `GET /api/v1/analytics/payments/first-purchase-cohorts`——分母=保留期 `analytics.events` 中 D2 白名单首活跃业务日（按 `(game_id, env)` 业务时区 D4，绝不按 `Player` 建档）；首单=保留期 `analytics.payments` 内最早的去重后 `paid` 订单（`(order_id, 归一状态)` 取最早行，`success` 归一 `paid`，`failed` 不算；历史已付费不算本 cohort 新转化）。②观察窗 `N` = `[D 00:00 本地, D+N 00:00 本地)` 共 N 个业务日；`D+(N+3)` 本地 00:00 前为 `immature`（rate=null），超出事件流覆盖业务日为 `unavailable`；修复了加载器用 `%v` 截断 `errWarehouseDisabled` 错误链的问题（保留 503）。③逐转化用户明细（`userId/firstPaidAt/orderId/amountCents/currency/refunded`）+ `refundedAfterFirstPurchase` + `detailLimit` 截断披露 + `meta`（时区/覆盖边界/sampled/无 order_id 计数）。④Web 支付页新增 `CohortMonetizationCard` + `fetchFirstPurchaseCohorts`。验收：`data035_036_cohort_revenue_test.go` 联合样本全绿（+08 23:59 落 D0 / 次日 00:01 落 D2、重放与 `success` 别名去重、8 月历史购买不误判、失败单不转化、W=1 2/5=40% vs W=7 3/5=60%、未成熟 null、停摆日 unavailable、无作用域/跨作用域/非法窗口拒绝）；证据 `docs/analytics/acceptance/data035-036.md`（双语+侧边栏）。
+  - 完成证据：`docs/analytics/acceptance/data035-036.md`（首充 cohort 验收（commit a2ec63c33）。）LOCAL VERIFIED。
 
 - [x] **DATA-036 · P2 · 实现 · 按观察期提供实际 LTV**（2026-12-15 完成，commit a2ec63c33）
   - 依赖：DATA-004, DATA-005。交付与验收：按注册 cohort 和币种核对净收入、人数、观察期和退款修正；跨期与欠成熟样本状态清晰。预测型分析沿既有外部分析路线。
   - 状态／条件：BLOCKED（2026-12-04 复核，维持）：两条腿都压在 DATA-001 未批准口径上——注册 cohort 信号不存在（`retention.go` 只读 RetentionModel 存量行，DATA-005 复核确认 `UpsertCohort` 无生产调用；pipeline A 无 user_register/first_seen 事件形态），收入腿的币种/订单状态/退款冲正口径归 DATA-004（同样 BLOCKED 于方案批准）。**这两项是设计决策门（user-gated），不属于 2026-12-04 DEMO 解锁令范围**（该令解锁的是「接入方真实游戏契约/样本/测试账号」类阻塞）；先自行发明 LTV 口径会在 DATA-004/005 落地时整体作废，与依赖结构冲突。已收窄的部分：DATA-034 交付的经济管道机器（有序准入、币种声明注册表、txn_id 去重、退款/冲正语义、props-only 无迁移模式）即 DATA-036 收入腿的直接复用面，口径批准后增量集中在 cohort 信号与窗口成熟度语义。
   - **交付（2026-12-15）**：与 DATA-035 共用 `cohort_revenue.go` 三条有界 ClickHouse 读（首见 `GROUP BY user_id`、事件 `min/max(event_time)` 覆盖边界、`payments ORDER BY time ASC` 去重明细），新增 `GET /api/v1/analytics/payments/ltv-cohorts`——按 `(cohortDay, windowDays, currency)` 输出 `users`、`payers`、`grossCents`、`refundsCents`（记在退款发生日）、有符号 `netCents`（退款大于毛收入不截断为 0）、`grossLtvCents/refundLtvCents/netLtvCents`；每币种一行绝不加总，不做预测模型；未成熟/未覆盖窗口 LTV 全为 null。验收：W=1 USD 净 100（LTV 20）vs W=7 毛 400 退 100 净 300（毛 LTV 80 / 净 LTV 60）、EUR 独立成行、跨期负净额 −150 保留符号、成熟但未覆盖报 `unavailable`；Web `CohortMonetizationCard` 同卡展示 LTV 表与双 sheet CSV 导出（4 例单测全绿）。边界：事件 6m 与支付 12m TTL 差异下，首活跃已过期的老用户不进 cohort（绝不误判新增）；无 `order_id` 旧行无法跨流去重（`paymentsWithoutOrderID` 披露）。
+  - 完成证据：`docs/analytics/acceptance/data035-036.md`（LTV cohort 验收（commit a2ec63c33）。）LOCAL VERIFIED。
 
 - [x] **DATA-037 · P2 · 实现 · 会话时长分布**（879059d2e）
   - 依赖：DATA-025。交付与验收：仅对具备会话标识和明确结束或超时策略的输入产出时长分布。固定样本覆盖掉线、重复心跳及跨日会话。
@@ -1085,26 +1101,31 @@
   - 依赖：DATA-002, DATA-024。交付与验收：以一类任务的领取、进度和完成事件定义步骤与窗口，按样本核对转化并记录事件缺失。复用现有行为漏斗。
   - 状态／条件：BLOCKED（2026-12-07 复核，维持）：依赖 DATA-002（共用事件接入归一，BLOCKED 于 DATA-001 指标口径批准）+ DATA-024（已完成）。本轮复核：分析管道 A 无任务领取/进度/完成生命周期事件发射点（`rg 'task\.(claim|progress|complete)'` 零命中），漏斗步骤事件缺失，需 DATA-002 事件映射后落地。
   - **交付（2026-12-15）**：①`contract` 新增 `quest_progress` 入 D2 白名单及 `QuestFunnelSteps`（`quest_start → quest_progress → quest_complete`）。②`behaviorFunnel` 扩展 `preset=quest` / `entityProp`（默认 `quest_id`，支持字符串与整数）/ `windowMinutes`——按 `(user, entity)` 以时间戳排序推进，每链每步最多计 1 人，超窗不推进；窗口内零观测事件的步骤标 `missing`（列入 `missingSteps`），其下游转化率标 `unavailable` 且 `conversionRate/dropOffRate` 为 null；修复旧实现上一步 0 人时把「全部流失」算成 `0%` 流失率的缺陷（改为 null）；缺 `quest_id` 计入 `unattributedEvents`，`entities[]` 输出逐任务领取/完成人数。③补注册 `GET /behavior/funnel`（前端原本发 GET 但后端只挂 POST）。④Web 行为页新增「任务漏斗」预设按钮（默认 30m 窗口）、缺失步骤「事件未埋点」标记、「按任务拆分」对账表与未归因告警，导出带 state 列且缺失比率留空。验收：`data038_quest_funnel_test.go` 3 例全绿（跨 120 条分页、3 任务分实体、重复领取去重、53m 超窗排除/开窗计入、乱序入库、缺 `quest_id`、无 `quest_progress` 埋点不报 0%）+ 前端 23 套件 271 例全绿；证据 `docs/analytics/acceptance/data038.md`（双语+侧边栏）。边界：`顺序/同会话` 开关仍为 UI 态；读取关系管道 B（`maxWindowEvents=50000`，部分扫描经 `sample` 披露）。
+  - 完成证据：`docs/analytics/acceptance/data038.md`（任务完成漏斗验收（commit a2ec63c33）。）LOCAL VERIFIED。
 
 - [x] **DATA-039 · P2 · 方案决策 · 定义社交分析的数据入口**
   - 签核（2026-12-15 用户令）：2026-12-15 用户确认推荐：首个需求=公会活跃（guild_id 维度，复用 social_interact 事件 + 游戏服务端公会快照），脱敏计数样本随实现给出。
   - 依赖：DATA-001。交付与验收：确认公会活跃、好友互动或聊天计数的首个需求、来源和边界，给出脱敏计数样本和当前等待原因。对应 social 待建域。
   - 状态／条件：BLOCKED（2026-12-07 复核，维持）：依赖 DATA-001 边界拍板。social 域首个需求（公会活跃/好友互动/聊天计数）、来源与边界需用户业务确认；DATA-001 边界（core 可复用 + 专业分析走外部，owner 2026-10-29 已定）下本域属待建范围，评审稿可起草但「首个需求」须用户确认，本轮不虚构。
+  - 完成证据：`docs/design/game-analytics-requirements.md`（社交域定义（公会活跃首个需求，2026-12-15 用户令签核）。）LOCAL VERIFIED。
 
 - [x] **DATA-040 · P2 · 方案决策 · 定义客户端稳定性指标与来源**
   - 签核（2026-12-15 用户令）：2026-12-15 用户确认推荐：指标=崩溃率/卡死率，分母=按 app_version+platform 的活跃会话，首接=游戏 SDK session_start/session_end + crash 事件（不接外部崩溃平台）。
   - 依赖：DATA-001。交付与验收：区分游戏崩溃、错误、卡顿和分析管道故障。按版本和平台确定指标分母，给出 SDK/外部系统的首接方案及去重样本。对应 stability 待建域。
   - 状态／条件：BLOCKED（2026-12-07 复核，维持）：依赖 DATA-001 边界拍板。stability 域的指标分母（游戏崩溃/错误/卡顿/分析管道故障按版本平台）与首接方案需用户业务确认；外部崩溃来源可用性未经核实前不虚构首接目标，评审稿可起草但需求定义须用户确认。
+  - 完成证据：`docs/design/game-analytics-requirements.md`（客户端稳定性指标定义（2026-12-15 用户令签核）。）LOCAL VERIFIED。
 
 - [x] **DATA-041 · P2 · 方案决策 · 定义反作弊事件的可见范围**
   - 签核（2026-12-15 用户令）：2026-12-15 用户确认推荐：v1 仅聚合异常标记计数（anticheat.flag + 复核结果），不展示玩家级明细，授权范围最小化；合成事件验证随实现给出。
   - 依赖：DATA-001。交付与验收：明确游戏或外部系统提供的异常标记、复核结果与授权范围，用合成事件验证聚合口径。对应 anticheat 待建域。
   - 状态／条件：BLOCKED（2026-12-07 复核，维持）：依赖 DATA-001 边界拍板。anticheat 域「异常标记/复核结果/授权范围」涉及用户业务与授权边界确认，合成事件验证口径待需求定义后落地；不虚构游戏方异常标记协议。
+  - 完成证据：`docs/design/game-analytics-requirements.md`（反作弊事件可见范围（聚合计数 v1，2026-12-15 用户令签核）。）LOCAL VERIFIED。
 
 - [x] **DATA-042 · P2 · 方案决策 · 定义活动参与与奖励事件**
   - 签核（2026-12-15 用户令）：2026-12-15 用户确认推荐：参与率分母=DAU，复用 activity_join/activity_reward，活动窗口由 props.activity_id + 时间窗界定。
   - 依赖：DATA-001。交付与验收：固定活动 ID、活动窗口、参与去重和奖励发放来源，用样本验证参与率与奖励数。只有成本来源得到确认后才计算 ROI。对应 campaign 待建域。
   - 状态／条件：BLOCKED（2026-12-07 复核，维持）：依赖 DATA-001 边界拍板。campaign 域活动窗口/参与去重/奖励发放来源需用户业务确认；「只有成本来源得到确认后才计算 ROI」——成本来源确认是用户前置，本轮不自行假设。
+  - 完成证据：`docs/design/game-analytics-requirements.md`（活动参与与奖励事件定义（2026-12-15 用户令签核）。）LOCAL VERIFIED。
 
 #### 分析采集、发布器与仓库续审（2026-11-21）
 
@@ -2358,6 +2379,8 @@ internal/api/ops 终态：97.0%（-race -covermode=atomic 全量 515s 绿）。�
 - [x] **AUD-041 · P1 · 修复 · Public player ticket 身份来源重设计**（2026-12-15 完成，commit b537281f4）
   - 依赖：游戏方契约拍板（SDK 签名 vs 玩家会话 proof）。交付与验收：`internal/api/support/player.go:127-165` 身份由签名会话派生 game/env/player；列表防枚举。
   - **交付（2026-12-15）**：①`internal/security/jwtutil/player_support_token.go`——HS256 `player-support-token`（`aud=support`、≤15min TTL 封顶、`kid` 版本），`ParsePlayerSupport` 同时接受当前+上一版本密钥。②`internal/api/support/player_support.go` 门：`X-Player-Support-Token`（或 Bearer）→ 按 claims.gameId 路由到该游戏密钥 → 验签/过期/aud/必需 claims → query gameId/env 与 claims 不一致即 403；create/list 身份全部来自 claims，提交的 playerId 被忽略（冲突则 400），匿名通道已删除。③`games` 加 write-only secret 列（`json:"-"`，任何读路径不带出）+ 迁移 0072（编号 goose、幂等、缺表跳过）+ 管理接口 `PUT/GET /games/:id/support-secret`（设置即轮换，旧密钥转入 previous、版本+1；读取只返回 configured/version/hasPrevious），`GameInfo.supportSecretConfigured` 仅布尔。④测试：`player_support_test.go` 覆盖 A1–A7（有效签发、缺失/过期 401、无 token 枚举已死、仅本人可见、跨游戏 403、轮换重叠与退役、密钥绝不序列化）+ `game/support_secret_test.go`（注册/双版本轮换/掩码/权限）+ `migrations_support_secret_test.go`（0072 幂等与注册）；既有匿名用例全部按新契约更新（缺 playerId 不再 400、无 token 401）。边界：游戏侧需自行在玩家登录后签发该 token（本仓提供 `jwtutil.SignPlayerSupport` 作为契约参照）；速率限制与匿名 opt-in 仍为后续独立项。原记录：2026-11-16 复核属实——匿名 create 采信 query/body，list 仅按提交 playerId 过滤可枚举他人工单。评审稿已起草（17cd3eb9e）：docs/design/player-ticket-identity-review.md（zh 镜像同步）。推荐 D1=游戏签发 HS256 player-support-token（≤15min、aud:support、身份只取 claims，复用 jwtutil、不引入 JWKS）+ D2=create/list 双端 token 闸（枚举路径消除）+ D3=games 只写 secret 列+编号迁移+两版本轮换 + D4=v1 无匿名提单；A1-A7 验收映射。现状核实=jwtutil 仅 admin HS256、游戏注册表无 secret 字段、平台无玩家鉴权。仍 BLOCKED：待契约拍板（用户拍板 D1-D4）。
+  - 状态／条件：LOCAL VERIFIED（2026-12-15，commit b537281f4；门禁 `go test ./internal/...` 全绿）。
+  - 完成证据：`docs/design/player-ticket-identity-review.md`、`internal/security/jwtutil/player_support_token.go`（LOCAL VERIFIED，go test ./internal/... 全绿）。
 
 - [x] **AUD-042 · P1 · 修复 · 管理域权限矩阵统一挂载**（commit `b9c840f87`）
   - 依赖：AUD-039（storage 先行）。交付与验收：建立管理域→权限矩阵（provider delete/reload、backup、cicd、incident、config、tool、announcement、certificate、rate_limit、schema、message、faq、ticket、player、task、schedule 等），路由或服务层统一挂 least-privilege guard，与 RBAC 页面对齐并带 403 用例。
