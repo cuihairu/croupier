@@ -136,7 +136,7 @@ func (h *generatorHarness) addIncident(t *testing.T, categoryID uint, sub string
 
 func weekBounds(t *testing.T) (curAt, prevAt, prev2At time.Time, curKey, prevKey, prev2Key string) {
 	t.Helper()
-	now := time.Now()
+	now := testClock
 	p, err := resolvePeriod(PeriodWeek, "", now)
 	if err != nil {
 		t.Fatalf("resolve cur: %v", err)

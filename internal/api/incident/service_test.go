@@ -3,6 +3,7 @@ package incident
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/cuihairu/croupier/internal/model"
 	"github.com/cuihairu/croupier/internal/svc"
@@ -10,6 +11,12 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
+
+// testClock is the fixed report clock injected by setupService: 2026-11-02 is
+// ISO 2026-W45, a 52-week-matching week (2026 is a 53-week year, so last year
+// always has a matching week number for W45). Tests that compute expected
+// report windows must use this clock instead of time.Now().
+var testClock = time.Date(2026, 11, 2, 12, 0, 0, 0, time.Local)
 
 func setupService(t *testing.T) *Service {
 	t.Helper()
@@ -32,7 +39,11 @@ func setupService(t *testing.T) *Service {
 	if err := model.SeedIncidentCategories(context.Background(), db); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
-	return NewService(&svc.ServiceContext{DB: db})
+	svc := NewService(&svc.ServiceContext{DB: db})
+	// Pin the report clock to a non-W53 ISO week so last year always has a
+	// matching week number (2026 is a 53-week year; 2025 has only 52 weeks).
+	svc.SetNow(func() time.Time { return testClock })
+	return svc
 }
 
 func strPtr(v string) *string { return &v }

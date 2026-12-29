@@ -67,7 +67,7 @@ func TestGenerateReport_HistoryEdgeCasesDoNotEscalate(t *testing.T) {
 	qa := mustCategory(t, h.svc, model.IncidentCatQA)
 	// Anchor on the current week start so the clock rolling into the next week
 	// cannot push the seed outside the window.
-	p, err := resolvePeriod(PeriodWeek, "", time.Now())
+	p, err := resolvePeriod(PeriodWeek, "", testClock)
 	require.NoError(t, err)
 	seedIncident(t, h.svc, qa.ID, p.Start.Add(2*time.Hour), p.Start.Add(3*time.Hour),
 		"", "", model.IncidentRespOperator, "op-1")
@@ -120,7 +120,7 @@ func TestGenerateReport_StationSinkFailureAndNoAcceptOutlet(t *testing.T) {
 	qa := mustCategory(t, h.svc, model.IncidentCatQA)
 	leader := "op-lead"
 	h.setLeader(t, model.IncidentCatQA, leader)
-	p, err := resolvePeriod(PeriodWeek, "", time.Now())
+	p, err := resolvePeriod(PeriodWeek, "", testClock)
 	require.NoError(t, err)
 	seedIncident(t, h.svc, qa.ID, p.Start.Add(2*time.Hour), p.Start.Add(3*time.Hour),
 		"", "", model.IncidentRespOperator, leader)
@@ -155,7 +155,7 @@ func TestGenerateReport_StationSinkFailureAndNoAcceptOutlet(t *testing.T) {
 func TestGenerateReport_AggregateBodyClipsTopThree(t *testing.T) {
 	h := setupGenerator(t)
 	ctx := context.Background()
-	p, err := resolvePeriod(PeriodWeek, "", time.Now())
+	p, err := resolvePeriod(PeriodWeek, "", testClock)
 	require.NoError(t, err)
 	for i, slug := range []string{model.IncidentCatQA, model.IncidentCatClient, model.IncidentCatFrontend, model.IncidentCatOps} {
 		h.setLeader(t, slug, "lead-"+slug)

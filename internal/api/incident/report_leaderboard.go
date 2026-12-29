@@ -22,7 +22,7 @@ func (s *Service) ReportLeaderboard(ctx context.Context, periodType, periodKey, 
 	if board != BoardIncidents && board != BoardDuration && board != BoardMTTR {
 		return nil, errorx.NewBadRequest("无效的榜单类型: " + board + "（支持 incidents/duration/mttr）")
 	}
-	now := time.Now()
+	now := s.now()
 	p, err := resolvePeriod(periodType, periodKey, now)
 	if err != nil {
 		return nil, err

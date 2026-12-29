@@ -71,7 +71,7 @@ type PushStatusEntry struct {
 // upserts overwrite the same period within the same tier; external outlets
 // fold resends by the deterministic event_id.
 func (s *Service) GenerateReport(ctx context.Context, periodType, periodKey string) (*model.IncidentReport, error) {
-	now := time.Now()
+	now := s.now()
 	p, err := resolvePeriod(periodType, periodKey, now)
 	if err != nil {
 		return nil, err
@@ -147,7 +147,7 @@ func (s *Service) RepushReport(ctx context.Context, id uint) (*model.IncidentRep
 	if payload.Summary == nil {
 		return nil, errorx.NewBadRequest("报表 payload 缺少 summary，无法重推")
 	}
-	status := s.distribute(ctx, row.PeriodType, row.PeriodStart, &payload, time.Now())
+	status := s.distribute(ctx, row.PeriodType, row.PeriodStart, &payload, s.now())
 	if err := s.writePushStatus(ctx, row.ID, status); err != nil {
 		return nil, err
 	}

@@ -47,11 +47,21 @@ var categorySlugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 // Service implements the incident registry API.
 type Service struct {
 	svcCtx *svc.ServiceContext
+	now    func() time.Time
 }
 
 // NewService creates an incident service.
 func NewService(svcCtx *svc.ServiceContext) *Service {
-	return &Service{svcCtx: svcCtx}
+	return &Service{svcCtx: svcCtx, now: time.Now}
+}
+
+// SetNow overrides the report clock (for tests; the wall-clock form flaked on
+// ISO W53 boundaries where last year has no matching week number).
+func (s *Service) SetNow(fn func() time.Time) {
+	if fn == nil {
+		fn = time.Now
+	}
+	s.now = fn
 }
 
 // requireIncidentScope is row-level scope validation for a single incident row

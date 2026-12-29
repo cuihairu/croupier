@@ -16,7 +16,7 @@ func (s *Service) ReportResponsibility(ctx context.Context, periodType, periodKe
 	if periodType != PeriodWeek && periodType != PeriodMonth {
 		return nil, errorx.NewBadRequest("责任人报告仅支持 week/month 档位")
 	}
-	now := time.Now()
+	now := s.now()
 	p, err := resolvePeriod(periodType, periodKey, now)
 	if err != nil {
 		return nil, err

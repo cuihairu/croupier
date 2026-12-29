@@ -46,7 +46,7 @@ func seedBug(t *testing.T, s *Service, catID uint, created time.Time) {
 // ---- Period parsing ----
 
 func TestResolvePeriod_WeekTriplet(t *testing.T) {
-	now := time.Now()
+	now := testClock
 	p, err := resolvePeriod(PeriodWeek, "", now)
 	if err != nil {
 		t.Fatalf("resolve: %v", err)
@@ -111,7 +111,7 @@ func TestResolvePeriod_BadInputs(t *testing.T) {
 func TestReportSummary_ThreePeriodComparison(t *testing.T) {
 	s := setupService(t)
 	ctx := context.Background()
-	now := time.Now()
+	now := testClock
 	p, err := resolvePeriod(PeriodWeek, "", now)
 	if err != nil {
 		t.Fatalf("resolve: %v", err)
@@ -197,7 +197,7 @@ func TestReportSummary_ThreePeriodComparison(t *testing.T) {
 func TestReportSummary_MissingWhenPeriodUncovered(t *testing.T) {
 	s := setupService(t)
 	ctx := context.Background()
-	now := time.Now()
+	now := testClock
 	p, err := resolvePeriod(PeriodWeek, "", now)
 	if err != nil {
 		t.Fatalf("resolve: %v", err)
@@ -253,7 +253,7 @@ func TestReportSummary_YoyMissingYearPeriod(t *testing.T) {
 func TestReportSummary_OpenIncidentTail(t *testing.T) {
 	s := setupService(t)
 	ctx := context.Background()
-	now := time.Now()
+	now := testClock
 	current, err := resolvePeriod(PeriodWeek, "", now)
 	if err != nil {
 		t.Fatalf("resolve current week: %v", err)
@@ -338,7 +338,7 @@ func TestRecurrenceChains_ManualSignatureByCategory(t *testing.T) {
 func TestReportSummary_RecurrenceRate(t *testing.T) {
 	s := setupService(t)
 	ctx := context.Background()
-	now := time.Now()
+	now := testClock
 	p, err := resolvePeriod(PeriodWeek, "", now)
 	if err != nil {
 		t.Fatalf("resolve: %v", err)
@@ -373,7 +373,7 @@ func TestReportSummary_RecurrenceRate(t *testing.T) {
 func TestReportTrend_DayBucketsAndYoyMissing(t *testing.T) {
 	s := setupService(t)
 	ctx := context.Background()
-	now := time.Now()
+	now := testClock
 	qa := mustCategory(t, s, model.IncidentCatQA)
 	from := now.AddDate(0, 0, -10)
 	to := now
@@ -410,7 +410,7 @@ func TestReportTrend_YoyCoveredWithOlderData(t *testing.T) {
 	s := setupService(t)
 	ctx := context.Background()
 	qa := mustCategory(t, s, model.IncidentCatQA)
-	now := time.Now()
+	now := testClock
 	from := now.AddDate(-2, 0, 0)
 	to := now
 	seedIncident(t, s, qa.ID, now.AddDate(-1, 0, -5), now.AddDate(-1, 0, -5).Add(time.Hour), "", "", model.IncidentRespOperator, "a")
@@ -432,7 +432,7 @@ func TestReportTrend_YoyCoveredWithOlderData(t *testing.T) {
 func TestReportLeaderboard_BoardsAndSort(t *testing.T) {
 	s := setupService(t)
 	ctx := context.Background()
-	now := time.Now()
+	now := testClock
 	p, err := resolvePeriod(PeriodWeek, "", now)
 	if err != nil {
 		t.Fatalf("resolve: %v", err)
@@ -520,7 +520,7 @@ func TestReportLeaderboard_InvalidArgs(t *testing.T) {
 func TestReportResponsibility_MatrixAndUnattributed(t *testing.T) {
 	s := setupService(t)
 	ctx := context.Background()
-	now := time.Now()
+	now := testClock
 	p, err := resolvePeriod(PeriodWeek, "", now)
 	if err != nil {
 		t.Fatalf("resolve: %v", err)

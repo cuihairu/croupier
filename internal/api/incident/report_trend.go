@@ -18,7 +18,7 @@ func (s *Service) ReportTrend(ctx context.Context, bucket string, from, to *time
 	if bucket != BucketDay && bucket != BucketWeek && bucket != BucketMonth {
 		return nil, errorx.NewBadRequest("无效的桶粒度: " + bucket + "（支持 day/week/month）")
 	}
-	now := time.Now()
+	now := s.now()
 	start, end := trendWindow(bucket, from, to, now)
 	yoyStart := start.AddDate(-1, 0, 0)
 	yoyEnd := end.AddDate(-1, 0, 0)

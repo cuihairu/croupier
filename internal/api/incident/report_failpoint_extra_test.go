@@ -128,7 +128,7 @@ func TestReportTrend_ErrorArms(t *testing.T) {
 // the YoY trendPoints incidents scan (the 3rd query) fails.
 func TestReportTrend_YoyScanError(t *testing.T) {
 	s := setupService(t)
-	old := time.Now().Add(-400 * 24 * time.Hour)
+	old := testClock.Add(-400 * 24 * time.Hour)
 	seedIncident(t, s, 1, old, time.Time{}, "", "", "", "")
 	applyDBFailpoint(t, s.svcCtx.DB, dbFailpoint{table: "incidents", op: "query", n: 3, err: errFailpoint})
 	_, err := s.ReportTrend(context.Background(), BucketDay, nil, nil)
@@ -275,7 +275,7 @@ func TestGenerateReport_CategoryIndexInsidePrevShare(t *testing.T) {
 func TestGenerateReport_WorsenedHistoryReadWarns(t *testing.T) {
 	h := setupGenerator(t)
 	qa := mustCategory(t, h.svc, model.IncidentCatQA)
-	h.addIncident(t, qa.ID, "崩溃", time.Now(), model.IncidentSeverityWarning, model.IncidentRespOperator, "op-1")
+	h.addIncident(t, qa.ID, "崩溃", testClock, model.IncidentSeverityWarning, model.IncidentRespOperator, "op-1")
 	applyDBFailpoint(t, h.db, dbFailpoint{table: "incident_reports", op: "query", n: 1, err: errFailpoint})
 	row, err := h.svc.GenerateReport(context.Background(), PeriodWeek, "")
 	require.NoError(t, err, "历史读取失败只告警，不阻塞生成")
@@ -288,7 +288,7 @@ func TestGenerateReport_WorsenedHistoryReadWarns(t *testing.T) {
 func TestGenerateReport_UpsertLookupError(t *testing.T) {
 	h := setupGenerator(t)
 	qa := mustCategory(t, h.svc, model.IncidentCatQA)
-	h.addIncident(t, qa.ID, "崩溃", time.Now(), model.IncidentSeverityWarning, model.IncidentRespOperator, "op-2")
+	h.addIncident(t, qa.ID, "崩溃", testClock, model.IncidentSeverityWarning, model.IncidentRespOperator, "op-2")
 	applyDBFailpoint(t, h.db, dbFailpoint{table: "incident_reports", op: "query", n: 2, err: errFailpoint})
 	_, err := h.svc.GenerateReport(context.Background(), PeriodWeek, "")
 	require.ErrorIs(t, err, errFailpoint)
@@ -320,7 +320,7 @@ func TestGenerateReport_UpsertCreateError(t *testing.T) {
 func TestGenerateReport_UpsertConflictRecovers(t *testing.T) {
 	h := setupGenerator(t)
 	ctx := context.Background()
-	p, err := resolvePeriod(PeriodWeek, "", time.Now())
+	p, err := resolvePeriod(PeriodWeek, "", testClock)
 	require.NoError(t, err)
 	insertConflictReportBeforeCreate(t, h.db, p.Type, p.Key)
 
@@ -350,7 +350,7 @@ func TestGenerateReport_EmptyNameCategoryFallbacks(t *testing.T) {
 			"VALUES (datetime('now'), datetime('now'), '', '', 'boss', 1, 99)").Error)
 	var cat model.IncidentCategory
 	require.NoError(t, h.db.Where("slug = ''").First(&cat).Error)
-	seedIncident(t, h.svc, cat.ID, time.Now().Add(-2*time.Hour), time.Now().Add(-time.Hour),
+	seedIncident(t, h.svc, cat.ID, testClock.Add(-2*time.Hour), testClock.Add(-time.Hour),
 		"", "", model.IncidentRespOperator, "op-9")
 
 	row, err := h.svc.GenerateReport(ctx, PeriodWeek, "")

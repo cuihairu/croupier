@@ -10,7 +10,7 @@ import (
 
 // ReportSummary aggregates the stat-card metrics (GET /incident-reports/summary).
 func (s *Service) ReportSummary(ctx context.Context, periodType, periodKey string) (*ReportSummaryResponse, error) {
-	now := time.Now()
+	now := s.now()
 	p, err := resolvePeriod(periodType, periodKey, now)
 	if err != nil {
 		return nil, err

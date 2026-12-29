@@ -34,7 +34,7 @@ func TestReportTrend_DefaultWindowsAndBuckets(t *testing.T) {
 	qa := mustCategory(t, s, model.IncidentCatQA)
 	// Seed inside the default day window (last 30 days) regardless of when
 	// this runs: a pinned date detonates the test once now-30d slides past it.
-	yesterday := time.Now().AddDate(0, 0, -1)
+	yesterday := testClock.AddDate(0, 0, -1)
 	seed := time.Date(yesterday.Year(), yesterday.Month(), yesterday.Day(), 10, 0, 0, 0, time.Local)
 	seedIncident(t, s, qa.ID, seed, seed.Add(2*time.Hour), "", "", model.IncidentRespOperator, "op-1")
 
@@ -82,7 +82,7 @@ func TestReportSummary_DataEpochVariants(t *testing.T) {
 	s := setupService(t)
 	ctx := context.Background()
 	qa := mustCategory(t, s, model.IncidentCatQA)
-	p, err := resolvePeriod(PeriodWeek, "", time.Now())
+	p, err := resolvePeriod(PeriodWeek, "", testClock)
 	require.NoError(t, err)
 	seedBug(t, s, qa.ID, p.Start.Add(2*time.Hour))
 	resp, err := s.ReportSummary(ctx, PeriodWeek, "")
@@ -104,7 +104,7 @@ func TestReportSummary_CategoryShareTieBreaksByID(t *testing.T) {
 	ctx := context.Background()
 	client := mustCategory(t, s, model.IncidentCatClient)
 	qa := mustCategory(t, s, model.IncidentCatQA)
-	p, err := resolvePeriod(PeriodWeek, "", time.Now())
+	p, err := resolvePeriod(PeriodWeek, "", testClock)
 	require.NoError(t, err)
 	at := p.Start.Add(2 * time.Hour)
 	seedIncident(t, s, qa.ID, at, at.Add(time.Hour), "", "", model.IncidentRespOperator, "op-1")
@@ -123,7 +123,7 @@ func TestReportLeaderboard_OpenTailAndMTTRMissingBase(t *testing.T) {
 	qa := mustCategory(t, s, model.IncidentCatQA)
 	// Query a closed previous week (stable relative to now): an open incident's
 	// tail counts for the whole period, no wall-clock edge
-	p, err := resolvePeriod(PeriodWeek, "", time.Now())
+	p, err := resolvePeriod(PeriodWeek, "", testClock)
 	require.NoError(t, err)
 	curStart := p.PrevStart
 	iy, iw := curStart.ISOWeek()
