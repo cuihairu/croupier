@@ -9,6 +9,7 @@ package registry
 import (
 	"testing"
 
+	"github.com/cuihairu/croupier/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
@@ -19,6 +20,7 @@ func newEdgePartialDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/meta-edge.db"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, db.AutoMigrate(&AgentSessionDB{}))
 	return db
 }
@@ -29,6 +31,7 @@ func newMetadataTestDBInternal(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/meta-internal.db"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, db.AutoMigrate(&AgentSessionDB{}, &providerMetadataRow{}))
 	return db
 }

@@ -43,22 +43,10 @@ type UserInfo struct {
 
 - Url: /api/v1/auth/logout
 - Method: POST
-- Request: `LogoutRequest`
-- Response: `LogoutResponse`
+- Authentication: `Authorization: Bearer <access-token>`; no request body. Identity comes from the verified admin ID, not client input.
+- Response: `200 {}` revokes **all sessions of this account**, including refresh tokens. Other instances can cache the previous access-token version for up to 30 seconds. Missing or invalid credentials return `401`; a revocation write failure returns `500`.
 
-2. request definition
-
-```go
-type LogoutRequest struct {
-}
-```
-
-3. response definition
-
-```go
-type LogoutResponse struct {
-}
-```
+**Known boundary:** Web clears local credentials immediately, even offline. If the request fails, remote revocation is not confirmed. This does not migrate token storage to HttpOnly cookies.
 
 ### 3. "Permission check"
 

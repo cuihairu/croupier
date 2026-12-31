@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cuihairu/croupier/internal/testdb"
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 
@@ -20,6 +21,7 @@ func TestCreateCompositeProposal_Repro(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	testdb.CloseOnCleanup(t, db)
 	if err := db.AutoMigrate(
 		&model.FunctionContract{},
 		&model.CapabilitySemantics{},
@@ -58,6 +60,7 @@ func TestCreateCompositeProposal_ScopedCtxRepro(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	testdb.CloseOnCleanup(t, db)
 	if err := db.AutoMigrate(
 		&model.FunctionContract{},
 		&model.CapabilitySemantics{},
@@ -131,6 +134,7 @@ func TestCreateCompositeProposal_GroupPassthrough(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	testdb.CloseOnCleanup(t, db)
 	if err := db.AutoMigrate(
 		&model.FunctionContract{},
 		&model.CapabilitySemantics{},
@@ -178,6 +182,7 @@ func TestCreateCompositeProposal_TabPassthrough(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	testdb.CloseOnCleanup(t, db)
 	if err := db.AutoMigrate(
 		&model.FunctionContract{},
 		&model.CapabilitySemantics{},
@@ -251,6 +256,7 @@ func TestCreateCompositeProposal_CardTitlePassthrough(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	testdb.CloseOnCleanup(t, db)
 	if err := db.AutoMigrate(
 		&model.FunctionContract{},
 		&model.CapabilitySemantics{},
@@ -318,6 +324,7 @@ func TestCreateCompositeProposal_VisibleWhenPassthrough(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	testdb.CloseOnCleanup(t, db)
 	if err := db.AutoMigrate(
 		&model.FunctionContract{},
 		&model.CapabilitySemantics{},
@@ -397,6 +404,7 @@ func TestCreateCompositeProposal_InputAssignmentTransformPassthrough(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
+	testdb.CloseOnCleanup(t, db)
 	if err := db.AutoMigrate(
 		&model.FunctionContract{},
 		&model.CapabilitySemantics{},
@@ -486,6 +494,7 @@ func TestCreateCompositeProposal_ComponentTemplatesSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	testdb.CloseOnCleanup(t, db)
 	if err := db.AutoMigrate(&model.FunctionContract{}, &model.PageProposal{}, &model.PageProposalVersion{}); err != nil {
 		t.Fatal(err)
 	}
@@ -551,6 +560,7 @@ func TestContractTimeoutMsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	testdb.CloseOnCleanup(t, db)
 	if err := db.AutoMigrate(&model.FunctionContract{}); err != nil {
 		t.Fatal(err)
 	}
@@ -624,6 +634,7 @@ func TestCreateCompositeProposal_CascadePolicyPassthrough(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	testdb.CloseOnCleanup(t, db)
 	if err := db.AutoMigrate(
 		&model.FunctionContract{},
 		&model.CapabilitySemantics{},
@@ -682,6 +693,7 @@ func TestCreateCompositeProposal_PaginationPassthrough(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	testdb.CloseOnCleanup(t, db)
 	if err := db.AutoMigrate(
 		&model.FunctionContract{},
 		&model.CapabilitySemantics{},

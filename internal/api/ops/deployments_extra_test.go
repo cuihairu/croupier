@@ -30,6 +30,7 @@ import (
 	"github.com/cuihairu/croupier/internal/ops/deploy"
 	"github.com/cuihairu/croupier/internal/platform/objstore"
 	"github.com/cuihairu/croupier/internal/svc"
+	"github.com/cuihairu/croupier/internal/testdb"
 	"github.com/gin-gonic/gin"
 	gsqlite "github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/require"
@@ -69,6 +70,7 @@ func deployFixture(t *testing.T, agent *fakeDeployAgent) *Service {
 	ctx := context.Background()
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/deploy_svc.db"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, db.AutoMigrate(&model.Deployment{}, &model.DeployPackage{}))
 	objStore, err := objstore.OpenFile(ctx, objstore.Config{BaseDir: t.TempDir()})
 	require.NoError(t, err)
@@ -141,6 +143,7 @@ func TestDeployServiceValidationBranches(t *testing.T) {
 	require.NoError(t, err)
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/dep_bad.db"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, db.AutoMigrate(&model.DeployPackage{}))
 	require.NoError(t, db.Migrator().DropTable("deploy_packages"))
 	bad := NewService(&svc.ServiceContext{
@@ -407,6 +410,7 @@ func TestDeployHandlerErrorBranches(t *testing.T) {
 	// schema registered but physical tables missing → handler service error branches (163/186/195/218)
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/dep_hb.db"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, db.AutoMigrate(&model.Deployment{}, &model.DeployPackage{}))
 	require.NoError(t, db.Migrator().DropTable("deploy_packages", "deployments"))
 	h := NewHandler(NewService(&svc.ServiceContext{

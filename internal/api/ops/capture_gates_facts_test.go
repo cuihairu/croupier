@@ -20,6 +20,7 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 	"github.com/cuihairu/croupier/internal/platform/registry"
 	"github.com/cuihairu/croupier/internal/svc"
+	"github.com/cuihairu/croupier/internal/testdb"
 	"github.com/gin-gonic/gin"
 	gsqlite "github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/require"
@@ -32,6 +33,7 @@ func captureGatesSvcDB(t *testing.T) (*Service, context.Context, *gorm.DB) {
 	t.Helper()
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/cg_extra.db"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, db.AutoMigrate(&model.ConfigVersion{}))
 	ctx := svc.WithGameScope(context.Background(), svc.GameScope{GameID: "demo", Env: "prod"})
 	return NewService(&svc.ServiceContext{ConfigVersionModel: model.NewConfigVersionModel(db)}), ctx, db

@@ -12,7 +12,7 @@ import (
 // (or becomes, in the check→write window) a symlink, closing the TOCTOU gap
 // that would otherwise let a pre-planted link redirect the write outside the
 // PushBaseDir.
-func writeFileNoFollow(path string, content []byte, mode os.FileMode) error {
+func writeFileNoFollow(_ string, path string, content []byte, mode os.FileMode) error {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|syscall.O_NOFOLLOW, mode)
 	if err != nil {
 		return err

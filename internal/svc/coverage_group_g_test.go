@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -146,19 +145,14 @@ func TestOpsStateStoreSaveMarshalFailureG(t *testing.T) {
 	assert.Equal(t, "op-1", snap.Audit.Entries[0].ID)
 }
 
-// toAbs: after the working directory is removed, filepath.Abs fails and the relative path is returned verbatim.
-// Only briefly breaks cwd during the sequential test phase (parallel cases are all parked at t.Parallel() then,
-// and it is restored immediately afterwards); no external state is touched.
+// Windows locks the current directory. Inject filepath.Abs failure without changing process-wide cwd.
 func TestToAbsFallsBackWhenGetwdFailsG(t *testing.T) {
-	wd, err := os.Getwd()
-	require.NoError(t, err)
-	sub := filepath.Join(t.TempDir(), "gone")
-	require.NoError(t, os.MkdirAll(sub, 0o755))
-	require.NoError(t, os.Chdir(sub))
-	defer func() { require.NoError(t, os.Chdir(wd)) }()
-	require.NoError(t, os.Remove(sub))
-
-	assert.Equal(t, "relative/path.db", toAbs("relative/path.db"))
+	const path = "relative/path.db"
+	got := resolveAbs(path, func(p string) (string, error) {
+		require.Equal(t, path, p)
+		return "", errors.New("working directory unavailable")
+	})
+	assert.Equal(t, path, got)
 }
 
 // ---- remaining uncoverable-branch notes -------------------------------------------------
@@ -222,6 +216,7 @@ func TestNewServiceContext_SeedGamesCountFailureG(t *testing.T) {
 	}
 
 	ctx := NewServiceContext(cfg, opt)
+	t.Cleanup(ctx.Close)
 	require.NotNil(t, ctx)
 
 	// The count failure makes seedBootstrapGames return early: the default bootstrap game is not created.

@@ -26,6 +26,7 @@ func newSvcConfig(t *testing.T, multiGame bool) config.Config {
 
 func TestNewServiceContext_SingleDB(t *testing.T) {
 	ctx := NewServiceContext(newSvcConfig(t, false))
+	t.Cleanup(ctx.Close)
 
 	require.NotNil(t, ctx)
 	require.NotNil(t, ctx.DB)
@@ -49,6 +50,7 @@ func TestNewServiceContext_SingleDB(t *testing.T) {
 
 func TestNewServiceContext_MultiGame(t *testing.T) {
 	ctx := NewServiceContext(newSvcConfig(t, true))
+	t.Cleanup(ctx.Close)
 
 	require.NotNil(t, ctx)
 	require.NotNil(t, ctx.Router)
@@ -75,6 +77,7 @@ func TestNewServiceContext_PanicsOnBadDatabase(t *testing.T) {
 
 func TestServiceContext_ScopeResolutionThroughRouter(t *testing.T) {
 	ctx := NewServiceContext(newSvcConfig(t, true))
+	t.Cleanup(ctx.Close)
 
 	// Resolve the game database through the background-registration scope context
 	out := ctx.scopeContextForBackgroundRegistration("demo", "prod")

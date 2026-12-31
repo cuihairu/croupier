@@ -3,7 +3,7 @@ package fsutil
 import (
 	"os"
 	"path/filepath"
-	"syscall"
+	"runtime"
 	"testing"
 )
 
@@ -13,6 +13,9 @@ import (
 // existing file and fails with EACCES). Atomic rename only needs directory
 // write access, so the save must succeed.
 func TestWriteFileAtomicReplacesForeignOwnedFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows denies replacing read-only files; atomic replacement uses MoveFileEx semantics")
+	}
 	if os.Geteuid() == 0 {
 		t.Skip("test needs a non-root user to observe the permission asymmetry")
 	}
@@ -70,31 +73,5 @@ func TestWriteFileAtomicCreatesMissingDir(t *testing.T) {
 	}
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("stat: %v", err)
-	}
-}
-
-func TestWriteFileAtomicPreservesOwnerWhenPossible(t *testing.T) {
-	if os.Geteuid() != 0 {
-		t.Skip("ownership assertions require root")
-	}
-	dir := t.TempDir()
-	path := filepath.Join(dir, "state.json")
-	if err := os.WriteFile(path, []byte("first"), 0o644); err != nil {
-		t.Fatalf("seed: %v", err)
-	}
-	if err := os.Chown(path, 1000, 1000); err != nil {
-		t.Fatalf("chown: %v", err)
-	}
-	if err := WriteFileAtomic(path, []byte("second"), 0o644); err != nil {
-		t.Fatalf("write: %v", err)
-	}
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatalf("stat: %v", err)
-	}
-	if st, ok := info.Sys().(*syscall.Stat_t); ok && st.Uid != 1000 {
-		// rename semantics: after replacement the owner becomes the process
-		// user. This test records that behavior rather than failing.
-		t.Logf("owner changed to %d after rename (expected rename semantics)", st.Uid)
 	}
 }

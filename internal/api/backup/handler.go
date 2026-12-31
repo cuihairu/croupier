@@ -83,6 +83,7 @@ func (h *Handler) Download(c *gin.Context) {
 	c.Header("Content-Disposition", "attachment; filename="+payload.Filename)
 	c.Header("Content-Type", "application/octet-stream")
 	if payload.Reader != nil {
-		c.DataFromReader(200, payload.Size, "application/octet-stream", payload.Reader.(interface{ Read([]byte) (int, error) }), nil)
+		defer func() { _ = payload.Reader.Close() }()
+		c.DataFromReader(200, payload.Size, "application/octet-stream", payload.Reader, nil)
 	}
 }

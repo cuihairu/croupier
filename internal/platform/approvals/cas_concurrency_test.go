@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cuihairu/croupier/internal/testdb"
 	gsqlite "github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -285,6 +286,7 @@ func TestClaimForDispatchExactlyOnce(t *testing.T) {
 
 		reopened, err := gorm.Open(gsqlite.Open(dbPath), &gorm.Config{})
 		require.NoError(t, err)
+		testdb.CloseOnCleanup(t, reopened)
 		store2, err := NewSQLStore(reopened)
 		require.NoError(t, err)
 		got, err := store2.Get("claim-reopen")

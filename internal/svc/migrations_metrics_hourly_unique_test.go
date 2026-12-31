@@ -9,16 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 
 	reg "github.com/cuihairu/croupier/internal/platform/registry"
 )
 
 func TestAgentMetricsHourlyUniqueIndexMigration_ExistingNonUniqueIndex(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m61.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	// Legacy shape: table created by migration 0051 (non-unique idx_agent_hour index + duplicate rows).
 	require.NoError(t, db.AutoMigrate(&reg.AgentMetricsHourly{}))
 	// AutoMigrate creates the model's current (unique) index; to reproduce the legacy shape we must first drop the unique
@@ -51,8 +48,7 @@ func TestAgentMetricsHourlyUniqueIndexMigration_ExistingNonUniqueIndex(t *testin
 }
 
 func TestAgentMetricsHourlyUniqueIndexMigration_MissingTableSkips(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m61skip.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	require.NoError(t, migrateAgentMetricsHourlyUniqueIndex(context.Background(), sqlDB))

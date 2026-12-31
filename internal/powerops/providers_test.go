@@ -2,43 +2,56 @@ package powerops
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
-// fakeIPMITool writes a shell script that records argv (one line, \x1f
-// separated) and prints a canned status line — command assembly is the
-// contract under test, not a real BMC.
-func fakeIPMITool(t *testing.T, stdout string) string {
-	t.Helper()
-	dir := t.TempDir()
-	path := filepath.Join(dir, "ipmitool")
-	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " +
-		filepath.Join(dir, "calls.log") + "\necho " + stdout + "\n"
-	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
+// Re-exec the test binary as ipmitool so the real command runner and argv
+// boundaries are exercised without requiring a shell or a BMC.
+func TestMain(m *testing.M) {
+	if path := os.Getenv("CROUPIER_TEST_IPMI_LOG"); path != "" {
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+		if err != nil {
+			panic(err)
+		}
+		if err := json.NewEncoder(f).Encode(os.Args[1:]); err != nil {
+			panic(err)
+		}
+		if err := f.Close(); err != nil {
+			panic(err)
+		}
+		fmt.Println(os.Getenv("CROUPIER_TEST_IPMI_STATUS"))
+		return
 	}
-	return path
+	os.Exit(m.Run())
 }
 
-func ipmiCalls(t *testing.T, path string) [][]string {
+func fakeIPMITool(t *testing.T, stdout string) string {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(filepath.Dir(path), "calls.log"))
-	if err != nil {
-		t.Fatalf("read calls.log: %v", err)
-	}
+	bin, err := os.Executable()
+	require.NoError(t, err)
+	t.Setenv("CROUPIER_TEST_IPMI_LOG", filepath.Join(t.TempDir(), "calls.log"))
+	t.Setenv("CROUPIER_TEST_IPMI_STATUS", stdout)
+	return bin
+}
+
+func ipmiCalls(t *testing.T) [][]string {
+	t.Helper()
+	raw, err := os.ReadFile(os.Getenv("CROUPIER_TEST_IPMI_LOG"))
+	require.NoError(t, err)
 	var calls [][]string
-	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
-		if line != "" {
-			calls = append(calls, strings.Fields(line))
-		}
-	}
-	if len(calls) == 0 {
-		t.Fatal("fake ipmitool recorded no calls")
+	for line := range strings.Lines(string(raw)) {
+		var args []string
+		require.NoError(t, json.Unmarshal([]byte(line), &args))
+		calls = append(calls, args)
 	}
 	return calls
 }
@@ -71,32 +84,12 @@ func TestIPMICommandAssembly(t *testing.T) {
 	if _, err = p.Reboot(ctx, m); err != nil {
 		t.Fatalf("reboot: %v", err)
 	}
-	calls := ipmiCalls(t, bin)
+	calls := ipmiCalls(t)
 	wantSubs := []string{"on", "soft", "off", "cycle"}
+	require.Len(t, calls, len(wantSubs))
 	for i, want := range wantSubs {
-		last := calls[i]
-		if got := last[len(last)-1]; got != want {
-			t.Fatalf("call %d sub=%q want %q (args=%v)", i, got, want, last)
-		}
-		for _, secret := range []string{"-H", "10.0.0.7", "-U", "admin", "-P", "s3cret", "-I", "lanplus", "chassis", "power"} {
-			if !contains(last, secret) {
-				t.Fatalf("call %d missing %q: %v", i, secret, last)
-			}
-		}
-		// Port must ride the -p flag.
-		if !contains(last, "623") {
-			t.Fatalf("call %d missing bmc port: %v", i, last)
-		}
+		require.Equal(t, []string{"-H", "10.0.0.7", "-p", "623", "-U", "admin", "-P", "s3cret", "-I", "lanplus", "chassis", "power", want}, calls[i])
 	}
-}
-
-func contains(args []string, s string) bool {
-	for _, a := range args {
-		if a == s {
-			return true
-		}
-	}
-	return false
 }
 
 func TestIPMIStatusParsing(t *testing.T) {
@@ -104,19 +97,22 @@ func TestIPMIStatusParsing(t *testing.T) {
 	m := testMachine()
 
 	onBin := fakeIPMITool(t, "Chassis Power is on")
-	pOn, _ := NewIPMIProvider(IPMIProvider{Binary: onBin})
+	pOn, err := NewIPMIProvider(IPMIProvider{Binary: onBin})
+	require.NoError(t, err)
 	if st, err := pOn.Status(ctx, m); err != nil || st != "on" {
 		t.Fatalf("status on=%q err=%v", st, err)
 	}
 
 	offBin := fakeIPMITool(t, "Chassis Power is off")
-	pOff, _ := NewIPMIProvider(IPMIProvider{Binary: offBin})
+	pOff, err := NewIPMIProvider(IPMIProvider{Binary: offBin})
+	require.NoError(t, err)
 	if st, err := pOff.Status(ctx, m); err != nil || st != "off" {
 		t.Fatalf("status off=%q err=%v", st, err)
 	}
 
 	garbageBin := fakeIPMITool(t, "unexpected noise")
-	pG, _ := NewIPMIProvider(IPMIProvider{Binary: garbageBin})
+	pG, err := NewIPMIProvider(IPMIProvider{Binary: garbageBin})
+	require.NoError(t, err)
 	st, err := pG.Status(ctx, m)
 	if err == nil || st != "unknown" {
 		t.Fatalf("garbage status=%q err=%v want unknown", st, err)

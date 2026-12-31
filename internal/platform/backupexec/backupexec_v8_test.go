@@ -37,11 +37,17 @@ func TestRunBackup_FinishUpdateFailureWarns_V8(t *testing.T) {
 
 // dump: CreateTemp failure (TMPDIR points at a nonexistent directory).
 func TestDump_CreateTempFailure_V8(t *testing.T) {
-	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "no-such-dir"))
+	missing := filepath.Join(t.TempDir(), "no-such-dir")
+	t.Setenv("TMPDIR", missing)
+	t.Setenv("TMP", missing) // Windows GetTempPath checks TMP before TEMP.
+	t.Setenv("TEMP", missing)
 	e := New("sqlite", "whatever", nil, nil, "")
 	_, _, _, err := e.dump(context.Background(), "bk-tmp-fail")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "no-such-dir")
+	require.ErrorIs(t, err, os.ErrNotExist)
+	var pe *os.PathError
+	require.ErrorAs(t, err, &pe)
+	assert.Equal(t, missing, filepath.Dir(pe.Path))
 }
 
 // dump: command succeeds but the output file was removed → Stat fails.
@@ -71,7 +77,10 @@ func TestDumpSQLite_SourceIsDir_V8(t *testing.T) {
 
 // fileSHA256: path is a directory → WriteTo fails reading it.
 func TestFileSHA256_DirWriteToFailure_V8(t *testing.T) {
-	_, err := fileSHA256(t.TempDir())
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "is a directory")
+	dir := t.TempDir()
+	_, err := fileSHA256(dir)
+	var pe *os.PathError
+	require.ErrorAs(t, err, &pe)
+	assert.Equal(t, "read", pe.Op)
+	assert.Equal(t, dir, pe.Path)
 }

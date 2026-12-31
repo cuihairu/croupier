@@ -12,6 +12,7 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 	registry "github.com/cuihairu/croupier/internal/platform/registry"
 	contractsvc "github.com/cuihairu/croupier/internal/service"
+	"github.com/cuihairu/croupier/internal/testdb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/sqlite"
@@ -397,6 +398,7 @@ func TestUpsertAgentRemovalGraceLifecycle(t *testing.T) {
 	// deletes the contract and cascades cleanup of the standalone proposal,
 	// retaining the removed version history.
 	markEmpty()
+	testdb.BackdatePendingRemoval(t, db, "demo-game", "development", "mail.send")
 	finalized, err := contractSvc.FinalizeExpiredContractRemovals(ctx, 0)
 	require.NoError(t, err)
 	assert.Equal(t, 1, finalized)

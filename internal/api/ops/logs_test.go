@@ -16,6 +16,7 @@ import (
 	"github.com/cuihairu/croupier/internal/platform/executionlog"
 	"github.com/cuihairu/croupier/internal/platform/settings"
 	"github.com/cuihairu/croupier/internal/svc"
+	"github.com/cuihairu/croupier/internal/testdb"
 	"github.com/gin-gonic/gin"
 	gsqlite "github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
@@ -28,6 +29,7 @@ func setupLogsRouter(t *testing.T, mutate func(*svc.ServiceContext)) (*gin.Engin
 	gin.SetMode(gin.TestMode)
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/logs.db"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, model.AutoMigrate(db))
 	svcCtx := &svc.ServiceContext{
 		PlatformSettingModel: model.NewPlatformSettingModel(db),
@@ -53,8 +55,10 @@ func initLogsSettings(t *testing.T) {
 	settings.ResetForTest()
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/logs_settings.db"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, model.AutoMigrate(db))
 	settings.InitLayered(context.Background(), &settings.ConfigInput{}, model.NewPlatformSettingModel(db))
+	t.Cleanup(settings.ResetForTest)
 }
 
 func seedLogsFixtures(t *testing.T, db *gorm.DB) {

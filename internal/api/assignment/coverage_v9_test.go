@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/cuihairu/croupier/internal/common/errorx"
@@ -256,13 +257,11 @@ func TestServiceUpdateSaveAssignmentsErrorV9(t *testing.T) {
 	_, svcCtx := setupAssignmentTestDB(t)
 	ctx := createAssignmentTestContext(t, svcCtx.DB)
 
-	// Readable directory with a valid assignments file: load succeeds, but
-	// the write-protected directory makes saveAssignments fail.
-	dir := t.TempDir()
-	assignmentsFile := filepath.Join(dir, "assignments.json")
+	// The destination fits a 255-byte filename, but WriteFileAtomic's
+	// .<base>-<random>.tmp does not. Unlike chmod this also fails as root
+	// and on Windows, after reading the valid assignments file.
+	assignmentsFile := filepath.Join(t.TempDir(), strings.Repeat("a", 250)+".json")
 	require.NoError(t, os.WriteFile(assignmentsFile, []byte("{}"), 0o644))
-	require.NoError(t, os.Chmod(dir, 0o500))
-	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 	svcCtx.Config.Registry.AssignmentsPath = assignmentsFile
 
 	service := NewService(svcCtx)

@@ -22,6 +22,7 @@ import (
 	contractsvc "github.com/cuihairu/croupier/internal/service"
 	"github.com/cuihairu/croupier/internal/svc"
 	"github.com/cuihairu/croupier/internal/telemetry"
+	"github.com/cuihairu/croupier/internal/testdb"
 	sdkv1 "github.com/cuihairu/croupier/pkg/pb/croupier/sdk/v1"
 	"github.com/cuihairu/croupier/pkg/protocol"
 	gsqlite "github.com/glebarez/sqlite"
@@ -521,6 +522,7 @@ func TestRemovedRegisteredFunctionInvalidatesProposalAndStalesPublishedPage(t *t
 
 	// Post-grace cleanup: the contract is really deleted and page bindings
 	// become function_missing / stale.
+	testdb.BackdatePendingRemoval(t, service.svcCtx.DB, "demo-game", "development", "player.query")
 	_, err = contractSvc.FinalizeExpiredContractRemovals(ctx, 0)
 	require.NoError(t, err)
 	_, err = model.NewFunctionContractModel(service.svcCtx.DB).FindByScopeAndFunctionID(ctx, "demo-game", "development", "player.query")

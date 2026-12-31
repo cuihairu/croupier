@@ -12,7 +12,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
@@ -29,8 +28,7 @@ func legacyBackupsTable(t *testing.T, db *gorm.DB) {
 }
 
 func TestBackupScopeColumnsMigration_LegacyTableShape(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m60.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	legacyBackupsTable(t, db)
 	require.NoError(t, db.Exec(`INSERT INTO backups
 		(created_at, backup_id, name, type, status)
@@ -64,8 +62,7 @@ func TestBackupScopeColumnsMigration_LegacyTableShape(t *testing.T) {
 }
 
 func TestBackupScopeColumnsMigration_MissingTableSkips(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m60skip.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	require.NoError(t, migrateBackupScopeColumns(context.Background(), sqlDB))
@@ -75,8 +72,7 @@ func TestBackupScopeColumnsMigration_MissingTableSkips(t *testing.T) {
 // Model-side counterpart: migration and model column sets must not drift
 // (legacy DB passes the migration → model fields can be read and written).
 func TestBackupScopeColumnsMigration_RoundTripsThroughModelColumns(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m60round.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	legacyBackupsTable(t, db)
 
 	sqlDB, err := db.DB()

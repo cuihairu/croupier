@@ -105,7 +105,7 @@ func (s *OpsServer) PushFile(ctx context.Context, req *opsv1.PushFileRequest) (*
 	if err := os.MkdirAll(filepath.Dir(absTarget), 0o755); err != nil {
 		return nil, fmt.Errorf("create target dir: %w", err)
 	}
-	if err := writeFileNoFollow(absTarget, req.GetContent(), mode); err != nil {
+	if err := writeFileNoFollow(absBase, absTarget, req.GetContent(), mode); err != nil {
 		return nil, fmt.Errorf("write push target: %w", err)
 	}
 

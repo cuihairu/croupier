@@ -15,6 +15,7 @@ import (
 
 	"github.com/cuihairu/croupier/internal/model"
 	"github.com/cuihairu/croupier/internal/platform/settings"
+	"github.com/cuihairu/croupier/internal/testdb"
 	gsqlite "github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -30,6 +31,7 @@ func TestDefaultPostJSONWithHeaders_SecguardPortBlocked(t *testing.T) {
 		Logger: logger.Default.LogMode(logger.Silent),
 	})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, db.AutoMigrate(&model.PlatformSetting{}))
 	store := model.NewPlatformSettingModel(db)
 	ctx := context.Background()

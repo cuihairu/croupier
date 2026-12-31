@@ -12,16 +12,13 @@ import (
 	"context"
 	"testing"
 
-	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 
 	"github.com/cuihairu/croupier/internal/model"
 )
 
 func TestProbeEventsTableMigration_CreatesMissingTable(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m46.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	require.False(t, db.Migrator().HasTable(&model.ProbeEvent{}), "0046 之前的库无 probe_events")
@@ -52,8 +49,7 @@ func TestProbeEventsTableMigration_CreatesMissingTable(t *testing.T) {
 // Existing table is skipped: the old dev shape was created by AutoMigrate (payload was declared as blob),
 // 0046 must not align it to the whole model - existing rows and extra columns must be preserved as-is.
 func TestProbeEventsTableMigration_SkipsExistingTable(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m46exist.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	require.NoError(t, db.Exec(`CREATE TABLE probe_events (
@@ -90,8 +86,7 @@ func TestProbeEventsTableMigration_SkipsExistingTable(t *testing.T) {
 
 // 0047: add the category column to an existing table and preserve existing data; idempotently skip when a 0046-created table already has the column.
 func TestProbeEventTargetCategoryMigration_AddsColumn(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m47.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	require.NoError(t, db.Exec(`CREATE TABLE probe_events (

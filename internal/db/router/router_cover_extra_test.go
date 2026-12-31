@@ -117,10 +117,8 @@ func TestForgetGame_PropagatesConnCloseError(t *testing.T) {
 // opener at publish time: the existing connection must be reused preferentially
 // and the freshly opened one closed, to avoid a leak.
 func TestGameDB_PublishRacePrefersExistingEntry(t *testing.T) {
-	r, metaDB := newTestRouter(t, Config{})
-	defer func() { _ = openSQLiteClose(metaDB) }()
-
-	tmp := t.TempDir()
+	tmp := t.TempDir() // Register directory cleanup before router cleanup (LIFO).
+	r, _ := newTestRouter(t, Config{})
 	dbName := DefaultGameDBName("race", "prod")
 	existing := openSQLiteDB(t, filepath.Join(tmp, "existing.db"))
 

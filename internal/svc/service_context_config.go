@@ -64,13 +64,17 @@ func resolveTaskRoutingDir(c config.Config) string {
 }
 
 func toAbs(p string) string {
+	return resolveAbs(p, filepath.Abs)
+}
+
+func resolveAbs(p string, absPath func(string) (string, error)) string {
 	if p == "" {
 		return ""
 	}
 	if filepath.IsAbs(p) {
 		return filepath.Clean(p)
 	}
-	if abs, err := filepath.Abs(p); err == nil {
+	if abs, err := absPath(p); err == nil {
 		return abs
 	}
 	return p

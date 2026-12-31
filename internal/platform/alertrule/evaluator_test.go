@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/cuihairu/croupier/internal/model"
+	"github.com/cuihairu/croupier/internal/testdb"
 	opsv1 "github.com/cuihairu/croupier/pkg/pb/croupier/ops/v1"
 	gsqlite "github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
@@ -16,6 +17,7 @@ func setup(t *testing.T) (*Evaluator, *gorm.DB) {
 	t.Helper()
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/alertrule.db"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, model.AutoMigrate(db))
 	return New(model.NewAlertRuleModel(db), model.NewAlertModel(db), nil), db
 }

@@ -94,6 +94,7 @@ func TestGameDBMiddleware_InjectsGameDatabase(t *testing.T) {
 	svcCtx.Router = newGameRouter(config.Config{
 		Database: config.DatabaseConfig{Driver: "sqlite", DataSource: metaDSN},
 	}, svcCtx.DB, nil)
+	t.Cleanup(func() { require.NoError(t, svcCtx.Router.Close()) })
 
 	gin.SetMode(gin.TestMode)
 	w := httptest.NewRecorder()

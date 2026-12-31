@@ -6,7 +6,6 @@ package svc
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -14,15 +13,12 @@ import (
 	"github.com/cuihairu/croupier/internal/ops/provision"
 	"github.com/cuihairu/croupier/internal/platform/approvals"
 	reg "github.com/cuihairu/croupier/internal/platform/registry"
-	gsqlite "github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 )
 
 func newProvisionWiringModel(t *testing.T) *model.ProvisionRunModel {
 	t.Helper()
-	db, err := gorm.Open(gsqlite.Open(filepath.Join(t.TempDir(), "prov.db")), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	require.NoError(t, db.AutoMigrate(&model.ProvisionRun{}))
 	return model.NewProvisionRunModel(db)
 }
@@ -103,8 +99,7 @@ func TestProvisionDBStoreRoundtripAndCAS(t *testing.T) {
 func TestProvisionDBStoreCASDeletedRow(t *testing.T) {
 	ctx := context.Background()
 	// Own db handle: simulating concurrent deletion requires writing directly, bypassing the model (the model exposes no Delete).
-	db, err := gorm.Open(gsqlite.Open(filepath.Join(t.TempDir(), "prov-del.db")), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	require.NoError(t, db.AutoMigrate(&model.ProvisionRun{}))
 	store := newProvisionDBStore(model.NewProvisionRunModel(db))
 	run := wiringRunFixture()

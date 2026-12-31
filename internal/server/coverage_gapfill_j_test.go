@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cuihairu/croupier/internal/testdb"
 	gsqlite "github.com/glebarez/sqlite"
 
 	transportcore "github.com/cuihairu/croupier/core/transport"
@@ -386,6 +387,7 @@ func TestHandleMessage_UpstreamErrorPropagation(t *testing.T) {
 func TestLoadAgentSessions_Success(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/sessions.db"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, registry.MigrateAgentSessions(db))
 
 	store := registry.NewStoreWithDB(db)

@@ -8,6 +8,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cuihairu/croupier/internal/model"
+	"github.com/cuihairu/croupier/internal/testdb"
 )
 
 func newCroupierFixture(t *testing.T) *model.ConfigVersionModel {
@@ -16,6 +17,7 @@ func newCroupierFixture(t *testing.T) *model.ConfigVersionModel {
 	if err != nil {
 		t.Fatal(err)
 	}
+	testdb.CloseOnCleanup(t, db)
 	if err := db.AutoMigrate(&model.ConfigVersion{}); err != nil {
 		t.Fatal(err)
 	}

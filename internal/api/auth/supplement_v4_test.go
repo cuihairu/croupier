@@ -283,9 +283,8 @@ func TestHandler_Logout_ErrorPath_V4(t *testing.T) {
 	ctx, rec := newAuthTestContext("POST", "/logout", `invalid`)
 	handler.Logout(ctx)
 
-	// Logout has no required fields, so even invalid JSON is accepted
-	// The service returns empty response, so status should be 200
-	assert.Equal(t, 200, rec.Code)
+	// Missing identity takes precedence over the ignored request body.
+	assert.Equal(t, 401, rec.Code)
 }
 
 // --- Login with whitespace username (covers whitespace handling) ---

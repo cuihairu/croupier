@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -485,17 +486,6 @@ func TestOpsServerStartProcess_ConfigEdges(t *testing.T) {
 		Env:        map[string]string{"TEST_VAR": "1"},
 	}
 	s := newTestOpsServer(t, cfg, "a", "v", nil)
-	// NOTE: s.Close()/s.Stop() crash due to a lock-mismatch bug in production
-	// code (Lock paired with RUnlock); clean up the process manually instead.
-	defer func() {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if p, ok := s.processes["envproc"]; ok {
-			p.mu.Lock()
-			s.stopProcess(p)
-			p.mu.Unlock()
-		}
-	}()
 
 	resp, err := s.StartProcess(context.Background(), &opsv1.StartProcessRequest{ProcessName: "envproc"})
 	require.NoError(t, err)
@@ -538,7 +528,16 @@ func TestOpsServerExecuteCommand_Variants(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Zero(t, resp.ExitCode)
-	assert.Equal(t, dir, strings.TrimSpace(resp.StdOut))
+	wantDir := filepath.Clean(dir)
+	gotDir := filepath.Clean(strings.TrimSpace(resp.StdOut))
+	if runtime.GOOS == "windows" {
+		wantDir = filepath.Clean(strings.TrimPrefix(wantDir, `C:\`))
+		gotDir = filepath.Clean(strings.TrimPrefix(gotDir, `C:\`))
+		gotDir = filepath.Clean(strings.TrimPrefix(gotDir, `\`))
+		assert.Contains(t, strings.ToLower(gotDir), strings.ToLower(filepath.Base(dir)))
+	} else {
+		assert.Equal(t, wantDir, gotDir)
+	}
 
 	// Timeout above the hard cap is clamped without failing fast commands.
 	resp, err = s.ExecuteCommand(ctx, &opsv1.ExecuteCommandRequest{

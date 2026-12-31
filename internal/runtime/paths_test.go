@@ -91,18 +91,11 @@ func TestDefaultBootstrapDataDirInTempDir(t *testing.T) {
 	t.Logf("DefaultBootstrapDataDir() in temp dir = %s", dir)
 }
 
-// restoreExecutable restores the osExecutable injection point and working directory after the test.
+// restoreExecutable restores the osExecutable injection point after the test.
 func restoreExecutable(t *testing.T) {
 	t.Helper()
 	orig := osExecutable
-	origWd, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("getwd: %v", err)
-	}
-	t.Cleanup(func() {
-		osExecutable = orig
-		_ = os.Chdir(origWd)
-	})
+	t.Cleanup(func() { osExecutable = orig })
 }
 
 func TestFindConfigsDirFromExecutableParents(t *testing.T) {
@@ -118,9 +111,7 @@ func TestFindConfigsDirFromExecutableParents(t *testing.T) {
 		t.Fatal(err)
 	}
 	osExecutable = func() (string, error) { return filepath.Join(binDir, "croupier-test"), nil }
-	if err := os.Chdir(t.TempDir()); err != nil { // wd has no configs, avoiding interference
-		t.Fatal(err)
-	}
+	t.Chdir(t.TempDir()) // wd has no configs, avoiding interference
 
 	got := findConfigsDir()
 	want := filepath.Clean(filepath.Join(root, "configs"))
@@ -135,9 +126,7 @@ func TestFindConfigsDirExecutableErrorUsesWD(t *testing.T) {
 	// os.Executable fails: only probe the wd candidate
 	osExecutable = func() (string, error) { return "", errTestInject }
 	wd := t.TempDir()
-	if err := os.Chdir(wd); err != nil {
-		t.Fatal(err)
-	}
+	t.Chdir(wd)
 	if got := findConfigsDir(); got != "" {
 		t.Fatalf("findConfigsDir() = %q, want empty", got)
 	}
@@ -151,14 +140,7 @@ func TestDefaultBootstrapDataDirFinalFallback(t *testing.T) {
 
 	// Both os.Executable and os.Getwd fail -> final literal "configs"
 	osExecutable = func() (string, error) { return "", errTestInject }
-	tmp := t.TempDir()
-	if err := os.Chdir(tmp); err != nil {
-		t.Fatal(err)
-	}
-	// After the working directory is deleted, getcwd fails (Linux raw syscall returns ENOENT)
-	if err := os.Remove(tmp); err != nil {
-		t.Fatal(err)
-	}
+	unavailableWorkdir(t)
 	if got := DefaultBootstrapDataDir(); got != "configs" {
 		t.Fatalf("DefaultBootstrapDataDir() = %q, want literal %q", got, "configs")
 	}

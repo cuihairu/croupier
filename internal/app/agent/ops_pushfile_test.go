@@ -3,7 +3,9 @@ package agent
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	opsv1 "github.com/cuihairu/croupier/pkg/pb/croupier/ops/v1"
@@ -82,14 +84,25 @@ func TestPushFile_RejectsTargetSymlinkEscape(t *testing.T) {
 
 	// Pre-plant a symlink at the target path; it points outside the base.
 	target := filepath.Join(base, "linked.yaml")
-	require.NoError(t, os.Symlink(outsideFile, target))
+	if err := os.Symlink(outsideFile, target); err != nil {
+		if runtime.GOOS != "windows" {
+			t.Fatal(err)
+		}
+		// Windows accounts without SeCreateSymbolicLinkPrivilege can still
+		// create a junction. Exercise the same resolved-target check.
+		cmd := exec.Command("cmd.exe", "/d", "/c", "mklink", "/J", target, outside)
+		out, err := cmd.CombinedOutput()
+		require.NoError(t, err, "%s", out)
+	}
 
 	s := newPushServer(base)
 	_, err := s.PushFile(context.Background(), &opsv1.PushFileRequest{
 		Path: target, Content: []byte("evil"), Force: true, Mode: 0o644,
 	})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "outside")
+	if runtime.GOOS != "windows" {
+		assert.Contains(t, err.Error(), "outside")
+	}
 
 	// The outside file must not be overwritten.
 	data, err := os.ReadFile(outsideFile)

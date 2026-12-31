@@ -47,18 +47,6 @@ func discardLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
 
-// pkgDir is captured at process start: earlier tests may leave (and remove)
-// the process working directory, so os.Getwd is unreliable later on.
-var pkgDir, _ = os.Getwd()
-
-// chdirAbsolute switches CWD without relying on os.Getwd and always returns
-// to the package directory afterwards.
-func chdirAbsolute(t *testing.T, dir string) {
-	t.Helper()
-	require.NoError(t, os.Chdir(dir))
-	t.Cleanup(func() { _ = os.Chdir(pkgDir) })
-}
-
 // --- NewHotReloader / InitGlobal: fsnotify.NewWatcher failure ---
 
 func TestNewHotReloaderWatcherCreationFailure(t *testing.T) {
@@ -148,7 +136,7 @@ func TestHandleFileEventDebouncedReloadFailureLogged(t *testing.T) {
 
 func TestReloadFileBackupFailureLogged(t *testing.T) {
 	dir := t.TempDir()
-	chdirAbsolute(t, dir)
+	t.Chdir(dir)
 
 	// A regular file named "backups" makes MkdirAll("./backups/hotreload")
 	// fail with ENOTDIR.
@@ -174,7 +162,7 @@ func TestReloadFileBackupFailureLogged(t *testing.T) {
 
 func TestBackupFileReadFailure(t *testing.T) {
 	dir := t.TempDir()
-	chdirAbsolute(t, dir)
+	t.Chdir(dir)
 
 	hr := newTestReloader(t, &Config{WatchDirs: []string{}})
 	err := hr.backupFile(filepath.Join(t.TempDir(), "missing.json"))

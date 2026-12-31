@@ -23,7 +23,9 @@ func newTestOpsServer(t *testing.T, config *OpsConfig, agentID, version string, 
 	if strings.TrimSpace(config.SupervisorLog.Dir) == "" {
 		config.SupervisorLog.Dir = t.TempDir()
 	}
-	return NewOpsServer(config, agentID, version, nil)
+	s := NewOpsServer(config, agentID, version, nil)
+	t.Cleanup(s.Stop)
+	return s
 }
 
 func TestTruncateString(t *testing.T) {

@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"sync"
 
+	"github.com/cuihairu/croupier/internal/testdb"
 	gsqlite "github.com/glebarez/sqlite"
 	"testing"
 
@@ -212,6 +213,7 @@ func TestDispatchExternal_WecomAndFeishu(t *testing.T) {
 	settings.ResetForTest()
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/notify-wf.db"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, model.AutoMigrate(db))
 	settingStore := model.NewPlatformSettingModel(db)
 	layered := settings.InitLayered(context.Background(), &settings.ConfigInput{}, settingStore)

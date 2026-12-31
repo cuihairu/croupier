@@ -109,6 +109,7 @@ func TestCoverageE_Mig0038_CreateBuildsError(t *testing.T) {
 // resetting the settings singleton is mutually exclusive with parallel cases.
 func TestLogRetentionResolveDaysSettingsLifecycle(t *testing.T) {
 	svcCtx := NewServiceContext(newSvcConfig(t, false))
+	t.Cleanup(svcCtx.Close)
 	require.NotNil(t, svcCtx.LogRetention, "ExecutionLog 默认开启应构建 LogRetention")
 
 	t.Cleanup(settings.ResetForTest)

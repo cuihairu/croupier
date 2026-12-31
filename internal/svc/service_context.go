@@ -235,7 +235,7 @@ type ExtensionServices struct {
 	Sync         *extensionsync.Service
 }
 
-func NewServiceContext(c config.Config, opts ...Option) *ServiceContext {
+func NewServiceContext(c config.Config, opts ...Option) (result *ServiceContext) {
 	// Vault first (todo 4251): the DB DSN and subsequent wiring credentials may be vault:// references,
 	// so the provider/resolver must be in place before openDatabase; the resolver is also injected
 	// into the settings layer (expanded at the L3 credential key read boundary).
@@ -256,6 +256,14 @@ func NewServiceContext(c config.Config, opts ...Option) *ServiceContext {
 		// startup failure (CR-FIX-22 exemption list).
 		panic(fmt.Sprintf("Failed to connect to database: %v", err))
 	}
+	// Startup failures panic before the caller can take ownership. Track resources
+	// as they are acquired and use the normal shutdown order on that path.
+	ctx := &ServiceContext{DB: db}
+	defer func() {
+		if result == nil {
+			ctx.Close()
+		}
+	}()
 	slog.Default().Info("Database connected successfully")
 
 	// Auto-migrate database models
@@ -276,9 +284,8 @@ func NewServiceContext(c config.Config, opts ...Option) *ServiceContext {
 	slog.Default().Info("Database migration completed successfully", "multiGame", multiGame)
 
 	// Create the per-game database router (when multiGame is enabled)
-	var dbRouter *router.Router
 	if multiGame {
-		dbRouter = newGameRouter(c, db, secrets)
+		ctx.Router = newGameRouter(c, db, secrets)
 		slog.Default().Info("Database-per-game router initialized")
 	}
 
@@ -330,8 +337,8 @@ func NewServiceContext(c config.Config, opts ...Option) *ServiceContext {
 	// deployments stored environments only in games.envs JSON, so backfill
 	// missing rows before any authenticated request can resolve a scope.
 	databaseNameFor := router.DefaultGameDBName
-	if dbRouter != nil {
-		databaseNameFor = dbRouter.NameForGame
+	if ctx.Router != nil {
+		databaseNameFor = ctx.Router.NameForGame
 	}
 	if created, err := gameModel.BackfillEnvBindings(context.Background(), databaseNameFor); err != nil {
 		// panic-ok: a startup backfill failure means the game/env binding layer is incomplete; starting in a
@@ -414,33 +421,29 @@ func NewServiceContext(c config.Config, opts ...Option) *ServiceContext {
 	}
 
 	// Execution-log writer (R1): async batched persistence; failures do not affect the main execution path
-	var execLogWriter *executionlog.Writer
-	// Log retention cleaner (R3/#54): not started, stays nil when ExecutionLog is disabled
-	var logRetention *executionlog.Retention
 	// The retention background loop's ctx must be cancellable: ServiceContext.Close stops both
 	// the Writer and Retention (previously bound to context.Background() it never exited; while tests teardown
 	// temp dirs, in-flight sweeps still lazily opened sqlite via the router, racing with RemoveAll).
-	var retentionCancel context.CancelFunc
 	if c.ExecutionLog.IsEnabled() && db != nil {
 		// multiGame: route entries to the matching physical database by game+env (otherwise reads/writes hit the wrong database).
 		// Note the typed-nil: the router interface is passed in only when multiGame is enabled.
 		var execLogRouter executionlog.DBRouter
-		if dbRouter != nil {
-			execLogRouter = dbRouter
+		if ctx.Router != nil {
+			execLogRouter = ctx.Router
 		}
-		execLogWriter = executionlog.NewWriter(db, executionlog.Config{
+		ctx.ExecutionLogWriter = executionlog.NewWriter(db, executionlog.Config{
 			Enabled:         true,
 			MaxPayloadBytes: c.ExecutionLog.MaxPayloadBytes,
 			Router:          execLogRouter,
 		})
-		execLogWriter.Run(context.Background())
+		ctx.ExecutionLogWriter.Run(context.Background())
 		slog.Default().Info("ExecutionLog writer started")
 
 		retentionCtx, cancelRetention := context.WithCancel(context.Background())
-		retentionCancel = cancelRetention
+		ctx.retentionCancel = cancelRetention
 		// ResolveDays reads the L3 log.retentionDays override before each sweep (#54, hot-applied).
 		execDays, taskDays := c.ExecutionLog.EffectiveRetentionDays(), c.TaskLog.EffectiveRetentionDays()
-		logRetention = executionlog.NewRetention(db, executionlog.RetentionConfig{
+		ctx.LogRetention = executionlog.NewRetention(db, executionlog.RetentionConfig{
 			ExecutionLogDays: execDays,
 			TaskLogDays:      taskDays,
 			ResolveDays: func() (int, int) {
@@ -454,7 +457,7 @@ func NewServiceContext(c config.Config, opts ...Option) *ServiceContext {
 			Router:     execLogRouter,
 			GameScopes: listGameEnvScopes(db),
 		})
-		logRetention.Run(retentionCtx)
+		ctx.LogRetention.Run(retentionCtx)
 		slog.Default().Info("Retention sweep loop started",
 			"executionLogDays", execDays,
 			"taskLogDays", taskDays)
@@ -482,12 +485,12 @@ func NewServiceContext(c config.Config, opts ...Option) *ServiceContext {
 	} else {
 		cacheCfg.Password = pw
 	}
-	cacheStore, err := cache.NewCacheStore(cacheCfg)
+	ctx.Cache, err = cache.NewCacheStore(cacheCfg)
 	if err != nil {
 		slog.Default().Error("Failed to initialize cache, using NullCache", "error", err)
-		cacheStore = cache.NewNullCache()
+		ctx.Cache = cache.NewNullCache()
 	}
-	cacheHelper := cache.NewCacheHelper(cacheStore)
+	cacheHelper := cache.NewCacheHelper(ctx.Cache)
 	extensionRepos := extensiongorm.NewBundle(db)
 	extensionManifestSvc := extensionmanifest.NewService()
 	extensionCatalogSvc := extensioncatalog.NewService(extensionRepos.Catalog, extensionRepos.Release)
@@ -495,14 +498,14 @@ func NewServiceContext(c config.Config, opts ...Option) *ServiceContext {
 	extensionRuntimeSvc := extensionruntime.NewService(extensionRepos.Installation, extensionRepos.Release, extensionRepos.Binding, extensionRepos.Event)
 	extensionSyncSvc := extensionsync.NewService(extensionRepos.Installation, extensionRepos.Binding)
 
-	ctx := &ServiceContext{
+	ctx = &ServiceContext{
 		Config:            c,
 		AdminManager:      adminManager,
 		OpsStateStore:     opsStateStore,
 		DB:                db,
-		Router:            dbRouter,
+		Router:            ctx.Router,
 		PermissionService: permissionService,
-		Cache:             cacheStore,
+		Cache:             ctx.Cache,
 		CacheHelper:       cacheHelper,
 
 		AdminModel:                adminModel,
@@ -536,9 +539,9 @@ func NewServiceContext(c config.Config, opts ...Option) *ServiceContext {
 		DBSourceModel:             dbSourceModel,
 		PlatformSettingModel:      platformSettingModel,
 		MessageModel:              messageModel,
-		ExecutionLogWriter:        execLogWriter,
-		LogRetention:              logRetention,
-		retentionCancel:           retentionCancel,
+		ExecutionLogWriter:        ctx.ExecutionLogWriter,
+		LogRetention:              ctx.LogRetention,
+		retentionCancel:           ctx.retentionCancel,
 		ExecutionLogModel:         model.NewExecutionLogModel(db),
 		NotifyService:             nil, // injected when the handler is wired (depends on Layered)
 		CertificateModel:          certificateModel,

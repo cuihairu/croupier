@@ -16,7 +16,8 @@ tag:
 The "Ops Center → Data Backup" page and `/api/v1/backups` provide **logical database backups**:
 
 - Supported drivers: `mysql` (`mysqldump`), `postgres` (`pg_dump`), `sqlite` (file copy)
-- Backups are executed by the Server; the corresponding tools (`mysqldump`/`pg_dump`) must exist inside the Server container/host
+- The Server runs the dump. `docker/Dockerfile.server` uses Debian 12 distroless base and copies the PostgreSQL 15 `pg_dump` client with its shared libraries. Compose uses `SERVER_RUNTIME_IMAGE` for this service, not the static `RUNTIME_IMAGE`. The image build checks `pg_dump --version` as nonroot.
+- **Known boundaries:** the version check does not exercise database access or restore. The client cannot dump newer PostgreSQL majors. `mysqldump` is not bundled; bare-metal installations must supply the matching tool on `PATH`.
 
 ```bash
 # Trigger a full backup

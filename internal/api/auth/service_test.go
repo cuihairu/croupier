@@ -232,10 +232,9 @@ func TestService_Logout_Success(t *testing.T) {
 	db := setupTestDB(t)
 	service := NewService(model.NewAdminModel(db), permissionservice.NewPermissionService(db), "test-secret-key").WithRecoveryDB(db).WithRecoveryDB(db)
 
-	// Logout has a tightened signature (the implementation has no failure
-	// path) and no longer returns an error.
-	resp := service.Logout(context.Background(), &LogoutRequest{})
-
+	id := createTestAdminWithRole(t, db, "logout", "pw", "logout-role")
+	resp, err := service.Logout(context.Background(), &LogoutRequest{AdminID: id})
+	require.NoError(t, err)
 	assert.NotNil(t, resp)
 }
 

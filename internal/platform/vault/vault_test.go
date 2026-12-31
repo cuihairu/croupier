@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -44,8 +45,17 @@ func TestLocalUnlockCreatesStore(t *testing.T) {
 	if err != nil {
 		t.Fatalf("store file: %v", err)
 	}
-	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
-		t.Fatalf("store file perm = %v, want 0600", fi.Mode().Perm())
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantPerm := os.FileMode(0o600)
+	if runtime.GOOS == "windows" {
+		// Stat reports writable files as 0666; it does not expose NTFS ACLs.
+		wantPerm = 0o666
+	}
+	if !fi.Mode().IsRegular() || fi.Mode().Perm() != wantPerm {
+		t.Fatalf("store file mode = %v, want regular file with %04o", fi.Mode(), wantPerm)
 	}
 	for _, probe := range []string{"correct horse", "staple", `"` + DefaultPassphraseEnv} {
 		if bytes.Contains(raw, []byte(probe)) {

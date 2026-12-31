@@ -102,6 +102,7 @@ func TestNewServiceContext_BrokenBootstrapFilesStillBoots(t *testing.T) {
 	require.NoError(t, os.WriteFile(gamesPath, []byte(badJSON), 0o644))
 
 	ctx := NewServiceContext(cfg)
+	t.Cleanup(ctx.Close)
 	require.NotNil(t, ctx)
 	games, err := ctx.GameModel.ListAll(context.Background())
 	require.NoError(t, err)
@@ -128,6 +129,7 @@ func TestNewServiceContext_OptionsAndDispatchSettings(t *testing.T) {
 	dispatcher := reg.NewStore()
 	_ = dispatcher
 	ctx := NewServiceContext(cfg, WithRegistryStore(store), WithDispatcher(nil))
+	t.Cleanup(ctx.Close)
 	require.NotNil(t, ctx)
 	assert.Same(t, store, ctx.RegistryStore)
 	require.NotNil(t, ctx.Dispatcher)

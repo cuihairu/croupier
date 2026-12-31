@@ -6,6 +6,7 @@ import (
 	"context"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,9 @@ import (
 func TestWithFunctionPluginsAssemblesAndStopsHost(t *testing.T) {
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "httpget")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
 	cmd := exec.Command("go", "build", "-o", bin, "github.com/cuihairu/croupier/agents/sidecar/funcplugin/examples/httpget")
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("build reference plugin: %v: %s", err, output)

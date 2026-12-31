@@ -22,6 +22,7 @@ import (
 	"github.com/cuihairu/croupier/internal/config"
 	"github.com/cuihairu/croupier/internal/ops/provision"
 	"github.com/cuihairu/croupier/internal/svc"
+	"github.com/cuihairu/croupier/internal/testdb"
 	"github.com/gin-gonic/gin"
 	gsqlite "github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/require"
@@ -228,6 +229,7 @@ func TestOpsProvisionDestroyGuardsLoadUnverifiable(t *testing.T) {
 	// Missing task_runs table → CountActiveByAgents error → 309
 	db, err2 := gorm.Open(gsqlite.Open(t.TempDir()+"/pv.db"), &gorm.Config{})
 	require.NoError(t, err2)
+	testdb.CloseOnCleanup(t, db)
 	store2 := &memStore{runs: map[string]*provision.Run{"g1": base()}}
 	orch2 := &provision.Orchestrator{
 		Runner: inertRunner{}, Registry: emptyRegistry{}, Approval: &fixedApproval{approved: true},

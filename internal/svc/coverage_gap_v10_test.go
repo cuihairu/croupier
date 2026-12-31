@@ -10,6 +10,7 @@ import (
 
 	"github.com/cuihairu/croupier/internal/config"
 	"github.com/cuihairu/croupier/internal/model"
+	"github.com/cuihairu/croupier/internal/testdb"
 	gsqlite "github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -74,6 +75,7 @@ func TestSeedBootstrapExtensionCatalog_UpdateFailsOnReadOnlyDB(t *testing.T) {
 
 	ro, err := gorm.Open(gsqlite.Open("file:"+dbPath+"?mode=ro"), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, ro)
 
 	seedDir := filepath.Join(dir, "bootstrap", "extensions")
 	require.NoError(t, os.MkdirAll(seedDir, 0o755))
@@ -100,6 +102,7 @@ func TestSeedBootstrapExtensionCatalog_ReleaseQueryFailsWithoutTable(t *testing.
 
 	db, err := gorm.Open(gsqlite.Open(dbPath), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, db.Migrator().CreateTable(&model.ExtensionCatalog{}))
 	require.NoError(t, db.Create(&model.ExtensionCatalog{ExtensionID: "demo-ext", Name: "demo", DisplayName: "demo", Status: "active"}).Error)
 
@@ -145,6 +148,7 @@ func TestNewServiceContext_TaskRoutingCleanupFailureLogged(t *testing.T) {
 	cfg.AgentDispatch.TaskRoutingDir = routingDir
 	cfg.AgentDispatch.TaskRoutingTTL = "1h"
 	ctx := NewServiceContext(cfg)
+	t.Cleanup(ctx.Close)
 	require.NotNil(t, ctx)
 	require.NotNil(t, ctx.Dispatcher)
 	_ = time.Now()

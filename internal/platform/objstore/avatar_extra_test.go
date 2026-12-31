@@ -15,6 +15,7 @@ package objstore
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -57,13 +58,25 @@ func TestLocalBaseDir_GetwdFailureBranches(t *testing.T) {
 		t.Fatalf("前置 Getwd 失败: %v", err)
 	}
 
-	tmp := t.TempDir()
-	t.Chdir(tmp)
-	if err := os.Remove(tmp); err != nil {
-		t.Fatalf("删除当前目录构造 getcwd 失败: %v", err)
+	rel := "data/uploads"
+	if runtime.GOOS == "windows" {
+		// Windows locks the cwd. Use a path that fails GetFullPathName
+		// and independently exercise the failing Getwd guard.
+		rel += "\x00"
+		original := getwd
+		getwd = func() (string, error) { return "", os.ErrNotExist }
+		t.Cleanup(func() { getwd = original })
+	} else {
+		tmp := t.TempDir()
+		t.Chdir(tmp)
+		if err := os.Remove(tmp); err != nil {
+			t.Fatalf("删除当前目录构造 getcwd 失败: %v", err)
+		}
 	}
-
-	if _, err := LocalBaseDir("data/uploads"); err == nil || !strings.Contains(err.Error(), "base_dir 解析失败") {
+	if wd := mustGetwd(); wd != "" {
+		t.Fatalf("mustGetwd() = %q, want empty on failure", wd)
+	}
+	if _, err := LocalBaseDir(rel); err == nil || !strings.Contains(err.Error(), "base_dir 解析失败") {
 		t.Fatalf("相对输入在 CWD 失效时应报「base_dir 解析失败」，got %v", err)
 	}
 

@@ -772,6 +772,7 @@
   - 边界诚实：账号负载视图为「待接入」占位（OPS-002 边界：当前无账号分布数据源，不伪造数字）；阈值当前取默认常量（网络级可配登记为后续工作）；大屏只读（探针失败为信号非强制执行）；1080p/4K 两档——页面用 `auto-fill minmax(240px,1fr)` 响应式网格，未设专用电视墙断点（登记为已知边界）。
 
 - [ ] **OPS-008 · P3 · 实现 · 数据面备份恢复**
+  - 当前状态（2026-12-31，取代下文旧阻塞条件）：`docs/design/backup-restore-unblock-review.md` 的 D1(a)/D2/D3(a)/D4 已于 2026-12-15 批准。Server 镜像加入 PostgreSQL 15 客户端及 nonroot 版本检查，尚未实构；SQLite 快照已修复 Windows 临时文件占用。待有 Docker 的环境验证镜像、授权平台库备份、校验与隔离恢复演练；持续调度未开启，凭据轮换不在本项。
   - 进展（2026-12-13，commit `4613dab01`）：Stage C 手工恢复演练 Runbook 已沉淀至 `docs/operations/backup-restore.md`「Verify Backup Usability (Isolated Restore Drill Runbook)」及中文镜像（与 DEPLOY-002 实证形态一致：同 flags `pg_dump` + sha256 校验 → 回环一次性 `postgres:15` 容器 → `psql -v ON_ERROR_STOP=1` → 全表行数 diff + 凭据形态核对 → RPO/RTO 与内存态边界记录 → 双侧清理）；同时修正旧文档「直接启动同版本 Server 指向恢复库」的副作用重放隐患（补「绝不把含 pending 审批的演练副本接入在线 Server/Agent」红线），并补充内置 `backup.schedule`（`enabled` 默认 false、`interval` 默认 6h）配置说明。`vitepress build` 与 `check-docs-links.sh`（965 链）全绿。剩余未关闭项不变：D1 Server 镜像内置 `pg_dump`、D2/D4 首备范围/凭据轮换与持续调度签核、周期自动演练设计。
   - 依赖：—。
   - 状态／条件：BLOCKED（2026-11-06）。数据面执行已接通（Stage A+B）：backups 归属四列（game_id/env/source_id/source_name，迁移 0060）+ ops 创建按请求 scope 解析注册数据源并真实执行 dump→sha256→上传→succeeded（不再悬挂 pending；未注册源→404 拒绝、存储未配置→500 拒绝）+ 清单按 scope 过滤并带 gameId/env/sourceName/checksum。校验读路径（Stage D）：objstore.Store.Get 读回（file/s3/cos/oss 四驱动 + 逐驱动用例）+ backupexec.VerifyChecksum 重算 sha256 对照存储值 + ops BackupService.Verify。定期备份调度（Stage E）：config backup.schedule.enabled 缺省 false 必须显式 + 后台循环（backupexec.Scheduler 枚举注册启用数据源触发真实备份，在途防重，root.go 按开关装配）。剩余非本批交付：恢复演练模式（Stage C）——需用户拍板演练目标机制（恢复执行器/演练目标未定形，todo 原文「暂缓，不盲建」），且需隔离数据库/对象存储读权限做真实恢复验证；缺用户决策/隔离恢复环境。
@@ -822,7 +823,7 @@
 
 - [ ] **PROBE-002 · P1 · 故障验证 · 第三方服务多视角探活验收**
   - 依赖：PROBE-004, PROBE-005。交付与验收：针对各角色实际能力建立矩阵，分别核对 sidecar 的 Checker/策略热更、synthetics 原生 HTTP/ICMP/插件、面板阶段/窗口/故障恢复；模拟端口通但业务错、断线和恢复；不宣称所有角色共享全部 DB/私有协议 Checker
-  - 状态／条件：BLOCKED（2026-11-01 复核；2026-11-28 复核维持）：动态同步/丢失语义仍有实现/决策前置（依赖 PROBE-005 方案批准），真实网络视角需目标/凭据；缺 PROBE-005 决策/真实目标凭据。11-28 复核证据：面板腿恢复展示即 PROBE-005 拟定语义的消费方（`web/src/pages/Ops/Agents/synthetics.tsx:156` recovered 态判定），断线/恢复核对两腿直接依赖该决策，非可先行项；静态能力矩阵腿已被 PROBE-004 交付的 policy/target 同步测试 + PROBE-005 评审稿复用面盘点覆盖，单独交付增量有限。本地机制部分待前置决策后开展。
+  - 状态／条件（2026-12-31）：PROBE-005 的 D1–D4 已于 2026-12-15 批准，不再等待决策。按 `docs/design/probe-event-loss-semantics-review.md` 核对故障/恢复缓冲重发、缺测态和面板展示；真实多视角验收仍需授权目标、凭据与隔离网络。PROBE-004 静态同步测试不替代故障演练。
 
 - [ ] **PROBE-003 · P2 · 资料调查 · 玩家 Login 级适配边界**
   - 依赖：—。交付与验收：复用已有 Minecraft SLP 与私有协议骨架，收集 online-mode/自家游戏登录协议与账号条件；SLP 状态检查不能作完整玩家登录证据。
@@ -940,7 +941,7 @@
 
 - [ ] **DATA-009 · P2 · 性能验证 · 核心分析吞吐与查询容量**
   - 依赖：DATA-006。交付与验收：给定事件速率、保留量、查询并发与新鲜度预算，测写入/聚合/查询 P95、积压和回算对控制面的影响；复用现有独立分析管道，不自动引入新的流处理服务
-  - 状态／条件：BLOCKED（2026-11-01 复核）：依赖 DATA-006；需业务量级（用户拍板）和隔离 Redis/ClickHouse 环境。
+  - 状态／条件（2026-12-31）：DATA-006 已落地。仍缺业务量级、查询延迟和新鲜度预算，以及隔离 Redis/ClickHouse 环境。
 
 - [x] **DATA-010 · P1 · 资料调查 · 专业分析外部产品接入核查**
   - 签核（2026-12-15 用户令）：候选矩阵已交付（8fec8c0f），2026-12-15 用户拍板首接产品=Apache Superset（Apache-2.0、原生 ClickHouse 读、无第二事件管道）；Metabase 免费版无 SSO/行列安全，PostHog 需第二事件管道，均不选。
@@ -951,12 +952,12 @@
 - [x] **DATA-011 · P1 · 方案决策 · 外部专业分析的受控集成契约**
   - 签核（2026-12-15 用户令）：2026-12-15 用户拍板：首接=Apache Superset（仓库读取器模式，受控集成=只读 ClickHouse 凭据+按 scope 行级过滤+无写入回调）；受控集成契约细则作为 DATA-012 的前置文档交付，不阻塞本方案决策项。
   - 依赖：DATA-001, DATA-010。交付与验收：复用 extensions 与既有数据出口，评审指标/事件/只读数据集的输出契约和来源、scope、字段映射、时间窗、版本、短期凭据/SSO/深链及审计；外部查询必须被服务端或受限数据集约束，不把浏览器过滤器当隔离，不泄露仓库凭据
-  - 状态／条件：BLOCKED（2026-11-01 复核）：依赖 DATA-001 指标边界与 DATA-010 首接产品；缺业务拍板/候选环境。
+  - 状态／条件：DATA-011 的只读接入方向已签核；DATA-012 的实现和真实隔离验收分开记录。
   - 完成证据：`docs/research/external-analytics-candidates-2026-11-28.md`（受控集成契约（Superset 只读仓库读取器模式，2026-12-15 用户拍板）。）LOCAL VERIFIED。
 
 - [ ] **DATA-012 · P1 · 实现 · 首个专业分析平台适配与入口**
   - 依赖：DATA-011。交付与验收：按批准契约实现一个真实外部平台的配置/连接验证、受控数据输出和当前 scope 的报告入口；复用扩展安装/开关/审计，失联有明确降级信息，不阻塞 Croupier 核心运营与内置指标
-  - 状态／条件：BLOCKED（2026-11-01 复核）：依赖 DATA-011 批准契约；缺首接平台测试实例及最小权限凭据。
+  - 状态／条件（2026-12-31）：DATA-011 已批准；首版只读视图、字段映射、授权、审计、故障验收要求见 `docs/analytics/core-and-external.md`「Superset reader contract v1」。适配器及真实验收未完成，需 Superset 测试实例、按作用域受限的 ClickHouse 视图、最小权限凭据和测试身份。
 
 - [ ] **DATA-013 · P1 · 故障验证 · 外部分析授权与故障隔离验收**
   - 依赖：DATA-012。交付与验收：核对跨 game/env、撤权、过期凭据、外部故障、超时和重复导出；未授权数据不可见，导出可追溯，外部平台不可用时内置核心指标与运营执行可继续
@@ -1309,6 +1310,7 @@
   - 交付与验收：createEventSource 不再把 JWT 拼进 ?token= query（改走 EventSource 无法带 header 的替代方案：短效 stream token 或经 Authorization 的 fetch-stream）；token 不出现在 URL/日志/Referer；修复后 `go test` 相关包全绿 + `go build ./...` 过；记入 docs/review/2026-11-01-code-review.md 对应行（改为已修）。
 
 - [ ] **C-005 · P2 · 安全 · JWT 存 localStorage**
+  - 进展（2026-12-31）：Bearer 登出链已接通。Web 主动请求撤销，路由强制认证，以管理员 ID 递增账号令牌版本并清理当前中间件缓存。`TestLogoutRouteRevokesOnlyAuthenticatedAccount` 覆盖旧令牌失效和其他账号不受影响。离线时只能确认本地退出；HttpOnly Cookie、CSRF、OAuth 回调和 Web 刷新链仍未实现。
   - 依赖：—。
   - 状态／条件：方案已批准（2026-12-15 用户签核）：迁 httpOnly cookie（SameSite=Lax + CSRF 双提交 + 旧 token 下线计划），进入实现排期。实施蓝图已落盘（commit c71b8aaa2）：docs/design/auth-cookie-migration-plan.md（zh 镜像同步）——三 cookie（access 2h Path=/api / refresh 7d Path=/api/v1/auth / csrf 双提交）+ Bearer 优先双通道 + CORS 白名单 + OAuth 回调去 ?token=，并纳入修复 handler.go:79 Logout 未绑定 username 导致 BumpTokenVersion 从未执行的既有 bug。原记录：BLOCKED（2026-11-06）。**DEFERRED（2026-11-03）——架构级鉴权门改造，设计需用户签字**：修复必须 httpOnly cookie 迁移（localStorage 是唯一让 XSS 读走 token 的载体，等效安全存储只能是 cookie）；但改动横穿登录状态机（密码→MFA→mustChangePassword）、OAuth 回调 `?token=` 重定向交付（handler.go:320 经 oidcSuccessURL）、Logout 吊销、auth 中间件（service_context.go:1763 读 Authorization/?token=），外加 web 侧 Login/index.tsx / http.ts getToken / app.tsx / requestErrorConfig.ts 与各自测试。鉴权门是全站入口，cookie 属性（Secure/SameSite/CSRF 模型）与 OAuth 回调 token 交付方式属设计决策，须用户确认方向后再动（自治无人复核下改错即整站登录挂）。非静默丢弃——P2 优先级保留，待设计确认后回到本项。**2026-11-28 设计评审稿已交付**：`docs/design/auth-cookie-migration-review.md` + 中文镜像 `docs/zh/design/auth-cookie-migration-review.md`（commit `c943c72b1`）——按当前代码重勘，延期前提已过时（AUD-044 已移除 `?token=` 查询通道、C-004 SSE 已改 fetch-stream、refresh token 机制已落地而 web 尚未消费），收敛为 D1-D7 决策点（传输终态 cookie-for-browser／双 cookie 属性／SameSite=Strict CSRF 姿态／OAuth 302 Set-Cookie／限定路径 refresh cookie／登出双清除／单次发布）+ A1-A8 验收映射，含边界声明（无状态 JWT 契约与移动端/SDK Bearer 不动）。缺：用户对 D1-D7 的签字批准。
   - 交付与验收：Login 改用 httpOnly+Secure cookie 或等效安全存储承载会话；localStorage 不再落 token；跨页面鉴权路径同步更新；新增单测断言 token 未写入 localStorage；修复后 `go test` 相关包全绿 + `go build ./...` 过；记入 docs/review/2026-11-01-code-review.md 对应行（改为已修）。

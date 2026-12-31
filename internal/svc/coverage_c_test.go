@@ -78,13 +78,21 @@ func TestCoverageC_OpenReadOnlyGorm_QueryOnlyError(t *testing.T) {
 	require.NoError(t, sqlSeed.Close())
 
 	orig := setSQLiteQueryOnly
-	setSQLiteQueryOnly = func(*gorm.DB) error { return errors.New("coverage: query_only refused") }
+	var opened *gorm.DB
+	setSQLiteQueryOnly = func(db *gorm.DB) error {
+		opened = db
+		return errors.New("coverage: query_only refused")
+	}
 	defer func() { setSQLiteQueryOnly = orig }()
 
 	ro, err := openReadOnlyGorm("sqlite", existing)
 	require.Error(t, err)
 	require.Nil(t, ro)
 	require.Contains(t, err.Error(), "coverage: query_only refused")
+	require.NotNil(t, opened)
+	pool, err := opened.DB()
+	require.NoError(t, err)
+	require.Error(t, pool.Ping(), "query_only failure must release the opened pool")
 }
 
 // createPostgresDatabase sql.Open failure propagation: sqlOpen is a package-level
@@ -190,12 +198,14 @@ func TestCoverageC_MenuSeeder_MarkBackfillWriteError(t *testing.T) {
 
 // --- approval_seed.go ---
 
-// failingApprovalStoreC only overrides Create; no other method is reached by the seed path.
+// failingApprovalStoreC delegates the seed's existence check to a real store.
 type failingApprovalStoreC struct {
 	approvals.Store
+	attempts int
 }
 
 func (f *failingApprovalStoreC) Create(*approvals.Approval) (*approvals.Approval, error) {
+	f.attempts++
 	return nil, errors.New("coverage: create refused")
 }
 
@@ -233,7 +243,9 @@ func TestCoverageC_SeedDemoApprovalsInto_GuardsAndCreateError(t *testing.T) {
 	require.Equal(t, 0, seedDemoApprovalsInto(nil, scopes, now), "nil store 返回 0")
 	require.Equal(t, 0, seedDemoApprovalsInto(approvals.NewMemStore(), nil, now), "空 scopes 返回 0")
 
-	created := seedDemoApprovalsInto(&failingApprovalStoreC{}, scopes, now)
+	store := &failingApprovalStoreC{Store: approvals.NewMemStore()}
+	created := seedDemoApprovalsInto(store, scopes, now)
+	require.Equal(t, len(demoApprovalFixtures), store.attempts, "应尝试写入每个条目")
 	require.Equal(t, 0, created, "Create 全失败应跳过所有条目")
 }
 
@@ -275,7 +287,7 @@ func TestCoverageC_NewServiceContext_MenuSeedFileStates(t *testing.T) {
 	cfg := newSvcConfig(t, false)
 	require.NoError(t, os.MkdirAll(cfg.BootstrapData.BaseDir, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(cfg.BootstrapData.BaseDir, DefaultMenusFilename), []byte("{invalid"), 0o644))
-	require.NotPanics(t, func() { NewServiceContext(cfg) })
+	require.NotPanics(t, func() { NewServiceContext(cfg).Close() })
 
 	// Valid file: seeding enabled
 	cfg2 := newSvcConfig(t, false)
@@ -287,5 +299,6 @@ func TestCoverageC_NewServiceContext_MenuSeedFileStates(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(filepath.Join(cfg2.BootstrapData.BaseDir, DefaultMenusFilename), blob, 0o644))
 	ctx := NewServiceContext(cfg2)
+	t.Cleanup(ctx.Close)
 	require.NotNil(t, ctx)
 }

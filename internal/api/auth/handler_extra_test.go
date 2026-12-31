@@ -167,10 +167,11 @@ func TestHandler_BatchCheck_Unauthorized_Extra(t *testing.T) {
 
 func TestHandler_Logout_Success_Extra(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	handler, _ := setupAuthHandlerTest(t)
+	handler, db := setupAuthHandlerTest(t)
+	id := createTestAdminWithRole(t, db, "logout-extra", "pw", "operator")
 
 	router := gin.New()
-	router.POST("/logout", handler.Logout)
+	router.POST("/logout", func(c *gin.Context) { c.Set("adminID", id) }, handler.Logout)
 
 	rec := performRequest(router, "POST", "/logout", `{}`)
 	assert.Equal(t, http.StatusOK, rec.Code)

@@ -271,6 +271,12 @@ func openGorm(driver, dsn string) (*gorm.DB, error) {
 	}
 }
 
+func closeGormDB(db *gorm.DB) {
+	if pool, err := db.DB(); err == nil {
+		_ = pool.Close()
+	}
+}
+
 func openReadOnlyGorm(driver, dsn string) (*gorm.DB, error) {
 	silent := &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)}
 
@@ -287,6 +293,7 @@ func openReadOnlyGorm(driver, dsn string) (*gorm.DB, error) {
 			return nil, err
 		}
 		if err := setSQLiteQueryOnly(db); err != nil {
+			closeGormDB(db)
 			// Unreachability reasoning (class C): connection and Ping validation already completed during
 			// gorm.Open; setting query_only on the same connection (supported in SQLite 3.8.0+, and the
 			// embedded driver version is far newer) has no deterministic failure input. err is a signature
@@ -699,7 +706,7 @@ func sqliteDSNForGame(metaDSN, dbName string) string {
 	if dir == "." || dir == "" {
 		return prefix + dbName + ".db" + query
 	}
-	return prefix + filepath.Join(dir, dbName+".db") + query
+	return prefix + filepath.ToSlash(filepath.Join(dir, dbName+".db")) + query
 }
 
 // replaceMySQLDSNDB swaps the database name in a MySQL DSN.

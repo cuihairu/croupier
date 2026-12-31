@@ -3,6 +3,7 @@ package backupexec
 import (
 	"context"
 	"os"
+	"runtime"
 	"testing"
 
 	"github.com/cuihairu/croupier/internal/model"
@@ -10,10 +11,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestRunBackup_DumpSHAFailureAfterChmod(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("requires non-root to enforce file permissions")
-	}
+func TestRunBackup_DumpSHAFailure(t *testing.T) {
+	// Windows chmod controls only the read-only attribute; root can bypass
+	// Unix permissions. A directory also passes Stat but fails when hashed.
+	useDir := runtime.GOOS == "windows" || os.Geteuid() == 0
+	var target string
 	m, db := newBackupTestModel(t)
 	createBackupRow(t, m, "bk-chmod")
 
@@ -22,18 +24,33 @@ func TestRunBackup_DumpSHAFailureAfterChmod(t *testing.T) {
 		for _, a := range args {
 			const prefix = "--result-file="
 			if len(a) > len(prefix) && a[:len(prefix)] == prefix {
-				require.NoError(t, os.Chmod(a[len(prefix):], 0o0000))
+				target = a[len(prefix):]
+				if useDir {
+					require.NoError(t, os.Remove(target))
+					require.NoError(t, os.Mkdir(target, 0o700))
+				} else {
+					require.NoError(t, os.Chmod(target, 0))
+				}
 			}
 		}
 		return nil, nil
 	}
 
 	err := e.RunBackup(context.Background(), "bk-chmod", "daily", "full")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "permission denied")
+	var pe *os.PathError
+	require.ErrorAs(t, err, &pe)
+	require.Equal(t, target, pe.Path)
+	if useDir {
+		assert.Equal(t, "read", pe.Op)
+	} else {
+		assert.Equal(t, "open", pe.Op)
+		assert.ErrorIs(t, err, os.ErrPermission)
+	}
+	assert.NoFileExists(t, target)
+	assert.NoDirExists(t, target)
 
 	var got model.Backup
 	require.NoError(t, db.Where("backup_id = ?", "bk-chmod").First(&got).Error)
 	assert.Equal(t, "failed", got.Status)
-	assert.NotEmpty(t, got.ErrorMessage)
+	assert.Equal(t, err.Error(), got.ErrorMessage)
 }

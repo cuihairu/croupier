@@ -29,6 +29,7 @@ import (
 	"github.com/cuihairu/croupier/internal/platform/executionlog"
 	"github.com/cuihairu/croupier/internal/platform/settings"
 	"github.com/cuihairu/croupier/internal/svc"
+	"github.com/cuihairu/croupier/internal/testdb"
 	"github.com/gin-gonic/gin"
 	gsqlite "github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
@@ -234,6 +235,7 @@ func TestLogsCleanup_ErrorWings(t *testing.T) {
 		// tables and errors on the missing table
 		raw, err := gorm.Open(gsqlite.Open(t.TempDir()+"/empty_retention.db"), &gorm.Config{})
 		require.NoError(t, err)
+		testdb.CloseOnCleanup(t, raw)
 		r, _ := setupLogsRouter(t, func(s *svc.ServiceContext) {
 			s.LogRetention = executionlog.NewRetention(raw, executionlog.RetentionConfig{})
 		})

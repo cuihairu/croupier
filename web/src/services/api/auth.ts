@@ -1,4 +1,5 @@
 import { request } from '@umijs/max';
+import { fetchJSON } from '../core/http';
 import {
   changeMyPassword,
   getMyGames,
@@ -67,6 +68,16 @@ function toCurrentUser(profile: MeProfile): CurrentUser {
     // Pass the avatar through so the layout's top bar shows the real avatar instead of a constant placeholder (BUG-012).
     avatar: profile.avatar,
   };
+}
+
+// Capture the bearer synchronously, before the caller clears local storage.
+// Logout is account-wide and must not wait for game selection or navigation.
+export function revokeSession(): Promise<void> {
+  return fetchJSON<void>('/api/v1/auth/logout', {
+    method: 'POST',
+    skipScopeHeaders: true,
+    keepalive: true,
+  });
 }
 
 export async function createSession(params: {

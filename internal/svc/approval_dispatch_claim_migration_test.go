@@ -7,21 +7,14 @@ package svc
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 
 	"github.com/cuihairu/croupier/internal/platform/approvals"
-	gsqlite "github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 )
 
 func TestApprovalDispatchClaimMigration_AddsColumnsToExistingTable(t *testing.T) {
-	db, err := gorm.Open(gsqlite.Open(filepath.Join(t.TempDir(), "m50.db")), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	// Legacy shape: manually create the approvals table (no claim columns) with one
 	// existing approval row.
 	require.NoError(t, db.Exec(`CREATE TABLE approvals (
@@ -79,10 +72,7 @@ func TestApprovalDispatchClaimMigration_AddsColumnsToExistingTable(t *testing.T)
 }
 
 func TestApprovalDispatchClaimMigration_CreatesMissingTable(t *testing.T) {
-	db, err := gorm.Open(gsqlite.Open(filepath.Join(t.TempDir(), "m50-empty.db")), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	// No approvals table (multiGame fanout to a database without it): create the table

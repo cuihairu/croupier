@@ -163,6 +163,7 @@ func writeSyntheticBIN(t *testing.T) string {
 
 func TestRegion_WithSyntheticDB(t *testing.T) {
 	resetDB(t)
+	defer ResetForTesting()
 	t.Setenv("IP2LOCATION_BIN_PATH", writeSyntheticBIN(t))
 	t.Setenv("IP2LOCATION_BIN_PATH_V6", "")
 
@@ -233,6 +234,7 @@ func writeSyntheticV6BIN(t *testing.T) string {
 
 func TestRegion_WithSyntheticV6DB(t *testing.T) {
 	resetDB(t)
+	defer ResetForTesting()
 	t.Setenv("IP2LOCATION_BIN_PATH", "")
 	t.Setenv("IP2LOCATION_BIN_PATH_V6", writeSyntheticV6BIN(t))
 

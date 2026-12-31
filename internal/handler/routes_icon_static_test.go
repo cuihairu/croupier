@@ -87,15 +87,8 @@ func TestRegisterIconStaticRoute_FailureWings(t *testing.T) {
 	registerIconStaticRoute(r, base)
 	assert.Zero(t, iconRouteCount(r, http.MethodGet))
 
-	// LocalIconDir failure wing: a relative baseDir must be resolved to an absolute path via Getwd;
-	// chdir into a deleted directory makes os.Getwd fail (no parallel tests in this package, cwd restore is safe).
-	oldWd, err := os.Getwd()
-	require.NoError(t, err)
-	dead := t.TempDir()
-	require.NoError(t, os.Chdir(dead))
-	require.NoError(t, os.RemoveAll(dead))
+	// LocalIconDir rejects the working directory on all platforms.
 	r2 := gin.New()
-	registerIconStaticRoute(r2, "uploads")
+	registerIconStaticRoute(r2, ".")
 	assert.Zero(t, iconRouteCount(r2, http.MethodGet), "目录解析失败不挂载")
-	require.NoError(t, os.Chdir(oldWd))
 }

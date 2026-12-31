@@ -1,5 +1,7 @@
 package backup
 
+import "io"
+
 // Backup represents a backup
 type Backup struct {
 	Id        string `json:"id"`
@@ -65,6 +67,6 @@ type BackupDetailResponse struct {
 type DownloadPayload struct {
 	Filename    string
 	Size        int64
-	Reader      interface{}
+	Reader      io.ReadCloser
 	RedirectURL string
 }

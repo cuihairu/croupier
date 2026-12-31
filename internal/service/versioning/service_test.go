@@ -14,6 +14,7 @@ import (
 	"github.com/cuihairu/croupier/internal/dbenum"
 	"github.com/cuihairu/croupier/internal/model"
 	"github.com/cuihairu/croupier/internal/svc"
+	"github.com/cuihairu/croupier/internal/testdb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/sqlite"
@@ -27,6 +28,7 @@ func setupTestDB(t *testing.T) *gorm.DB {
 	tmpFile := filepath.Join(t.TempDir(), "test.db")
 	db, err := gorm.Open(sqlite.Open(tmpFile), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 
 	err = db.AutoMigrate(
 		&model.FunctionContract{},

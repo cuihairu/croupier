@@ -15,6 +15,7 @@ import (
 	registry "github.com/cuihairu/croupier/internal/platform/registry"
 	"github.com/cuihairu/croupier/internal/service"
 	"github.com/cuihairu/croupier/internal/svc"
+	"github.com/cuihairu/croupier/internal/testdb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/sqlite"
@@ -201,6 +202,7 @@ func TestUpsertAgentFinalizesExpiredRemovalsAbsentFromSnapshot(t *testing.T) {
 
 	// Grace-period expiry cleanup: actually delete the contract and
 	// cascade-clean all derived state for the resource dimension.
+	testdb.BackdatePendingRemoval(t, db, "demo-game", "development", "player.list")
 	finalized, err := contractSvc.FinalizeExpiredContractRemovals(ctx, 0)
 	require.NoError(t, err)
 	assert.Equal(t, 1, finalized)

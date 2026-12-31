@@ -2,16 +2,11 @@ package page
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
-
-	"github.com/cuihairu/croupier/internal/db/router"
-	gsqlite "github.com/glebarez/sqlite"
 
 	"github.com/cuihairu/croupier/internal/model"
 	reg "github.com/cuihairu/croupier/internal/platform/registry"
@@ -153,19 +148,7 @@ func TestStaleHeal_MultiGameHealsAcrossGameDBs(t *testing.T) {
 	service, gctx, _ := newPageTestService(t, "pages:edit", "pages:publish", "pages:read")
 	metaDB := service.svcCtx.DB
 
-	dir := t.TempDir()
-	service.svcCtx.Router = router.New(router.Config{
-		Driver: "sqlite",
-		NameForGame: func(gameID, env string) string {
-			return filepath.Join(dir, "game_"+gameID+"_"+env+".db")
-		},
-		DSNForDatabase: func(_, dbName string) string { return dbName },
-		EnsureDatabase: func(_ context.Context, _, _, dbName string) (string, error) { return dbName, nil },
-		Open: func(_, dsn string) (*gorm.DB, error) {
-			return gorm.Open(gsqlite.Open(dsn), &gorm.Config{})
-		},
-		MigrateGame: func(_ context.Context, db *gorm.DB) error { return model.AutoMigrateGame(db) },
-	}, metaDB)
+	newMultiGameRouter(t, service)
 
 	// Register the binding on the meta side (source for scope enumeration in multi-DB mode)
 	require.NoError(t, model.NewGameModel(metaDB).AddEnvBinding(gctx, "demo-game", "development", "game_demo_development", "", ""))

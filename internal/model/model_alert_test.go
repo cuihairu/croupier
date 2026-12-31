@@ -2,6 +2,7 @@ package model
 
 import (
 	"context"
+	"github.com/cuihairu/croupier/internal/testdb"
 	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -137,6 +138,7 @@ func TestAlertModel_ListScopeFilter(t *testing.T) {
 		Logger: logger.Default.LogMode(logger.Silent),
 	})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, db.AutoMigrate(&Alert{}, &AlertSilence{}))
 	model := NewAlertModel(db)
 	ctx := context.Background()

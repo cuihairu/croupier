@@ -33,6 +33,7 @@ import (
 	"github.com/cuihairu/croupier/internal/platform/executionlog"
 	"github.com/cuihairu/croupier/internal/platform/registry"
 	"github.com/cuihairu/croupier/internal/svc"
+	"github.com/cuihairu/croupier/internal/testdb"
 	opsv1 "github.com/cuihairu/croupier/pkg/pb/croupier/ops/v1"
 	"github.com/cuihairu/croupier/pkg/protocol"
 	gsqlite "github.com/glebarez/sqlite"
@@ -219,6 +220,7 @@ func TestOpsAlertHandleBranches(t *testing.T) {
 	// alerts table missing → FindByIDs error passes through
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/al.db"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, db.AutoMigrate(&model.Alert{}))
 	require.NoError(t, db.Migrator().DropTable("alerts"))
 	svcCtx := &svc.ServiceContext{AlertModel: model.NewAlertModel(db)}
@@ -229,6 +231,7 @@ func TestOpsAlertHandleBranches(t *testing.T) {
 	// branches
 	db2, err := gorm.Open(gsqlite.Open(t.TempDir()+"/al2.db"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db2)
 	require.NoError(t, db2.AutoMigrate(&model.Alert{}))
 	require.NoError(t, model.NewAlertModel(db2).Create(ctx, &model.Alert{
 		Level: "warn", Message: "cpu high", GameID: "demo", Env: "prod",

@@ -2,6 +2,7 @@ package backupexec
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -18,8 +19,11 @@ func TestDumpPostgres_CreateOutputFileFailure(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "missing-dir", "out.sql")
 
 	err := e.dumpPostgres(context.Background(), out)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "no such file or directory")
+	require.ErrorIs(t, err, os.ErrNotExist)
+	var pe *os.PathError
+	require.ErrorAs(t, err, &pe)
+	assert.Equal(t, out, pe.Path)
+	assert.Equal(t, "open", pe.Op)
 }
 
 // The unwritable-output-target branch of dumpSQLite (after AUD-009 this is the

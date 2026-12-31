@@ -1,4 +1,4 @@
-// Logout does not require backend; clear token locally and redirect
+import { revokeSession } from '@/services/api/auth';
 import { LogoutOutlined, UserOutlined } from '@ant-design/icons';
 import { FormattedMessage, history, useModel } from '@umijs/max';
 import { Spin } from 'antd';
@@ -41,7 +41,11 @@ export const AvatarDropdown: React.FC<GlobalHeaderRightProps> = ({ menu, childre
   /**
    * Log out and save the current url
    */
-  const loginOut = async () => {
+  const loginOut = () => {
+    // Network failure must never leave a local session active.
+    void revokeSession().catch(() => {
+      console.warn('Server logout could not be confirmed');
+    });
     try {
       localStorage.removeItem('token');
     } catch {}

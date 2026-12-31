@@ -13,6 +13,7 @@ import (
 	"github.com/cuihairu/croupier/internal/config"
 	"github.com/cuihairu/croupier/internal/db/migrate"
 	"github.com/cuihairu/croupier/internal/model"
+	"github.com/cuihairu/croupier/internal/testdb"
 	gsqlite "github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -387,6 +388,7 @@ func TestSeedBootstrapReadOnlyDBErrorsV9(t *testing.T) {
 
 	roDB, err := gorm.Open(gsqlite.Open(dbPath), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, roDB)
 
 	boot := filepath.Join(dir, "boot")
 	require.NoError(t, os.MkdirAll(filepath.Join(boot, "extensions"), 0o755))
@@ -453,6 +455,7 @@ func TestNewServiceContextBackfillAndBrokenRolesV9(t *testing.T) {
 		BootstrapData: config.BootstrapDataConfig{BaseDir: boot},
 	}
 	ctx := NewServiceContext(cfg)
+	t.Cleanup(ctx.Close)
 	require.NotNil(t, ctx)
 
 	// The pre-seeded game produced a routing binding at boot.

@@ -235,7 +235,7 @@ func registerAuthRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	authHandler := auth.NewHandler(authSvc)
 	g.POST("/login", authHandler.Login)
 	g.POST("/refresh", authHandler.Refresh)
-	g.POST("/logout", authHandler.Logout)
+	g.POST("/logout", ctx.Authority, authHandler.Logout)
 	g.GET("/providers", authHandler.Providers)
 	g.POST("/register", authHandler.Register)
 	// Register email verification (second batch of #51c, all anonymous): token-as-credential verification callback +

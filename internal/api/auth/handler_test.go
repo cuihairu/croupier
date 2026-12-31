@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cuihairu/croupier/internal/model"
 	"github.com/gin-gonic/gin"
 )
 
@@ -83,37 +84,11 @@ func TestHandler_Login_BindValidation(t *testing.T) {
 	}
 }
 
-func TestHandler_Logout_BindValidation(t *testing.T) {
-	t.Parallel()
-	gin.SetMode(gin.TestMode)
-
-	tests := []struct {
-		name       string
-		body       string
-		wantStatus int
-	}{
-		{
-			name:       "valid logout request",
-			body:       `{}`,
-			wantStatus: http.StatusOK,
-		},
-		{
-			name:       "invalid json",
-			body:       `invalid`,
-			wantStatus: http.StatusOK, // Logout doesn't have required fields, so binding passes
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			handler := NewHandler(&Service{})
-			ctx, rec := newAuthTestContext("POST", "/logout", tt.body)
-			handler.Logout(ctx)
-
-			assertHTTPStatus(t, rec, tt.wantStatus)
-		})
+func TestHandler_Logout_RequiresVerifiedIdentity(t *testing.T) {
+	for _, body := range []string{`{}`, `invalid`, `{"username":"admin","adminId":1}`} {
+		ctx, rec := newAuthTestContext("POST", "/logout", body)
+		NewHandler(&Service{}).Logout(ctx)
+		assertHTTPStatus(t, rec, http.StatusUnauthorized)
 	}
 }
 
@@ -352,14 +327,20 @@ func TestHandler_Login_InvalidJSON(t *testing.T) {
 }
 
 func TestHandler_Logout_Success(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-
-	handler := NewHandler(&Service{})
-	ctx, rec := newAuthTestContext("POST", "/logout", `{}`)
-	handler.Logout(ctx)
-
-	if rec.Code != http.StatusOK {
-		t.Logf("Logout got status %d, response: %s", rec.Code, rec.Body.String())
+	db := setupTestDB(t)
+	id := createTestAdminWithRole(t, db, "signed-in", "pw", "operator")
+	admins := model.NewAdminModel(db)
+	before, err := admins.GetTokenVersion(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, rec := newAuthTestContext("POST", "/logout", `{"adminId":999,"username":"other"}`)
+	ctx.Set("adminID", id)
+	NewHandler(&Service{adminModel: admins}).Logout(ctx)
+	assertHTTPStatus(t, rec, http.StatusOK)
+	after, err := admins.GetTokenVersion(context.Background(), id)
+	if err != nil || after != before+1 {
+		t.Fatalf("token version after logout = %d, want %d; err=%v", after, before+1, err)
 	}
 }
 

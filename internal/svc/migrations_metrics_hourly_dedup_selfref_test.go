@@ -8,16 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 
 	reg "github.com/cuihairu/croupier/internal/platform/registry"
 )
 
 func TestAgentMetricsHourlyDedupSelfReferenceSafe(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m61self.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	require.NoError(t, db.AutoMigrate(&reg.AgentMetricsHourly{}))
 	// Replicates the existing shape (0051 created the table without the unique index): dropping the
 	// unique index is required to insert duplicate rows.

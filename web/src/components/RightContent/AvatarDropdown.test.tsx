@@ -8,7 +8,10 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { history } from '@umijs/max';
+import { revokeSession } from '@/services/api/auth';
 import { AvatarDropdown, AvatarName } from './AvatarDropdown';
+
+jest.mock('@/services/api/auth', () => ({ revokeSession: jest.fn(async () => undefined) }));
 
 interface CurrentUserLike {
   name?: string;
@@ -152,6 +155,7 @@ describe('AvatarDropdown 菜单', () => {
     await openMenu();
     clickMenuItem('退出登录');
 
+    expect(revokeSession).toHaveBeenCalledTimes(1);
     expect(window.localStorage.removeItem).toHaveBeenCalledWith('token');
     expect(setInitialState).toHaveBeenCalledTimes(1);
     const updater = setInitialState.mock.calls[0][0] as (s: unknown) => unknown;

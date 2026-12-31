@@ -7,7 +7,6 @@ package agent
 // precedent), and kind=probe-adapter requires an adapter identity (minimal anchor for probe-face references and auth checks).
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 
@@ -97,13 +96,10 @@ adapterCapabilities: [login, handshake]
 
 func TestManagedProcessKindSurvivesBootstrap(t *testing.T) {
 	// kind=probe-adapter follows the same lifecycle: boot auto-start, and the snapshot entry exposes kind.
-	tmp := t.TempDir()
-	dir := filepath.Join(tmp, "sleeper")
-	require.NoError(t, os.MkdirAll(dir, 0o755))
-	bin := filepath.Join(dir, "sleeper")
-	require.NoError(t, os.WriteFile(bin, []byte("#!/bin/sh\nsleep 30\n"), 0o755))
+	bin := filepath.Join(t.TempDir(), "sleeper.exe")
+	buildManagedTestApp(t, bin, "v1")
 
-	s := NewOpsServer(&OpsConfig{
+	s := newTestOpsServer(t, &OpsConfig{
 		Enabled: true,
 		ManagedProcesses: map[string]ManagedProcessConfig{
 			"sidecar-app":    {Command: bin, AutoRestart: true, SnapshotProfile: "go"},
@@ -119,6 +115,7 @@ func TestManagedProcessKindSurvivesBootstrap(t *testing.T) {
 	for _, sp := range snaps {
 		byName[sp.GetName()] = sp.GetKind()
 	}
+	require.Len(t, s.processes, 2, "both programs must be started")
 	assert.Equal(t, "program", byName["sidecar-app"], "缺省 kind 面板呈现为 program")
 	assert.Equal(t, "probe-adapter", byName["game-a-adapter"])
 }

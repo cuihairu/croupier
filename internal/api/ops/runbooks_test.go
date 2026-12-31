@@ -11,6 +11,7 @@ import (
 	"github.com/cuihairu/croupier/internal/ops/runbook"
 	"github.com/cuihairu/croupier/internal/platform/registry"
 	"github.com/cuihairu/croupier/internal/svc"
+	"github.com/cuihairu/croupier/internal/testdb"
 	gsqlite "github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -21,6 +22,7 @@ func newRunbookTestService(t *testing.T) (*Service, *svc.ServiceContext) {
 	t.Helper()
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/rb.db"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, db.AutoMigrate(&model.Runbook{}, &model.RunbookRun{}, &model.BatchOp{},
 		&model.DeployPackage{}, &model.Deployment{}))
 	svcCtx := &svc.ServiceContext{DB: db, RegistryStore: registry.NewStore()}

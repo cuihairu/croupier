@@ -130,8 +130,9 @@ func TestCanonicalGitURLParseErrorV9(t *testing.T) {
 
 func TestGitSourceCloneBranchAuthV9(t *testing.T) {
 	dir := newGitFixture(t)
-	src, err := New(testBinding("git", fmt.Sprintf(
-		`{"repoUrl":"file://%s","branch":"master","username":"u","password":"p"}`, dir)))
+	src, err := New(testBinding("git", gitFixtureConfig(t, dir, map[string]string{
+		"branch": "master", "username": "u", "password": "p",
+	})))
 	require.NoError(t, err)
 	ctx := context.Background()
 	root, err := src.List(ctx, "")
@@ -141,7 +142,7 @@ func TestGitSourceCloneBranchAuthV9(t *testing.T) {
 
 func TestGitSourceCloneFailureV9(t *testing.T) {
 	missing := t.TempDir() + "/definitely-missing"
-	src, err := New(testBinding("git", fmt.Sprintf(`{"repoUrl":"file://%s"}`, missing)))
+	src, err := New(testBinding("git", gitFixtureConfig(t, missing, nil)))
 	require.NoError(t, err)
 	ctx := context.Background()
 	_, err = src.List(ctx, "")
@@ -150,7 +151,7 @@ func TestGitSourceCloneFailureV9(t *testing.T) {
 
 func TestGitSourceListReadErrorsV9(t *testing.T) {
 	dir := newGitFixture(t)
-	src, err := New(testBinding("git", fmt.Sprintf(`{"repoUrl":"file://%s"}`, dir)))
+	src, err := New(testBinding("git", gitFixtureConfig(t, dir, nil)))
 	require.NoError(t, err)
 	ctx := context.Background()
 

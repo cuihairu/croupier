@@ -188,8 +188,13 @@ func (e *Executor) dump(ctx context.Context, backupID string) (string, int64, st
 	if err != nil {
 		return "", 0, "", err
 	}
-	defer func() { _ = tmp.Close() }()
 	path := tmp.Name()
+	// The dump tools open the target themselves. SQLite must first remove
+	// the placeholder, which Windows refuses while our handle is open.
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(path)
+		return "", 0, "", err
+	}
 
 	var cmdErr error
 	switch strings.ToLower(e.driver) {

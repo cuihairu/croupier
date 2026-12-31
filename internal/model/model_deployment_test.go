@@ -2,11 +2,13 @@ package model
 
 import (
 	"context"
+	"testing"
+	"time"
+
 	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
-	"testing"
 )
 
 // Split from model_test.go; test bodies moved verbatim.
@@ -46,7 +48,9 @@ func TestDeploymentModelCompareAndSwapState(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&Deployment{}))
 	m := NewDeploymentModel(db)
-	dep := &Deployment{DeploymentID: "dep-cas", PackageID: "pkg", ProcessName: "game", BatchPercent: 100, BatchCount: 1, State: DeploymentStateDraft}
+	// Seed both timestamps before the CAS; inserts and updates may share a clock tick.
+	created := time.Now().Add(-time.Minute)
+	dep := &Deployment{DeploymentID: "dep-cas", PackageID: "pkg", ProcessName: "game", BatchPercent: 100, BatchCount: 1, State: DeploymentStateDraft, CreatedAt: created, UpdatedAt: created}
 	require.NoError(t, m.Create(context.Background(), dep))
 
 	ok, row, err := m.CompareAndSwapState(context.Background(), "dep-cas", DeploymentStateDraft, DeploymentStateDeploying)

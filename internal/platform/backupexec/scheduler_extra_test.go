@@ -10,6 +10,7 @@ import (
 
 	"github.com/cuihairu/croupier/internal/model"
 	"github.com/cuihairu/croupier/internal/platform/objstore"
+	"github.com/cuihairu/croupier/internal/testdb"
 	gsqlite "github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -21,11 +22,13 @@ func newSchedulerTestEnv(t *testing.T) (*Scheduler, *model.BackupModel, *model.D
 	t.Helper()
 	db, err := gorm.Open(gsqlite.Open(filepath.Join(t.TempDir(), "meta.db")), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, db.AutoMigrate(&model.Backup{}, &model.DBSource{}))
 
 	srcPath := filepath.Join(t.TempDir(), "src.db")
 	srcDB, err := gorm.Open(gsqlite.Open(srcPath), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, srcDB)
 	require.NoError(t, srcDB.Exec("CREATE TABLE t (id integer)").Error)
 	require.NoError(t, srcDB.Exec("INSERT INTO t VALUES (1)").Error)
 	require.NoError(t, srcDB.Exec("INSERT INTO t VALUES (2)").Error)
@@ -114,6 +117,7 @@ func TestScheduler_RunOnce_NoStore(t *testing.T) {
 	ctx := context.Background()
 	db, err := gorm.Open(gsqlite.Open(filepath.Join(t.TempDir(), "meta.db")), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, db.AutoMigrate(&model.Backup{}, &model.DBSource{}))
 	s := NewScheduler(model.NewBackupModel(db), model.NewDBSourceModel(db), nil)
 	err = s.RunOnce(ctx)
@@ -138,7 +142,11 @@ func TestScheduler_Loop_TickFires(t *testing.T) {
 	sched, backups, sources, srcPath := newSchedulerTestEnv(t)
 	insertSource(t, sources, "g1-prod", "sqlite", srcPath, "game1", "prod", true)
 
-	go sched.Loop(ctx, time.Millisecond)
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		sched.Loop(ctx, time.Millisecond)
+	}()
 
 	require.Eventually(t, func() bool {
 		items, _, lerr := backups.List(context.Background(), model.ListBackupsOptions{
@@ -150,6 +158,7 @@ func TestScheduler_Loop_TickFires(t *testing.T) {
 	}, 5*time.Second, 20*time.Millisecond)
 
 	cancel()
+	<-stopped
 	// When the backup row is persisted (pending), the pass goroutine is still writing snapshot files
 	// into TempDir — returning at this point races t.TempDir's RemoveAll with it (observed in CI as
 	// spurious "directory not empty" failures). Wait for in-flight passes to drain (end runs after the

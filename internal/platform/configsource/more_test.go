@@ -3,7 +3,6 @@ package configsource
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -387,7 +386,7 @@ func TestGitSourceWorktreeErrorCached(t *testing.T) {
 
 func TestGitSourceWorktreeCacheHit(t *testing.T) {
 	dir := newGitFixture(t)
-	src, err := New(testBinding("git", fmt.Sprintf(`{"repoUrl":"file://%s"}`, dir)))
+	src, err := New(testBinding("git", gitFixtureConfig(t, dir, nil)))
 	require.NoError(t, err)
 	gs := src.(*gitSource)
 
@@ -399,7 +398,7 @@ func TestGitSourceWorktreeCacheHit(t *testing.T) {
 
 	// subPath prefix: List("") lists files under subPath
 	subSrc, err := New(testBinding("git",
-		fmt.Sprintf(`{"repoUrl":"file://%s","subPath":"gameplay"}`, dir)))
+		gitFixtureConfig(t, dir, map[string]string{"subPath": "gameplay"})))
 	require.NoError(t, err)
 	sub, err := subSrc.List(context.Background(), "")
 	require.NoError(t, err)

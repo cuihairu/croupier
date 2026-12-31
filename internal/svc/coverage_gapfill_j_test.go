@@ -13,6 +13,7 @@ import (
 
 	"github.com/cuihairu/croupier/internal/config"
 	"github.com/cuihairu/croupier/internal/model"
+	"github.com/cuihairu/croupier/internal/testdb"
 	gsqlite "github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -54,8 +55,7 @@ func TestCreateSQLServerDatabase_BadDSN(t *testing.T) {
 // L333-335: execution_logs table creation fails (a same-named view occupies the slot, HasTable is
 // false while CreateTable collides).
 func TestExecutionLogsMigration_CreateTableError(t *testing.T) {
-	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	require.NoError(t, db.Exec("CREATE VIEW execution_logs AS SELECT 1 AS id").Error)
 
 	m := executionLogsTableMigration()
@@ -71,13 +71,12 @@ func TestExecutionLogsMigration_CreateTableError(t *testing.T) {
 
 // L138-140: currentVersionOf db.DB() failure (ConnPool is not *sql.DB).
 func TestCurrentVersionOf_InvalidConnPool(t *testing.T) {
-	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/f.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	db.ConnPool = stubConnPool{}
 	if db.Statement != nil {
 		db.Statement.ConnPool = stubConnPool{}
 	}
-	_, _, err = currentVersionOf(context.Background(), db, "sqlite")
+	_, _, err := currentVersionOf(context.Background(), db, "sqlite")
 	require.Error(t, err)
 }
 
@@ -141,6 +140,7 @@ func TestBuildGameFromSeed_AliasHumanizeFallback(t *testing.T) {
 func TestAutoMigrateServerModels_AgentSessionsError(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open("file:"+t.TempDir()+"/s.db?_pragma=synchronous(OFF)"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, model.AutoMigrateMeta(db))
 	require.NoError(t, db.Migrator().DropTable("agent_registration_operations"))
 	require.NoError(t, db.Exec("CREATE VIEW agent_registration_operations AS SELECT 1 AS id").Error)
@@ -152,8 +152,7 @@ func TestAutoMigrateServerModels_AgentSessionsError(t *testing.T) {
 
 // L641-643: MigrateAgentSessions failure inside autoMigrateMeta.
 func TestAutoMigrateMeta_AgentSessionsError(t *testing.T) {
-	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/s2.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	// Run a full migration once first.
 	require.NoError(t, autoMigrateMeta(db))
 	// agent_registration_operations is not in MetaModels: after swapping in a same-named view,
@@ -161,15 +160,14 @@ func TestAutoMigrateMeta_AgentSessionsError(t *testing.T) {
 	require.NoError(t, db.Migrator().DropTable("agent_registration_operations"))
 	require.NoError(t, db.Exec("CREATE VIEW agent_registration_operations AS SELECT 1 AS id").Error)
 
-	err = autoMigrateMeta(db)
+	err := autoMigrateMeta(db)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to migrate agent sessions")
 }
 
 // L1461-1467: Find error and data mapping of the listGameEnvScopes closure.
 func TestListGameEnvScopes(t *testing.T) {
-	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/scopes.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	require.NoError(t, db.AutoMigrate(&model.GameEnvBinding{}))
 
 	// Empty table -> empty scopes (loop body not executed).

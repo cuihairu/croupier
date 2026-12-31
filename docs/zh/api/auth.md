@@ -39,22 +39,10 @@ type UserInfo struct {
 
 - Url: /api/v1/auth/logout
 - Method: POST
-- Request: `LogoutRequest`
-- Response: `LogoutResponse`
+- 鉴权：`Authorization: Bearer <access-token>`，无需请求体。身份只取自已验证的管理员 ID，不接受客户端指定账号。
+- 响应：`200 {}` 撤销**该账号的全部会话**，包括刷新令牌。其他实例最多缓存旧访问令牌版本 30 秒。未认证或凭据无效返回 `401`，撤销写入失败返回 `500`。
 
-2. request definition
-
-```go
-type LogoutRequest struct {
-}
-```
-
-3. response definition
-
-```go
-type LogoutResponse struct {
-}
-```
+**已知边界**：Web 即使离线也立即清理本地凭据。请求失败时不能确认服务端已撤销。此改动不包含 HttpOnly Cookie 存储迁移。
 
 ### 3. "权限校验"
 

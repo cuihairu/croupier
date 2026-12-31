@@ -12,6 +12,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/cuihairu/croupier/internal/testdb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/sqlite"
@@ -94,6 +95,7 @@ func TestTicketModel_ListOptionStats_TableMissingErrors(t *testing.T) {
 		Logger: logger.Default.LogMode(logger.Silent),
 	})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	m := NewTicketModel(db)
 
 	_, err = m.ListCategories(context.Background(), "covgame", "covenv")

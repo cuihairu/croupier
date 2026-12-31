@@ -119,8 +119,9 @@ func TestUnlock_StorePathIsDir(t *testing.T) {
 func TestUnlock_CreatePersistFail(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "v.json")
-	require.NoError(t, os.Chmod(dir, 0o500))
-	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	// A directory at the temporary file path blocks OpenFile, even on
+	// Windows and when running as root, without blocking the initial read.
+	require.NoError(t, os.Mkdir(path+".tmp", 0o700))
 
 	t.Setenv("VAULT_TEST_PASS", "pass")
 	p, err := NewLocalProvider(SourceOptions{Path: path, PassphraseEnv: "VAULT_TEST_PASS"})

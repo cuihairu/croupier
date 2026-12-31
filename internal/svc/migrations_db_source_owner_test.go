@@ -9,16 +9,13 @@ import (
 	"context"
 	"testing"
 
-	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 
 	"github.com/cuihairu/croupier/internal/model"
 )
 
 func TestDBSourceOwnerMigration_LegacyTableShape(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m45.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	// Legacy DB shape (table past the 0012 baseline): only the old registration and threshold columns.
 	require.NoError(t, db.Exec(`CREATE TABLE db_sources (
 		id integer primary key autoincrement,
@@ -48,8 +45,7 @@ func TestDBSourceOwnerMigration_LegacyTableShape(t *testing.T) {
 }
 
 func TestDBSourceOwnerMigration_MissingTableSkips(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m45skip.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	require.NoError(t, migrateDBSourceOwnerColumn(context.Background(), sqlDB))
@@ -58,8 +54,7 @@ func TestDBSourceOwnerMigration_MissingTableSkips(t *testing.T) {
 
 // Model-side companion: no column-set drift between migration and model (legacy DB through the migration -> model fields readable and writable).
 func TestDBSourceOwnerMigration_RoundTripsThroughModelColumn(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m45round.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	require.NoError(t, db.Exec(`CREATE TABLE db_sources (
 		id integer primary key autoincrement,
 		created_at datetime, updated_at datetime, deleted_at datetime,

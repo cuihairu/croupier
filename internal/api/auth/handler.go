@@ -76,10 +76,17 @@ func (h *Handler) Refresh(c *gin.Context) {
 
 // Logout is the logout handler.
 func (h *Handler) Logout(c *gin.Context) {
-	var req LogoutRequest
-	// service.Logout's signature was tightened (the implementation has no error
-	// path), so there is no error branch here anymore.
-	response.Success(c, h.service.Logout(c.Request.Context(), &req))
+	adminID := c.GetUint("adminID")
+	if adminID == 0 {
+		response.Unauthorized(c, "未授权")
+		return
+	}
+	resp, err := h.service.Logout(c.Request.Context(), &LogoutRequest{AdminID: adminID})
+	if err != nil {
+		response.InternalServerError(c, "撤销登录凭据失败")
+		return
+	}
+	response.Success(c, resp)
 }
 
 func (h *Handler) Check(c *gin.Context) {

@@ -30,6 +30,7 @@ func TestNewServiceContext_PolicyAndCacheFallbacks(t *testing.T) {
 	cfg.AgentDispatch.ToAgentTLS.Enabled = &enabled
 
 	ctx := NewServiceContext(cfg)
+	t.Cleanup(ctx.Close)
 	require.NotNil(t, ctx)
 	require.NotNil(t, ctx.PolicyManager, "配置故障不得静默禁用策略治理")
 	assert.True(t, ctx.PolicyManager.GetDefaultPolicy(policy.RiskHigh).RequireApproval)

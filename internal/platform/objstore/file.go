@@ -146,12 +146,14 @@ func (s *fileStore) List(_ context.Context, prefix, marker, delimiter string, li
 			return nil
 		}
 
-		// Skip files before the marker (used for pagination)
-		if marker != "" {
-			relPath, _ := filepath.Rel(s.base, path)
-			if relPath <= marker {
-				return nil
-			}
+		// Compare markers in the same slash-separated key space as NextMarker.
+		relPath, err := filepath.Rel(s.base, path)
+		if err != nil {
+			return err
+		}
+		key := filepath.ToSlash(relPath)
+		if marker != "" && key <= marker {
+			return nil
 		}
 
 		// Check whether the limit has been reached
@@ -166,8 +168,7 @@ func (s *fileStore) List(_ context.Context, prefix, marker, delimiter string, li
 
 		// With a delimiter in use, a directory becomes a prefix entry
 		if info.IsDir() && delimiter != "" {
-			relPath, _ := filepath.Rel(s.base, path)
-			result.Prefixes = append(result.Prefixes, filepath.ToSlash(relPath)+delimiter)
+			result.Prefixes = append(result.Prefixes, key+delimiter)
 			return filepath.SkipDir
 		}
 
@@ -175,13 +176,6 @@ func (s *fileStore) List(_ context.Context, prefix, marker, delimiter string, li
 		if info.IsDir() {
 			return nil
 		}
-
-		// Use the relative path as the key
-		relPath, err := filepath.Rel(s.base, path)
-		if err != nil {
-			return err
-		}
-		key := filepath.ToSlash(relPath)
 
 		// Append the file info
 		result.Objects = append(result.Objects, ObjectInfo{

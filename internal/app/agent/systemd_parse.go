@@ -35,6 +35,26 @@ func runSystemdCmd(args ...string) (string, error) {
 	return string(output), nil
 }
 
+// Systemd-specific functions
+
+func listSystemdServices(state, namePattern string, limit int) ([]ServiceInfo, error) {
+	services, err := runSystemdCmd("list-units", "--type=service", "--all", "--no-pager")
+	if err != nil {
+		return nil, err
+	}
+
+	return parseSystemdList(services, state, namePattern, limit)
+}
+
+func getSystemdServiceStatus(name string) (*ServiceStatusDetail, error) {
+	output, err := runSystemdCmd("show", name, "--no-pager")
+	if err != nil {
+		return nil, err
+	}
+
+	return parseSystemdStatus(name, output)
+}
+
 // parseSystemdList parses the output of `systemctl list-units --type=service --all --no-pager`.
 // Each row has the format: UNIT LOAD ACTIVE SUB DESCRIPTION.
 //

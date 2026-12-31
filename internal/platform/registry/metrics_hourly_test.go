@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cuihairu/croupier/internal/testdb"
 	gsqlite "github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 
@@ -237,6 +238,7 @@ func TestMetricsStore_RollupHourly_ConcurrentNoDuplicateRows(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
+	testdb.CloseOnCleanup(t, db)
 	if err := db.AutoMigrate(&AgentMetricsHistory{}, &AgentMetricsHourly{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}

@@ -599,9 +599,9 @@ Typical JSON payload fields:
 
 ## Durable operation envelope (GAME-009 D3)
 
-High-risk business functions (risk tier `high`/`danger` via `x-risk`) that declare
-the `x-durable-idempotency` capability participate in the durable operation
-protocol. Two wire surfaces are involved:
+Before dispatch, `functioninvoke.Invoke` requires `high`/`danger` functions (including scoped contract risk when `x-risk` is absent) to declare at least one non-blank `query`, `cancel` or `undo` in `x-durable-idempotency`. Missing or empty declarations fail validation (422), even after approval. Lower-risk functions without a declaration continue without a durable credential.
+
+**Known boundary:** a declaration is not proof of game-side persistent deduplication. This check covers the Invoke path, not every independent task or schedule dispatcher.
 
 ### 1. Capability declaration (registration)
 

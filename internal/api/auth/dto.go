@@ -69,11 +69,9 @@ type UserInfo struct {
 	Roles    []string `json:"roles"`
 }
 
-// LogoutRequest is the logout request payload.
+// LogoutRequest is built from the verified identity, never the request body.
 type LogoutRequest struct {
-	// Username is injected by the handler from the auth context (not bound
-	// from the request body).
-	Username string `json:"-"`
+	AdminID uint `json:"-"`
 }
 
 // LogoutResponse is the logout response payload.

@@ -13,6 +13,7 @@ import (
 // for IPv6 lookups.
 func TestInitDB_AutoDetectV6Config(t *testing.T) {
 	resetDB(t)
+	defer ResetForTesting()
 	t.Setenv("IP2LOCATION_BIN_PATH", "")
 	t.Setenv("IP2LOCATION_BIN_PATH_V6", "")
 
@@ -52,6 +53,7 @@ func TestInitDB_AutoDetectV6Config(t *testing.T) {
 // degrades to "" instead of panicking.
 func TestRegion_GetAllError(t *testing.T) {
 	resetDB(t)
+	defer ResetForTesting()
 
 	hdr := make([]byte, 64)
 	hdr[0] = 3  // databasetype: DB3

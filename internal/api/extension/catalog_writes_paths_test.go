@@ -42,6 +42,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -92,18 +93,16 @@ func cwFailQuery(t *testing.T, db *gorm.DB, name, table, substr string) {
 	}))
 }
 
-// cwReadOnlyStore makes the object storage base directory read-only (Put's
-// MkdirAll/Create will then fail). Permissions are restored before the TempDir
-// cleanup (cleanup is last-in-first-out; this registration happens after
-// TempDir).
-func cwReadOnlyStore(t *testing.T, env *extensionTestEnv) {
+// Block directory creation deterministically, even as root or on Windows
+// where directory permissions cannot be simulated with chmod.
+func cwBlockedStore(t *testing.T, env *extensionTestEnv) {
 	t.Helper()
-	dir := t.TempDir()
+	dir := filepath.Join(t.TempDir(), "store")
 	store, err := objstore.OpenFile(context.Background(), objstore.Config{BaseDir: dir})
 	require.NoError(t, err)
+	require.NoError(t, os.Remove(dir)) // only succeeds for an empty directory
+	require.NoError(t, os.WriteFile(dir, nil, 0o600))
 	env.svcCtx.ObjectStore = store
-	require.NoError(t, os.Chmod(dir, 0o500))
-	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 }
 
 // ---- validateCatalogExtensionID ----
@@ -514,11 +513,10 @@ func TestService_PackImport_ReleaseLookupError(t *testing.T) {
 	assert.Contains(t, err.Error(), "cw: injected query failure")
 }
 
-// Writing the artifact to object storage fails (read-only base directory ->
-// both MkdirAll/Create fail).
+// Writing the artifact to object storage fails before the catalog is updated.
 func TestService_PackImport_ObjectStorePutFailure(t *testing.T) {
 	env := newPackEnv(t)
-	cwReadOnlyStore(t, env)
+	cwBlockedStore(t, env)
 
 	pack := buildPack(t, map[string]string{"manifest.json": fmt.Sprintf(packManifestTemplate, cwExtID, "1.0.0", "stable")})
 	_, err := env.service.PackImport(env.ctx, bytes.NewReader(pack), int64(len(pack)), "ext_tester")

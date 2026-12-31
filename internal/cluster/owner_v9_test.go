@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cuihairu/croupier/internal/testdb"
 	gsqlite "github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -15,6 +16,7 @@ func newDBFileV9(t *testing.T, dsn string) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(gsqlite.Open(dsn), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	return db
 }
 

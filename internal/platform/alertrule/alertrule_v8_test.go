@@ -10,6 +10,7 @@ import (
 
 	"github.com/cuihairu/croupier/internal/model"
 	notify "github.com/cuihairu/croupier/internal/service/notify"
+	"github.com/cuihairu/croupier/internal/testdb"
 	gsqlite "github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,6 +21,7 @@ func openAlertruleDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/alertrule-v8.db"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, model.AutoMigrate(db))
 	return db
 }

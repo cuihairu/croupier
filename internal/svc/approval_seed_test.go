@@ -66,7 +66,8 @@ func TestDemoApprovalScopes_EmptyBindingsFallback(t *testing.T) {
 func TestSeedDemoApprovalsInto_StatesAndTwoPerson(t *testing.T) {
 	store := approvals.NewMemStore()
 	scopes := []GameScope{{GameID: "default", Env: "dev"}}
-	created := seedDemoApprovalsInto(store, scopes, time.Now())
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	created := seedDemoApprovalsInto(store, scopes, now)
 	if created != len(demoApprovalFixtures) {
 		t.Fatalf("expected %d records, created %d", len(demoApprovalFixtures), created)
 	}
@@ -150,8 +151,12 @@ func TestSeedDemoApprovalsInto_StatesAndTwoPerson(t *testing.T) {
 		t.Fatalf("expected exactly 1 delegated (转审) record, got %d", delegated)
 	}
 
-	// IDs do not collide across scopes: all records for the second scope are created
-	created2 := seedDemoApprovalsInto(store, []GameScope{{GameID: "default", Env: "prod"}}, time.Now())
+	// The same clock tick in a second scope must not collide. A subsequent
+	// restart in the original scope must not recreate already seeded records.
+	if n := seedDemoApprovalsInto(store, scopes, now.Add(time.Hour)); n != 0 {
+		t.Fatalf("restart duplicated %d approvals", n)
+	}
+	created2 := seedDemoApprovalsInto(store, []GameScope{{GameID: "default", Env: "prod"}}, now)
 	if created2 != len(demoApprovalFixtures) {
 		t.Fatalf("second scope should seed %d records, got %d", len(demoApprovalFixtures), created2)
 	}

@@ -16,6 +16,7 @@ import (
 	"github.com/cuihairu/croupier/internal/ops/batchop"
 	"github.com/cuihairu/croupier/internal/platform/registry"
 	"github.com/cuihairu/croupier/internal/svc"
+	"github.com/cuihairu/croupier/internal/testdb"
 	opsv1 "github.com/cuihairu/croupier/pkg/pb/croupier/ops/v1"
 	"github.com/cuihairu/croupier/pkg/protocol"
 	gsqlite "github.com/glebarez/sqlite"
@@ -82,6 +83,7 @@ func TestAgentOpsExecutorRoundTrip(t *testing.T) {
 func TestBatchOpGetDraft(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/bg.db"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, db.AutoMigrate(&model.BatchOp{}))
 	svcCtx := &svc.ServiceContext{DB: db, RegistryStore: registry.NewStore()}
 	s := NewService(svcCtx)

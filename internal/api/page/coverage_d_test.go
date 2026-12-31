@@ -205,8 +205,7 @@ func TestStartStaleHealLoop_TickerFiresHealRound(t *testing.T) {
 // error paths
 // ---------------------------------------------------------------------------
 
-// newMultiGameRouter builds a multi-DB Router (real sqlite file DBs, same
-// config as the existing TestStaleHeal_MultiGameHealsAcrossGameDBs).
+// newMultiGameRouter wires real SQLite files and closes all game pools before TempDir cleanup.
 func newMultiGameRouter(t *testing.T, service *Service) *router.Router {
 	t.Helper()
 	dir := t.TempDir()
@@ -222,6 +221,7 @@ func newMultiGameRouter(t *testing.T, service *Service) *router.Router {
 		},
 		MigrateGame: func(_ context.Context, db *gorm.DB) error { return model.AutoMigrateGame(db) },
 	}, service.svcCtx.DB)
+	t.Cleanup(func() { require.NoError(t, r.Close()) })
 	service.svcCtx.Router = r
 	return r
 }

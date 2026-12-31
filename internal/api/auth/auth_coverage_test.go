@@ -524,22 +524,22 @@ func TestLogout_BumpsTokenVersion(t *testing.T) {
 	before, err := adminModel.FindByUsername(ctx, "bumpme")
 	require.NoError(t, err)
 
-	svc.Logout(ctx, &LogoutRequest{Username: "bumpme"})
+	_, err = svc.Logout(ctx, &LogoutRequest{AdminID: before.ID})
+	require.NoError(t, err)
 
 	after, err := adminModel.FindByUsername(ctx, "bumpme")
 	require.NoError(t, err)
 	assert.Equal(t, before.TokenVersion+1, after.TokenVersion)
 
-	// Logout for a missing user: skips the bump and returns normally.
-	svc.Logout(ctx, &LogoutRequest{Username: "ghost"})
+	_, err = svc.Logout(ctx, &LogoutRequest{})
+	require.Error(t, err)
 
-	// bump write failure: only warns, no error returned (a different role name
-	// avoids the name unique conflict).
-	// Logout's signature was tightened (no failure path); this verifies it does
-	// not panic on a read-only database either.
-	createTestAdminWithRole(t, db, "bumpfail", "pw", "ops2")
 	readOnlyDB(t, db)
-	svc.Logout(ctx, &LogoutRequest{Username: "bumpfail"})
+	c, rec := newAuthTestContext("POST", "/logout", `{}`)
+	c.Set("adminID", before.ID)
+	NewHandler(svc).Logout(c)
+	assertHTTPStatus(t, rec, http.StatusInternalServerError)
+	assert.NotContains(t, rec.Body.String(), "readonly")
 }
 
 func TestCheck_PermissionServiceError(t *testing.T) {

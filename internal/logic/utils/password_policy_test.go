@@ -9,6 +9,7 @@ import (
 	"github.com/cuihairu/croupier/internal/common/errorx"
 	"github.com/cuihairu/croupier/internal/model"
 	"github.com/cuihairu/croupier/internal/platform/settings"
+	"github.com/cuihairu/croupier/internal/testdb"
 	gsqlite "github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -22,6 +23,7 @@ func initPolicySettings(t *testing.T, overrides map[string]string) {
 	dsn := "file:" + t.TempDir() + "/policy.db?_pragma=synchronous(OFF)"
 	db, err := gorm.Open(gsqlite.Open(dsn), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, model.AutoMigrate(db))
 	store := model.NewPlatformSettingModel(db)
 	settings.InitLayered(context.Background(), &settings.ConfigInput{}, store)

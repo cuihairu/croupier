@@ -9,6 +9,7 @@ import (
 	"github.com/cuihairu/croupier/internal/cache"
 	"github.com/cuihairu/croupier/internal/config"
 	"github.com/cuihairu/croupier/internal/model"
+	"github.com/cuihairu/croupier/internal/testdb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -33,9 +34,11 @@ func TestNewGameRouter_WithPrefix(t *testing.T) {
 	}}
 	db, err := openGorm("sqlite", cfg.Database.DataSource)
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 
 	r := newGameRouter(cfg, db, nil)
 	require.NotNil(t, r)
+	t.Cleanup(func() { require.NoError(t, r.Close()) })
 
 	// ARCH-006: the authorized game_envs binding is the single routing truth.
 	// Seed one so GameDB opens by the binding name (not a recomputed prefix).
@@ -46,8 +49,6 @@ func TestNewGameRouter_WithPrefix(t *testing.T) {
 	gameDB, err := r.GameDB(context.Background(), "demo", "prod")
 	require.NoError(t, err)
 	require.NotNil(t, gameDB)
-	sqlDB, _ := gameDB.DB()
-	defer func() { _ = sqlDB.Close() }()
 }
 
 // --- cache layer ---

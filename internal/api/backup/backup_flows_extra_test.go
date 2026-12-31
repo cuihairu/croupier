@@ -542,11 +542,7 @@ func TestService_Download_SuccessFlow(t *testing.T) {
 	assert.Equal(t, "nightly", payload.Filename)
 	assert.Equal(t, int64(len(content)), payload.Size)
 	require.NotNil(t, payload.Reader)
-	defer func() {
-		_ = payload.Reader.(interface {
-			Close() error
-		}).Close()
-	}()
+	defer func() { _ = payload.Reader.Close() }()
 }
 
 // AUD-COV-001 P1: file:// and absolute/out-of-bounds paths no longer read the local
@@ -609,11 +605,7 @@ func TestService_Download_RelativePath(t *testing.T) {
 
 	payload, err := env.service.Download(ctx, &BackupDownloadRequest{ID: "bkp-rel"})
 	require.NoError(t, err)
-	defer func() {
-		_ = payload.Reader.(interface {
-			Close() error
-		}).Close()
-	}()
+	defer func() { _ = payload.Reader.Close() }()
 	assert.Equal(t, int64(3), payload.Size)
 }
 
@@ -901,6 +893,36 @@ func TestHandler_Delete(t *testing.T) {
 
 	rec = doBackupRequest(t, env, http.MethodDelete, "/api/v1/backups/missing-id", "")
 	assert.Equal(t, http.StatusNotFound, rec.Code)
+}
+
+type trackedDownload struct {
+	io.Reader
+	closed bool
+}
+
+func (r *trackedDownload) Close() error {
+	r.closed = true
+	return nil
+}
+
+type trackedDownloadStore struct {
+	listOkGetFailStub
+	stream *trackedDownload
+}
+
+func (s *trackedDownloadStore) Get(context.Context, string) (io.ReadCloser, error) {
+	return s.stream, nil
+}
+
+func TestHandler_DownloadClosesStream(t *testing.T) {
+	env := setupBackupFlowEnv(t)
+	stream := &trackedDownload{Reader: strings.NewReader("payload-data")}
+	env.svcCtx.ObjectStore = &trackedDownloadStore{stream: stream}
+	createBackupRow(t, env, &model.Backup{BackupID: "bkp-stream", Location: "backups/stuck.tar"})
+	rec := doBackupRequest(t, env, http.MethodGet, "/api/v1/backups/bkp-stream/download", "")
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Equal(t, "payload-data", rec.Body.String())
+	require.True(t, stream.closed)
 }
 
 func TestHandler_Download(t *testing.T) {

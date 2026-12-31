@@ -16,6 +16,7 @@ import (
 
 	"github.com/cuihairu/croupier/core/transport"
 	"github.com/cuihairu/croupier/internal/common/errorx"
+	"github.com/cuihairu/croupier/internal/dbenum"
 	"github.com/cuihairu/croupier/internal/model"
 	"github.com/cuihairu/croupier/internal/platform/dispatch"
 	"github.com/cuihairu/croupier/internal/platform/registry"
@@ -64,6 +65,74 @@ func TestResolveDurableIdempotency_FailClosedOnSourceError(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, capability)
 	_ = db
+}
+
+type durableAdmissionCaller struct {
+	stubCaller
+	calls int
+}
+
+func (c *durableAdmissionCaller) Call(ctx context.Context, id uint32, body []byte) (uint32, []byte, error) {
+	c.calls++
+	return c.stubCaller.Call(ctx, id, body)
+}
+
+func TestInvoke_DurableAdmission(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		risk        string
+		declaration map[string]interface{}
+		deny        bool
+	}{
+		{"high missing", "high", nil, true},
+		{"danger empty", "danger", map[string]interface{}{}, true},
+		{"high blank hint", "high", map[string]interface{}{"query": "  "}, true},
+		{"contract fallback", "", nil, true},
+		{"ordinary missing", "warning", nil, false},
+		{"high declared", "high", map[string]interface{}{"query": "demo.query"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			caller := &durableAdmissionCaller{}
+			svcCtx, store := setupDurable(t, caller)
+			req := durableInvokeReq()
+			// Approval has already been granted; D3 must still run before dispatch.
+			req.Metadata = map[string]string{"approvalBypass": "approved"}
+			op := &openapi3.Operation{OperationID: req.ID}
+			op.Extensions = map[string]interface{}{"x-risk": tc.risk}
+			if tc.declaration != nil {
+				op.Extensions["x-durable-idempotency"] = tc.declaration
+			}
+			require.NoError(t, store.UpsertOpenAPI(req.ID, op))
+			if tc.risk == "" {
+				require.NoError(t, svcCtx.DB.Create(&model.FunctionContract{
+					GameID: "test-game", Env: "test-env", FunctionID: req.ID,
+					Version: "1.0.0", Enabled: true, Risk: dbenum.RiskHigh,
+				}).Error)
+			}
+			resp, err := Invoke(dispatchCtx(), svcCtx, req)
+			var count int64
+			require.NoError(t, svcCtx.DB.Model(&model.BusinessOperationCredential{}).Count(&count).Error)
+			if tc.deny {
+				assert.Zero(t, caller.calls)
+				assert.Zero(t, count)
+				var validation *errorx.ValidationError
+				require.ErrorAs(t, err, &validation)
+				assert.Equal(t, http.StatusUnprocessableEntity, validation.Code)
+				assert.Equal(t, req.ID, validation.Details["functionId"])
+				return
+			}
+			require.NoError(t, err)
+			require.NotNil(t, resp)
+			assert.Equal(t, 1, caller.calls)
+			if tc.declaration == nil {
+				assert.Empty(t, resp.OperationID)
+				assert.Zero(t, count)
+			} else {
+				assert.NotEmpty(t, resp.OperationID)
+				assert.EqualValues(t, 1, count)
+			}
+		})
+	}
 }
 
 func TestInvoke_DurableEnvelopeSucceeded(t *testing.T) {

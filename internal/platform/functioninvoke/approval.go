@@ -2,6 +2,7 @@ package functioninvoke
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"strings"
 	"time"
@@ -70,8 +71,9 @@ func CreateFunctionApproval(ctx context.Context, svcCtx *svc.ServiceContext, req
 	}
 	functionID := strings.TrimSpace(req.ID)
 
-	// Generate approval ID
-	approvalID := fmt.Sprintf("func_%s_%d", functionID, time.Now().UnixNano())
+	// Concurrent requests can share a clock tick, even on a single server.
+	// Cap the display prefix to leave room in the 255-character primary key.
+	approvalID := fmt.Sprintf("func_%.200s_%s", functionID, rand.Text())
 
 	// AUD-038: stamp the governance policy key (e.g. two_person) into the
 	// approval record's Metadata so approval processing enforces the two-person

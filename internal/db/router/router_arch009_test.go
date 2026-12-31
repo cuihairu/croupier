@@ -303,8 +303,8 @@ func TestGameDB_OpenBudgetBoundsBlockingOpen(t *testing.T) {
 	release := make(chan struct{})
 	openEntered := make(chan struct{})
 	openOnce := sync.Once{}
-	closedOnce := sync.Once{}
-	closed := make(chan *gorm.DB, 1)
+	closed := make(chan error, 1)
+	latePath := filepath.Join(t.TempDir(), "late.db")
 
 	ensure := func(_ context.Context, driver, metaDSN, dbName string) (string, error) {
 		return filepath.Join(filepath.Dir(metaDSN), dbName+".db"), nil
@@ -312,13 +312,16 @@ func TestGameDB_OpenBudgetBoundsBlockingOpen(t *testing.T) {
 	open := func(_ string, _ string) (*gorm.DB, error) {
 		openOnce.Do(func() { close(openEntered) })
 		<-release // block until the test releases the hung driver
-		db := openSQLite(t, filepath.Join(t.TempDir(), "late.db"))
-		return db, nil
+		return gorm.Open(gsqlite.Open(latePath), &gorm.Config{})
 	}
-	// ARCH-009 late-close seam: verify the late-returned handle is closed.
+	// The hook replaces the real close, so close the pool before notifying the test.
 	router.GameDBCloseLateHook = func(db *gorm.DB) error {
-		closedOnce.Do(func() { closed <- db })
-		return nil
+		pool, err := db.DB()
+		if err == nil {
+			err = pool.Close()
+		}
+		closed <- err
+		return err
 	}
 	t.Cleanup(func() { router.GameDBCloseLateHook = nil })
 
@@ -352,7 +355,8 @@ func TestGameDB_OpenBudgetBoundsBlockingOpen(t *testing.T) {
 	// Release the hung driver; the late DB must be closed, not leaked.
 	close(release)
 	select {
-	case <-closed:
+	case err := <-closed:
+		require.NoError(t, err)
 	case <-time.After(2 * time.Second):
 		t.Fatal("late-returned DB was not closed")
 	}

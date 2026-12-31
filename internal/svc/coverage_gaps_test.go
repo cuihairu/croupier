@@ -9,10 +9,9 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 	"github.com/cuihairu/croupier/internal/platform/dispatch"
 	"github.com/cuihairu/croupier/internal/platform/registry"
-	gsqlite "github.com/glebarez/sqlite"
+	"github.com/cuihairu/croupier/internal/testdb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 
 	sdkv1 "github.com/cuihairu/croupier/pkg/pb/croupier/sdk/v1"
 )
@@ -37,8 +36,7 @@ func TestSchedulerNilGuards(t *testing.T) {
 }
 
 func TestSchedulerStartStopWithDeps(t *testing.T) {
-	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/sched.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	require.NoError(t, db.AutoMigrate(&model.TaskSchedule{}, &model.TaskRun{}, &model.TaskScheduleRunLog{}))
 
 	ctx := &ServiceContext{
@@ -57,10 +55,12 @@ func TestSchedulerStartStopWithDeps(t *testing.T) {
 func TestOpenGormSQLiteVariants(t *testing.T) {
 	db, err := openGorm("sqlite", ":memory:")
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, db.Exec("SELECT 1").Error)
 
 	db2, err := openGorm("sqlite3", t.TempDir()+"/x.db")
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db2)
 	require.NoError(t, db2.Exec("SELECT 1").Error)
 
 	_, err = openGorm("oracle", "whatever")
@@ -134,8 +134,7 @@ func TestSQLiteFileDSNPragmaInjection(t *testing.T) {
 
 // 0016: function_contracts.timeout_ms column migration (idempotent + missing-table skip).
 func TestContractTimeoutMigration(t *testing.T) {
-	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m16.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	require.NoError(t, db.AutoMigrate(&model.FunctionContract{}))
 	// Simulate a legacy database: drop the column, then run the migration to re-add it
 	require.NoError(t, db.Migrator().DropColumn(&model.FunctionContract{}, "TimeoutMs"))
@@ -149,8 +148,7 @@ func TestContractTimeoutMigration(t *testing.T) {
 	require.NoError(t, addContractTimeoutColumn(context.Background(), sqlDB))
 
 	// Database missing the table (fanout replay onto a game DB without it): skip, no empty shell table
-	db2, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m16b.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db2 := openMigrationTestDB(t)
 	sqlDB2, err := db2.DB()
 	require.NoError(t, err)
 	require.NoError(t, addContractTimeoutColumn(context.Background(), sqlDB2))
@@ -161,8 +159,7 @@ func TestContractTimeoutMigration(t *testing.T) {
 // skip). When sync-selectors shipped without the legacy-database migration, production agent
 // registration upserts failed with column not exist — this test locks in that path.
 func TestContractPrevSchemaMigration(t *testing.T) {
-	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m21.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	require.NoError(t, db.AutoMigrate(&model.FunctionContract{}))
 	// Simulate a legacy database: drop the column, then run the migration to re-add it
 	require.NoError(t, db.Migrator().DropColumn(&model.FunctionContract{}, "PrevInputSchema"))
@@ -178,8 +175,7 @@ func TestContractPrevSchemaMigration(t *testing.T) {
 	require.NoError(t, addContractPrevSchemaColumns(context.Background(), sqlDB))
 
 	// Database missing the table (fanout replay onto a game DB without it): skip, no empty shell table
-	db2, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m21b.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db2 := openMigrationTestDB(t)
 	sqlDB2, err := db2.DB()
 	require.NoError(t, err)
 	require.NoError(t, addContractPrevSchemaColumns(context.Background(), sqlDB2))
@@ -189,8 +185,7 @@ func TestContractPrevSchemaMigration(t *testing.T) {
 // 0022: term_dictionary.display column migration — legacy two-column databases get the display column added and backfilled;
 // databases already in JSON column form are idempotent; databases missing the table are skipped.
 func TestTermDictionaryDisplayMigration(t *testing.T) {
-	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m22.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	// Simulate the pre-57fac95df legacy shape: old two-column table, no display column.
 	require.NoError(t, db.Exec(`CREATE TABLE term_dictionary (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -221,8 +216,7 @@ func TestTermDictionaryDisplayMigration(t *testing.T) {
 	require.NoError(t, migrateTermDictionaryDisplayColumn(context.Background(), sqlDB))
 
 	// Database missing the table: skip, no empty shell table
-	db2, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m22b.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db2 := openMigrationTestDB(t)
 	sqlDB2, err := db2.DB()
 	require.NoError(t, err)
 	require.NoError(t, migrateTermDictionaryDisplayColumn(context.Background(), sqlDB2))
@@ -253,8 +247,7 @@ func (f *fakeDispatcher) StartTaskRequest(ctx context.Context, req *sdkv1.Invoke
 // passed the baseline they no longer ran AutoMigrate, so production template create/update failed
 // with column "params" does not exist. This test locks in the column backfill path.
 func TestComponentTemplateColumnsMigration(t *testing.T) {
-	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m23.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	require.NoError(t, db.AutoMigrate(&model.ComponentTemplate{}))
 	// Simulate a legacy database: drop both columns, then run the migration to re-add them
 	require.NoError(t, db.Migrator().DropColumn(&model.ComponentTemplate{}, "Params"))
@@ -270,8 +263,7 @@ func TestComponentTemplateColumnsMigration(t *testing.T) {
 	require.NoError(t, migrateComponentTemplateColumns(context.Background(), sqlDB))
 
 	// Database missing the table (fanout replay onto a game DB without it): skip, no empty shell table
-	db2, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m23b.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db2 := openMigrationTestDB(t)
 	sqlDB2, err := db2.DB()
 	require.NoError(t, err)
 	require.NoError(t, migrateComponentTemplateColumns(context.Background(), sqlDB2))
@@ -285,8 +277,7 @@ func TestComponentTemplateColumnsMigration(t *testing.T) {
 // add columns one by one via AddColumn without touching existing constraints — a degraded
 // whole-model AutoMigrate would panic on postgres with constraint does not exist (sqlite is silent but same-rooted).
 func TestComponentTemplateColumnsMigration_LegacyTableShape(t *testing.T) {
-	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m23c.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	require.NoError(t, db.Exec(`CREATE TABLE component_templates (
 		id integer primary key autoincrement,
 		created_at datetime, updated_at datetime, deleted_at datetime,
@@ -320,8 +311,7 @@ func TestComponentTemplateColumnsMigration_LegacyTableShape(t *testing.T) {
 // on page_specs id=60 / component_templates 5 rows). This test locks in the residue-clearing
 // path for the five tables.
 func TestSoftDeleteResidueCleanupMigration(t *testing.T) {
-	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m24.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	require.NoError(t, db.AutoMigrate(
 		&model.PageSpec{}, &model.PageProposal{},
 		&model.ComponentTemplate{}, &model.OpenAPISourceBinding{}, &model.RegistrationWarningDB{},
@@ -364,8 +354,7 @@ func TestSoftDeleteResidueCleanupMigration(t *testing.T) {
 	require.NoError(t, migrateSoftDeleteResidue(context.Background(), sqlDB))
 
 	// Database without these tables (fanout replay): skip, no empty shell tables.
-	db2, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m24b.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db2 := openMigrationTestDB(t)
 	sqlDB2, err := db2.DB()
 	require.NoError(t, err)
 	require.NoError(t, migrateSoftDeleteResidue(context.Background(), sqlDB2))
@@ -375,8 +364,7 @@ func TestSoftDeleteResidueCleanupMigration(t *testing.T) {
 // TestRoleAdminSoftDeleteCleanupMigration verifies 0026: roles/admins soft-deleted residue rows
 // are physically cleared, live rows kept, dangling admin_roles links cleaned up, idempotent, missing-table skip.
 func TestRoleAdminSoftDeleteCleanupMigration(t *testing.T) {
-	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m26.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	require.NoError(t, db.AutoMigrate(&model.Role{}, &model.Admin{}, &model.AdminRole{}))
 
 	// Seed one soft-deleted residue row + one live row in roles/admins; admin_roles points at a residue role + a live role.
@@ -410,8 +398,7 @@ func TestRoleAdminSoftDeleteCleanupMigration(t *testing.T) {
 	require.NoError(t, migrateRoleAdminSoftDelete(context.Background(), sqlDB))
 
 	// Database missing the table: skip, no empty shell table.
-	db2, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m26b.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db2 := openMigrationTestDB(t)
 	sqlDB2, err := db2.DB()
 	require.NoError(t, err)
 	require.NoError(t, migrateRoleAdminSoftDelete(context.Background(), sqlDB2))
@@ -436,8 +423,7 @@ func TestRoleAdminSoftDeleteCleanupMigration_ErrorBranches(t *testing.T) {
 
 	// Table present but missing the deleted_at column (a column-pruned legacy shape) -> skip and add nothing.
 	t.Run("缺 deleted_at 列跳过", func(t *testing.T) {
-		db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m26c.db"), &gorm.Config{})
-		require.NoError(t, err)
+		db := openMigrationTestDB(t)
 		require.NoError(t, db.Exec(`CREATE TABLE roles (id integer primary key, name text)`).Error)
 		require.NoError(t, db.Exec(`CREATE TABLE admins (id integer primary key, username text)`).Error)
 		sqlDB, err := db.DB()
@@ -448,8 +434,7 @@ func TestRoleAdminSoftDeleteCleanupMigration_ErrorBranches(t *testing.T) {
 
 	// A RAISE trigger on roles blocks the DELETE -> the purge failure propagates.
 	t.Run("purge DELETE 失败", func(t *testing.T) {
-		db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m26d.db"), &gorm.Config{})
-		require.NoError(t, err)
+		db := openMigrationTestDB(t)
 		require.NoError(t, db.AutoMigrate(&model.Role{}))
 		require.NoError(t, db.Exec(`INSERT INTO roles (created_at, updated_at, deleted_at, name)
 			VALUES (datetime(), datetime(), datetime(), 'legacy')`).Error)
@@ -464,8 +449,7 @@ func TestRoleAdminSoftDeleteCleanupMigration_ErrorBranches(t *testing.T) {
 
 	// A RAISE trigger on admin_roles blocks the dangling-link cleanup DELETE (roles/admins purge succeeds as a no-op).
 	t.Run("悬挂收口 DELETE 失败", func(t *testing.T) {
-		db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m26e.db"), &gorm.Config{})
-		require.NoError(t, err)
+		db := openMigrationTestDB(t)
 		require.NoError(t, db.AutoMigrate(&model.Role{}, &model.Admin{}, &model.AdminRole{}))
 		require.NoError(t, db.Exec(`INSERT INTO roles (created_at, updated_at, name)
 			VALUES (datetime(), datetime(), 'live')`).Error)
@@ -484,8 +468,7 @@ func TestRoleAdminSoftDeleteCleanupMigration_ErrorBranches(t *testing.T) {
 // 0036: announcement_games table migration (#45 announcement<->game M2M binding). New tables are
 // created via CreateTable after a HasTable check (same pattern as 0019); idempotent: skip if present.
 func TestAnnouncementGamesTableMigration(t *testing.T) {
-	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m36.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 
@@ -500,8 +483,7 @@ func TestAnnouncementGamesTableMigration(t *testing.T) {
 // hand-written CREATE TABLE with only the old columns (no handle_*) -> AddColumn fills them in
 // one by one + existing rows backfilled to pending; idempotent; missing-table skip (fanout replay builds no shell).
 func TestAlertHandlingColumnsMigration_LegacyTableShape(t *testing.T) {
-	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m42.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	require.NoError(t, db.Exec(`CREATE TABLE alerts (
 		id integer primary key autoincrement,
 		created_at datetime, updated_at datetime, deleted_at datetime,
@@ -536,8 +518,7 @@ func TestAlertHandlingColumnsMigration_LegacyTableShape(t *testing.T) {
 
 // 0042 missing-table skip: databases without an alerts table (fanout replay) neither error nor build shells.
 func TestAlertHandlingColumnsMigration_MissingTableSkips(t *testing.T) {
-	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m42skip.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	require.NoError(t, migrateAlertHandlingColumns(context.Background(), sqlDB))
@@ -548,8 +529,7 @@ func TestAlertHandlingColumnsMigration_MissingTableSkips(t *testing.T) {
 // hand-written CREATE TABLE with only the old columns (no game_id/env) -> AddColumn fills them in one by one;
 // existing rows are not backfilled (historical alerts have no scope, honestly left empty); idempotent; missing-table skip.
 func TestAlertScopeColumnsMigration_LegacyTableShape(t *testing.T) {
-	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m43.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	require.NoError(t, db.Exec(`CREATE TABLE alerts (
 		id integer primary key autoincrement,
 		created_at datetime, updated_at datetime, deleted_at datetime,
@@ -584,8 +564,7 @@ func TestAlertScopeColumnsMigration_LegacyTableShape(t *testing.T) {
 
 // 0043 missing-table skip: databases without an alerts table (fanout replay) neither error nor build shells.
 func TestAlertScopeColumnsMigration_MissingTableSkips(t *testing.T) {
-	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m43skip.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	require.NoError(t, migrateAlertScopeColumns(context.Background(), sqlDB))

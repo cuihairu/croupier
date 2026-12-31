@@ -17,7 +17,7 @@ func DefaultBootstrapDataDir() string {
 		return filepath.Join(execDir, "configs")
 	}
 
-	if wd, err := os.Getwd(); err == nil {
+	if wd, err := osGetwd(); err == nil {
 		return filepath.Join(wd, "configs")
 	}
 
@@ -35,7 +35,7 @@ func findConfigsDir() string {
 		)
 	}
 
-	if wd, err := os.Getwd(); err == nil {
+	if wd, err := osGetwd(); err == nil {
 		candidates = append(candidates,
 			filepath.Join(wd, "configs"),
 		)
@@ -50,8 +50,11 @@ func findConfigsDir() string {
 	return ""
 }
 
-// osExecutable is an alias of os.Executable to allow test injection.
-var osExecutable = os.Executable
+// Both lookups can fail independently, including on systems that lock the cwd.
+var (
+	osExecutable = os.Executable
+	osGetwd      = os.Getwd
+)
 
 func executableDir() (string, error) {
 	exe, err := osExecutable()

@@ -79,7 +79,8 @@ func TestTryRemoteDownload(t *testing.T) {
 	_, ok = service.tryRemoteDownload("file:///tmp/backup.zip")
 	assert.False(t, ok)
 
-	// Relative path
-	_, ok = service.tryRemoteDownload("backup.zip")
-	assert.False(t, ok)
+	for _, location := range []string{`C:\backups\archive.sql`, "D:/backups/archive.sql", "https:archive.sql", "backup.zip"} {
+		_, ok = service.tryRemoteDownload(location)
+		assert.False(t, ok, location)
+	}
 }

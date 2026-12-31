@@ -11,16 +11,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 
 	reg "github.com/cuihairu/croupier/internal/platform/registry"
 )
 
 func TestAgentMetricsHourlyAgentIDSizeMigration_AlreadyConvergedIdempotent(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m63.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	require.NoError(t, db.AutoMigrate(&reg.AgentMetricsHourly{}))
 	// Replicate the existing shape that already ran 0061: table present with the unique index in place.
 	require.True(t, db.Migrator().HasIndex(&reg.AgentMetricsHourly{}, "uidx_agent_hour"))
@@ -43,8 +40,7 @@ func TestAgentMetricsHourlyAgentIDSizeMigration_AlreadyConvergedIdempotent(t *te
 }
 
 func TestAgentMetricsHourlyAgentIDSizeMigration_CollapsesDuplicates(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m63dup.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	require.NoError(t, db.AutoMigrate(&reg.AgentMetricsHourly{}))
 	// Drop the unique index to replicate the legacy shape (created by 0051 + pre-0061 form) so duplicates can be inserted.
 	if db.Migrator().HasIndex(&reg.AgentMetricsHourly{}, "uidx_agent_hour") {
@@ -71,8 +67,7 @@ func TestAgentMetricsHourlyAgentIDSizeMigration_CollapsesDuplicates(t *testing.T
 }
 
 func TestAgentMetricsHourlyAgentIDSizeMigration_MissingTableSkips(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m63skip.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	require.NoError(t, migrateAgentMetricsHourlyAgentIDSize(context.Background(), sqlDB))
@@ -82,8 +77,7 @@ func TestAgentMetricsHourlyAgentIDSizeMigration_MissingTableSkips(t *testing.T) 
 // existing agent_id values over 64 bytes make the narrowing ALTER fail and block startup. The migration must not
 // fail because of legacy overlong rows, and those rows must be preserved (no new ones are added once the registration entry point enforces the limit).
 func TestAgentMetricsHourlyAgentIDSizeMigration_OverlongExistingRowsSurvive(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m63long.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	require.NoError(t, db.AutoMigrate(&reg.AgentMetricsHourly{}))
 
 	hour := time.Now().UTC().Truncate(time.Hour)
@@ -106,8 +100,7 @@ func TestAgentMetricsHourlyAgentIDSizeMigration_OverlongExistingRowsSurvive(t *t
 // constraint, and concurrent writes can produce duplicates. The fix puts the whole convergence in one transaction: any step failing rolls everything back,
 // leaving the original index and data unchanged.
 func TestAgentMetricsHourlyAgentIDSizeMigration_CrashAfterDedupeRollsBack(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m63crash.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	require.NoError(t, db.AutoMigrate(&reg.AgentMetricsHourly{}))
 	// Replicate the legacy shape: drop the unique index, install the old non-unique index, and insert duplicate rows.
 	if db.Migrator().HasIndex(&reg.AgentMetricsHourly{}, "uidx_agent_hour") {
@@ -146,8 +139,7 @@ func TestAgentMetricsHourlyAgentIDSizeMigration_CrashAfterDedupeRollsBack(t *tes
 // (agent_id, hour_start) is covered by an index; if unique-index creation fails, the old index remains.
 // This test uses SQLite to verify the final converged shape: idx_agent_hour dropped, uidx_agent_hour present.
 func TestAgentMetricsHourlyAgentIDSizeMigration_IndexOrderRemovesLegacyOnlyAfterUniqueExists(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m63order.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	require.NoError(t, db.AutoMigrate(&reg.AgentMetricsHourly{}))
 
 	// Replicate the legacy shape: drop the unique index and install the old non-unique index.

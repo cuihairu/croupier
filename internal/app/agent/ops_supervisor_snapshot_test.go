@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -71,7 +72,11 @@ func TestEnsureProcessSnapshotDir(t *testing.T) {
 	st, err := os.Stat(dir)
 	require.NoError(t, err)
 	require.True(t, st.IsDir())
-	assert.Equal(t, os.FileMode(0o700), st.Mode().Perm())
+	want := os.FileMode(0o700)
+	if runtime.GOOS == "windows" {
+		want = 0o777 // Windows synthesizes full permissions for writable directories.
+	}
+	assert.Equal(t, want, st.Mode().Perm())
 	// Idempotent: creating it again returns the same path.
 	assert.Equal(t, dir, ensureProcessSnapshotDir(base, "game"))
 	// If base is a file, return an empty string on failure (does not block startup).
@@ -183,7 +188,7 @@ func TestEmitSnapshotHintOnce(t *testing.T) {
 	readCorePattern = func() string { return "core" }
 	t.Cleanup(func() { readCorePattern = orig })
 
-	s := NewOpsServer(&OpsConfig{
+	s := newTestOpsServer(t, &OpsConfig{
 		Enabled:       true,
 		AllowRestart:  true,
 		SupervisorLog: SupervisorLogConfig{Dir: t.TempDir()},
@@ -198,7 +203,7 @@ func TestEmitSnapshotHintOnce(t *testing.T) {
 	assert.Equal(t, snapshotEventHint, evs[0].Event)
 
 	// No process with a snapshot profile -> no hint emitted.
-	s2 := NewOpsServer(&OpsConfig{
+	s2 := newTestOpsServer(t, &OpsConfig{
 		Enabled:       true,
 		AllowRestart:  true,
 		SupervisorLog: SupervisorLogConfig{Dir: t.TempDir()},

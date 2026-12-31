@@ -73,7 +73,7 @@ func validateExecBoundary(req *opsv1.ExecuteCommandRequest) error {
 		if !filepath.IsAbs(req.WorkingDir) {
 			return fmt.Errorf("exec working dir must be absolute")
 		}
-		for _, seg := range strings.Split(req.WorkingDir, string(os.PathSeparator)) {
+		for _, seg := range strings.Split(filepath.ToSlash(req.WorkingDir), "/") {
 			if seg == ".." {
 				return fmt.Errorf("exec working dir must not contain '..'")
 			}

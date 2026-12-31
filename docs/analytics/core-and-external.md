@@ -4,7 +4,7 @@ title: Shared core metrics and external professional analytics
 
 # Shared core metrics and external professional analytics
 
-Date: 2026-10-29. The user set the product boundary: **Croupier provides reusable core game-operations metrics; professional analytics integrates external systems**. The metric list below is target scope pending DATA-001 definitions. This review changes documentation/TODO only, implements no new analytics capability and selects no external vendor.
+This is the 2026-10-29 review, not a current deployment inventory. The [metric contract](./index.md) supersedes its original data gaps. DATA-010/011 selected Apache Superset on 2026-12-15. The integration contract below is a prerequisite, not an installed adapter.
 
 ## Existing assets versus an accepted product
 
@@ -44,7 +44,7 @@ Items 1/3 above were source-based conclusions checked against upstream engine se
 
 ## External professional analytics — target design
 
-Complex self-service querying/drill-down, advanced funnels/paths, ad attribution/ROI, predictive LTV, professional segmentation and large-scale modeling belong to external professional analytics. Existing behavior/level pages remain available with honest limitations; this review does not delete them. No vendor or vendor authorization scheme has been selected; DATA-010 registers the investigation.
+Complex self-service querying/drill-down, advanced funnels/paths, ad attribution/ROI, predictive LTV, professional segmentation and large-scale modeling belong to external professional analytics. Existing behavior/level pages remain available with honest limitations; this review does not delete them. The October review predates the December Superset decision.
 
 Croupier should reuse its extension foundations for:
 
@@ -53,7 +53,18 @@ Croupier should reuse its extension foundations for:
 - External identity/short-lived credentials, authorization mapping, auditing, revocation/disable and degradation. Enforce scope server-side or through restricted datasets; browser filters are not isolation, and warehouse credentials must not reach browsers.
 - Failure isolation: an external analytics outage must not block core operations or built-in metrics. A dashboard result does not authorize a game write.
 
-Read-only datasets, export, APIs or controlled embedding depend on the selected product's actual capabilities and require official checks and a reviewed contract. A reserved interface or link button is not integration acceptance. No new analytics control service is introduced.
+The Superset reader contract below supersedes the original options. A link alone does not establish integration acceptance.
+
+## Superset reader contract v1 (DATA-012 prerequisite)
+
+The first adapter is a read-only warehouse reader. No event replication, browser SQL, arbitrary URLs, write callbacks or grant of game-operation rights. These are acceptance requirements, not runtime claims.
+
+1. Bind one enabled extension installation to a trusted HTTPS origin, a report ID, a dataset version and an explicit `(gameId, env)` mapping. Resolve the caller and authorized scope on the server for every connection check and report launch. Reject missing or mismatched mappings; never default to a global dataset. Bind Superset identity and row policies independently of URL filters. Disable public sharing; an old deep link must not preserve revoked access.
+2. Give the Superset service account SELECT only on approved, scope-restricted views. No direct base-table, player, raw event or credential access. Credentials stay in the protected connection store, never in a link, browser response or audit log. Use an authenticated deep link with Superset's own login, not a bearer token in the URL. Only allow configured report IDs on the bound origin.
+3. Mirror the core queries in `internal/api/analytics/core_metrics.go`: read latest snapshots with `FINAL`, filter both `game_id` and `env` before aggregation, and apply a bounded half-open time window. `daily_users` maps `d`, `timezone`, `dau`, `new_users` to business date, zone, DAU and new users. `minute_online` maps `m`, `online` to UTC minute and approximate online users. `daily_revenue` maps `d`, `currency`, `revenue_cents`, `refunds_cents` to date, currency and integer monetary amounts. Keep currencies separate. Never turn missing data into zero. Reject schema mismatches rather than falling back to another source.
+4. Audit actor, scope, installation, report, dataset version, time range, outcome and trace ID. Bound connection checks by a timeout; distinguish disabled, denied, unavailable and stale data. Fail only the external entry, never block core queries or execution. Before enabling, verify two scopes, direct report access, identity revocation, disabled extensions, expired credentials, timeout and outage. Repeated reads must not create exports or side effects.
+
+**Known boundaries:** no live Superset instance, restricted views, identity mapping, extension adapter or isolation acceptance is established by this document. Retention remains relational and is not part of this ClickHouse projection.
 
 ## Delivery and acceptance
 

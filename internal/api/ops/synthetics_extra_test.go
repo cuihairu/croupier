@@ -13,6 +13,7 @@ import (
 
 	"github.com/cuihairu/croupier/internal/model"
 	"github.com/cuihairu/croupier/internal/svc"
+	"github.com/cuihairu/croupier/internal/testdb"
 	opsv1 "github.com/cuihairu/croupier/pkg/pb/croupier/ops/v1"
 	"github.com/gin-gonic/gin"
 	gsqlite "github.com/glebarez/sqlite"
@@ -48,6 +49,7 @@ func TestSyntheticsResultsDBError(t *testing.T) {
 func TestSyntheticsResultsWindowSnapshot(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/syn.db"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, db.AutoMigrate(&model.ProbeEvent{}))
 
 	// Window event: the execution-time category snapshot lives only inside

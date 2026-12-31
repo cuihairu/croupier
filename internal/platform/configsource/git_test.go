@@ -2,7 +2,8 @@ package configsource
 
 import (
 	"context"
-	"fmt"
+	"encoding/json"
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
@@ -50,9 +51,28 @@ func newGitFixture(t *testing.T) string {
 	return dir
 }
 
+// gitFixtureConfig encodes a local file URL, including the slash before
+// a Windows drive letter (file:///C:/...), independently of JSON escaping.
+func gitFixtureConfig(t *testing.T, dir string, cfg map[string]string) string {
+	t.Helper()
+	if cfg == nil {
+		cfg = make(map[string]string)
+	}
+	path := filepath.ToSlash(dir)
+	if filepath.VolumeName(dir) != "" {
+		path = "/" + path
+	}
+	cfg["repoUrl"] = (&url.URL{Scheme: "file", Path: path}).String()
+	data, err := json.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
 func TestGitSource_ListRead(t *testing.T) {
 	dir := newGitFixture(t)
-	src, err := New(testBinding("git", fmt.Sprintf(`{"repoUrl":"file://%s"}`, dir)))
+	src, err := New(testBinding("git", gitFixtureConfig(t, dir, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

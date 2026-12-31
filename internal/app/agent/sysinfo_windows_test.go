@@ -3,8 +3,11 @@
 package agent
 
 import (
+	"errors"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 // checkServiceManagerAccess tests if we can access the service manager.
@@ -246,15 +249,21 @@ func TestGetServiceStatus(t *testing.T) {
 	t.Logf("GetServiceStatus(EventLog): %+v", status)
 }
 
-// TestListCronJobs tests that cron jobs return an error on Windows.
 func TestListCronJobs(t *testing.T) {
-	_, err := ListCronJobs()
-	if err == nil {
-		t.Error("expected error for ListCronJobs on Windows, got nil")
-	}
-	if !strings.Contains(err.Error(), "not available") {
-		t.Errorf("expected 'not available' error, got: %v", err)
-	}
+	orig := schtasksQuery
+	t.Cleanup(func() { schtasksQuery = orig })
+	schtasksQuery = func() ([]byte, error) { return []byte(schtasksCSVEnglish), nil }
+	jobs, err := ListCronJobs()
+	require.NoError(t, err)
+	require.Len(t, jobs, 3)
+	require.Equal(t, `\MyApp\NightlyBackup`, jobs[0].SourceFile)
+	require.False(t, jobs[2].Enabled)
+
+	queryErr := errors.New("schtasks unavailable")
+	schtasksQuery = func() ([]byte, error) { return nil, queryErr }
+	jobs, err = ListCronJobs()
+	require.ErrorIs(t, err, queryErr)
+	require.Nil(t, jobs)
 }
 
 // TestServiceInfoFields verifies ServiceInfo struct fields.

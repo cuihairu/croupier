@@ -53,8 +53,6 @@ func TestOpsServerMonitorProcess_DefaultRestartDelayV9(t *testing.T) {
 			"boom": {Command: "false", AutoRestart: true}, // RestartDelay zero value -> default 5s
 		},
 	}, "a", "v", nil)
-	// Note: s.Stop() is not called (Stop has the Lock/RUnlock mismatch production
-	// bug; same handling as the existing TestOpsServer_StartStopManagedProcesses).
 
 	_, err := s.StartProcess(context.Background(), &opsv1.StartProcessRequest{ProcessName: "boom"})
 	require.NoError(t, err)
@@ -102,10 +100,6 @@ func TestOpsServerStart_SkipsNonAutoRestartV9(t *testing.T) {
 	assert.True(t, names["sleeper"])
 	assert.False(t, names["oneshot"])
 
-	// Stop stops all managed processes and sets them to STOPPED.
-	// Note: s.Stop() is not called (it internally has the Lock/RUnlock mismatch
-	// production bug); the StopProcess API is used instead to verify stop
-	// semantics.
 	_, err = s.StopProcess(context.Background(), &opsv1.StopProcessRequest{ProcessName: "sleeper"})
 	require.NoError(t, err)
 
@@ -128,8 +122,9 @@ LOAD   = Reflects whether the unit definition was properly loaded.
 2 loaded units listed.`
 
 func TestOpsServerListServicesJSON_WithRunnerV9(t *testing.T) {
-	orig := systemdRunner
-	t.Cleanup(func() { systemdRunner = orig })
+	orig, origList, origStatus := systemdRunner, listServices, getServiceStatus
+	t.Cleanup(func() { systemdRunner, listServices, getServiceStatus = orig, origList, origStatus })
+	listServices, getServiceStatus = listSystemdServices, getSystemdServiceStatus
 	systemdRunner = func(args ...string) ([]byte, error) {
 		if len(args) > 0 && args[0] == "list-units" {
 			return []byte(systemdListSampleV9), nil
@@ -145,8 +140,9 @@ func TestOpsServerListServicesJSON_WithRunnerV9(t *testing.T) {
 }
 
 func TestOpsServerServiceStatusErrors_WithRunnerV9(t *testing.T) {
-	orig := systemdRunner
-	t.Cleanup(func() { systemdRunner = orig })
+	orig, origList, origStatus := systemdRunner, listServices, getServiceStatus
+	t.Cleanup(func() { systemdRunner, listServices, getServiceStatus = orig, origList, origStatus })
+	listServices, getServiceStatus = listSystemdServices, getSystemdServiceStatus
 	systemdRunner = func(args ...string) ([]byte, error) {
 		return nil, errors.New("systemctl unavailable")
 	}

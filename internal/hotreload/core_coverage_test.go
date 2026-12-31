@@ -53,7 +53,7 @@ func TestReloadFile_BackupCreatedAndNoHandler(t *testing.T) {
 	// backupFile writes to ./backups/hotreload relative to CWD; chdir into a
 	// temp dir so the test never pollutes the repository.
 	dir := t.TempDir()
-	restore := chdir(t, dir)
+	t.Chdir(dir)
 
 	cfg := DefaultConfig()
 	cfg.BackupEnabled = true
@@ -74,7 +74,6 @@ func TestReloadFile_BackupCreatedAndNoHandler(t *testing.T) {
 	content, err := os.ReadFile(filepath.Join(backupDir, entries[0].Name()))
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"v":1}`, string(content))
-	_ = restore
 }
 
 func TestCallHandlers_Branches(t *testing.T) {
@@ -344,15 +343,6 @@ func TestGenerateVersion_Format(t *testing.T) {
 	hr := newTestReloader(t, nil)
 	v := hr.generateVersion("/x/a.json", make([]byte, 7))
 	assert.Regexp(t, `^\d{14}_7$`, v)
-}
-
-// chdir switches the test working directory and registers cleanup.
-func chdir(t *testing.T, dir string) func() {
-	t.Helper()
-	old, err := os.Getwd()
-	require.NoError(t, err)
-	require.NoError(t, os.Chdir(dir))
-	return func() { _ = os.Chdir(old) }
 }
 
 func jsonEncode(w http.ResponseWriter, v interface{}) error {

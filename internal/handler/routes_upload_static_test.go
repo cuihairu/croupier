@@ -1,8 +1,7 @@
 package handler
 
 // Coverage inspection round 14 (wt-api): closing 5 remaining gaps in routes.go registerUploadStaticRoute:
-// LocalAvatarDir resolution failure arm (relative baseDir + Getwd failure, constructed by chdir into
-// a deleted directory; no parallel tests in this package, sequential execution safe), os.MkdirAll
+// LocalAvatarDir resolution failure arm (reject the working directory), os.MkdirAll
 // failure arm (avatars path occupied by a same-named file), successful mount path (route registration + directory
 // auto-creation). The file-driver/empty-baseDir guard arms are covered by existing tests.
 
@@ -53,15 +52,8 @@ func TestRegisterUploadStaticRoute_Paths(t *testing.T) {
 	registerUploadStaticRoute(r2, uploadStaticCtx("file", base2))
 	assert.Zero(t, avatarRouteCount(r2))
 
-	// LocalAvatarDir failure arm: a relative baseDir needs Getwd to resolve an absolute path;
-	// chdir into a deleted directory makes os.Getwd fail (no parallel tests in this package, cwd restoration is safe)
-	oldWd, err := os.Getwd()
-	require.NoError(t, err)
-	dead := t.TempDir()
-	require.NoError(t, os.Chdir(dead))
-	require.NoError(t, os.RemoveAll(dead))
+	// LocalAvatarDir rejects the working directory on all platforms.
 	r3 := gin.New()
-	registerUploadStaticRoute(r3, uploadStaticCtx("file", "uploads"))
+	registerUploadStaticRoute(r3, uploadStaticCtx("file", "."))
 	assert.Zero(t, avatarRouteCount(r3), "目录解析失败不挂载")
-	require.NoError(t, os.Chdir(oldWd))
 }

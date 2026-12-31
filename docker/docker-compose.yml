@@ -89,7 +89,7 @@ services:
       dockerfile: docker/Dockerfile.server
       args:
         GO_IMAGE: ${GO_IMAGE:-golang:1.27.5}
-        RUNTIME_IMAGE: ${RUNTIME_IMAGE:-gcr.io/distroless/static:nonroot}
+        RUNTIME_IMAGE: ${SERVER_RUNTIME_IMAGE:-gcr.io/distroless/base-debian12:nonroot}
         # Optional: include sqlite support by setting BUILD_TAGS to "pg sqlite"
         BUILD_TAGS: ${SERVER_BUILD_TAGS:-"pg ip2location"}
     volumes:

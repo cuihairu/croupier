@@ -219,6 +219,8 @@ import (
 //               pattern + idx_backup_scope composite index; missing tables
 //               are skipped; three empty columns on legacy rows =
 //               platform-level backup, matching current behavior)
+//   0061 (Go)   deduplicate agent_metrics_hourly and replace idx_agent_hour
+//               with unique uidx_agent_hour on (agent_id, hour_start)
 //   0062 (Go)   runbooks + runbook_runs tables (OPS-009 ops runbook:
 //               parameterized step sequences referencing the OPS-004 deploy
 //               and OPS-006 batch capabilities; new tables via CreateTable,
@@ -265,6 +267,8 @@ import (
 //               (GAME-009 D4 automatic-retry parameter snapshot; add-column
 //               0025 pattern; missing tables are skipped; NULL on legacy rows
 //               = no snapshot, no automatic retry)
+//   0071 (Go)   retention_cohorts.window_states/timezone/computed_at
+//               (DATA-005: distinguish immature windows from computed zeros)
 //   0072 (Go)   games.support_secret/support_secret_previous/
 //               support_secret_version (AUD-041 player-support token registry:
 //               write-only per-game HS256 secret + previous-version rotation

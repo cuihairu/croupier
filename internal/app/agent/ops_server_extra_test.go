@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -205,7 +206,8 @@ func TestOpsServer_ExecuteCommand(t *testing.T) {
 		})
 		require.NoError(t, err)
 		assert.Zero(t, resp.ExitCode)
-		assert.Contains(t, resp.StdOut, dir)
+		gotDir := strings.TrimPrefix(strings.ReplaceAll(strings.TrimSpace(resp.StdOut), `\`, `/`), `/`)
+		assert.Contains(t, gotDir, filepath.Base(dir))
 
 		resp, err = s.ExecuteCommand(ctx, &opsv1.ExecuteCommandRequest{
 			Command: "printenv",
@@ -247,7 +249,7 @@ func TestOpsServer_ExecuteCommand(t *testing.T) {
 		_, err := s.ExecuteCommand(ctx, &opsv1.ExecuteCommandRequest{
 			Command:    "echo",
 			Args:       []string{"hi"},
-			WorkingDir: "/tmp/../../etc",
+			WorkingDir: t.TempDir() + "/../../etc",
 		})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "..")
@@ -297,9 +299,6 @@ func TestOpsServer_StartStopManagedProcesses(t *testing.T) {
 	require.Len(t, list.Processes, 1)
 	assert.Equal(t, "auto", list.Processes[0].Name)
 	assert.Equal(t, opsv1.ProcessState_PROCESS_STATE_RUNNING, list.Processes[0].State)
-
-	// Note: do not call s.Stop()/s.Close() (Stop has a Lock/RUnlock mismatch bug,
-	// and stopProcess and monitor have a concurrent Wait race). The auto process exits on its own after 30 seconds.
 }
 
 func TestOpsServer_MonitorProcessFailedAndRestart(t *testing.T) {

@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/cuihairu/croupier/internal/testdb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/sqlite"
@@ -38,6 +39,7 @@ func TestListAllCronJobs_NilNodeModelErrors(t *testing.T) {
 func TestListAllCronJobs_NodeListError(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/node-bare.db"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	// Deliberately skipping AutoMigrate: the nodes table does not exist.
 	svcUnderTest := NewService(&svc.ServiceContext{DB: db, NodeModel: model.NewNodeModel(db)})
 

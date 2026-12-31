@@ -10,6 +10,7 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 	"github.com/cuihairu/croupier/internal/platform/gameops"
 	"github.com/cuihairu/croupier/internal/platform/registry"
+	"github.com/cuihairu/croupier/internal/policy"
 	"github.com/cuihairu/croupier/internal/svc"
 )
 
@@ -25,7 +26,7 @@ type DurableIdempotency struct {
 }
 
 func (d *DurableIdempotency) declared() bool {
-	return d.Query != "" || d.Cancel != "" || d.Undo != ""
+	return strings.TrimSpace(d.Query) != "" || strings.TrimSpace(d.Cancel) != "" || strings.TrimSpace(d.Undo) != ""
 }
 
 // resolveDurableIdempotency reads the idempotency capability declaration from the
@@ -103,23 +104,20 @@ func beginDurableOperation(ctx context.Context, svcCtx *svc.ServiceContext, req 
 	if err != nil {
 		return nil, err
 	}
-	if capability == nil {
-		return nil, nil
-	}
-
-	// D3 admission: high-risk business functions must declare the durable idempotency
-	// capability. The risk level uses the same source as the governance chain
-	// (resolvePolicyRisk); resolution failures propagate upward fail-closed.
-	riskLevel, err := resolvePolicyRisk(ctx, svcCtx, req.ID, req.GameID, req.Env)
+	// Approved continuations and page snapshots can skip policy approval, not D3.
+	// Resolve risk before taking the ordinary non-durable path; fail closed on errors.
+	risk, err := resolvePolicyRisk(ctx, svcCtx, req.ID, req.GameID, req.Env)
 	if err != nil {
 		return nil, err
 	}
-	risk := string(riskLevel)
-	if (risk == "high" || risk == "danger") && !capability.declared() {
-		return nil, errorx.NewValidationErrorWithDetails(
-			"高危函数必须声明 x-durable-idempotency 能力（GAME-009 D3）",
-			map[string]string{"functionId": strings.TrimSpace(req.ID)},
-		)
+	if capability == nil {
+		if risk == policy.RiskHigh || risk == policy.RiskDanger {
+			return nil, errorx.NewValidationErrorWithDetails(
+				"高危函数必须声明 x-durable-idempotency 能力（GAME-009 D3）",
+				map[string]string{"functionId": strings.TrimSpace(req.ID)},
+			)
+		}
+		return nil, nil
 	}
 
 	if strings.EqualFold(strings.TrimSpace(req.Route), "broadcast") {

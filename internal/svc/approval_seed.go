@@ -2,6 +2,7 @@ package svc
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"log/slog"
 	"sort"
@@ -17,14 +18,13 @@ import (
 // demos.
 //
 // Record shapes match the real write paths:
-//   - pending records align with createFunctionApproval (func_<id>_<nanots>, Route=lb,
+//   - pending records align with createFunctionApproval (func_<id>_<suffix>, Route=lb,
 //     Payload is the invocation argument JSON);
-//   - reviewed records align with MemStore.Approve/Reject (Approver + ReviewedAt + Reason).
+//   - reviewed records align with Approve/Reject (Approver + ReviewedAt + Reason).
 //
 // Pending requesters deliberately differ from the demo account (admin) so that admin can
-// review directly after login (the self_approval rule blocks self-review). MemStore is not
-// persisted and is rebuilt on each start, so seeding is naturally idempotent and needs no
-// deduplication logic.
+// review directly after login (the self_approval rule blocks self-review). Stable fixture
+// IDs prevent duplicate records after restarting a development server with SQLStore.
 
 const demoApprovalSeedGameID = "default"
 
@@ -132,7 +132,7 @@ var demoApprovalFixtures = []demoApprovalFixture{
 	},
 }
 
-// seedDemoApprovals writes demo records into the in-memory approval store in dev mode
+// seedDemoApprovals writes demo records into the configured approval store in dev mode
 // (4 approved + 2 rejected + 2 pending per scope, with approvers admin/reviewer01/reviewer02).
 // Call after seedBootstrapGames so real usable scopes can be read from game_envs bindings.
 func seedDemoApprovals(ctx *ServiceContext) {
@@ -206,22 +206,27 @@ func demoApprovalScopes(bindings []model.GameEnvBinding) []GameScope {
 }
 
 // seedDemoApprovalsInto writes demo records for the given scopes and returns the number
-// successfully created. scopeIdx slightly shifts creation times so IDs (which embed a
-// nanosecond timestamp) do not collide across scopes.
+// successfully created. The identity is stable per scope and fixture, independent of
+// wall-clock resolution and the order of scopes in the input.
 func seedDemoApprovalsInto(store approvals.Store, scopes []GameScope, now time.Time) int {
 	if store == nil || len(scopes) == 0 {
 		return 0
 	}
 	created := 0
-	for scopeIdx, scope := range scopes {
+	for _, scope := range scopes {
 		for _, f := range demoApprovalFixtures {
-			createdAt := now.Add(-f.age).Add(time.Duration(scopeIdx) * time.Microsecond)
+			createdAt := now.Add(-f.age)
+			key := fmt.Sprintf("%q", []string{scope.GameID, scope.Env, f.functionID, f.state, f.approver})
+			id := fmt.Sprintf("func_%s_seed_%x", f.functionID, sha256.Sum256([]byte(key)))
+			if existing, err := store.Get(id); err == nil && existing != nil {
+				continue
+			}
 			metadata := map[string]string{"source": "console"}
 			for k, v := range f.metadata {
 				metadata[k] = v
 			}
 			record := &approvals.Approval{
-				ID:             fmt.Sprintf("func_%s_%d", f.functionID, createdAt.UnixNano()),
+				ID:             id,
 				State:          f.state,
 				FunctionID:     f.functionID,
 				GameID:         scope.GameID,

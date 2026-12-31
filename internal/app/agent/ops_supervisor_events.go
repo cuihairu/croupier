@@ -49,11 +49,13 @@ const supervisorEventRingSize = 500
 // ring for incremental report piggyback plus a rotating file mirror that is
 // the full-truth log (survives agent restarts within retention).
 type supervisorEventLog struct {
-	mu     sync.Mutex
-	seq    int64
-	ring   []*opsv1.SupervisorEvent
-	writer *lumberjack.Logger
-	marsh  protojson.MarshalOptions
+	mu       sync.Mutex
+	seq      int64
+	ring     []*opsv1.SupervisorEvent
+	writer   *lumberjack.Logger
+	writerMu sync.Mutex
+	closed   bool
+	marsh    protojson.MarshalOptions
 }
 
 // newSupervisorEventLog builds the event log. The rotating file defaults to
@@ -88,6 +90,20 @@ func newSupervisorEventLog(cfg SupervisorLogConfig) *supervisorEventLog {
 	}
 }
 
+// close serializes with the file mirror so a late monitor event cannot reopen
+// a stopped server's log. The ring and ReadTail remain available after Stop.
+func (l *supervisorEventLog) close() {
+	if l == nil {
+		return
+	}
+	l.writerMu.Lock()
+	defer l.writerMu.Unlock()
+	l.closed = true
+	if l.writer != nil {
+		_ = l.writer.Close()
+	}
+}
+
 // emit assigns seq/ts, appends to the ring and mirrors one JSON line to the
 // rotating file. File write errors are swallowed: the ring (and the panel)
 // stays authoritative for the live view, the file is best-effort on disk.
@@ -102,12 +118,13 @@ func (l *supervisorEventLog) emit(ev *opsv1.SupervisorEvent) *opsv1.SupervisorEv
 	if len(l.ring) > supervisorEventRingSize {
 		l.ring = l.ring[len(l.ring)-supervisorEventRingSize:]
 	}
-	w := l.writer
 	l.mu.Unlock()
 
-	if w != nil {
+	l.writerMu.Lock()
+	defer l.writerMu.Unlock()
+	if l.writer != nil && !l.closed {
 		if line, err := l.marsh.Marshal(ev); err == nil {
-			_, _ = w.Write(append(line, '\n'))
+			_, _ = l.writer.Write(append(line, '\n'))
 		}
 	}
 	return ev

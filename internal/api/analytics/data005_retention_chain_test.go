@@ -48,7 +48,9 @@ func TestDATA005_RetentionResponseExposesWindowStates(t *testing.T) {
 	}
 	require.NoError(t, svcCtx.RetentionModel.UpsertCohort(ctx, &row))
 
-	resp, err := retention(ctx, svcCtx, &RetentionRequest{GameId: "g", Env: "prod"})
+	resp, err := retention(ctx, svcCtx, &RetentionRequest{
+		GameId: "g", Env: "prod", StartDate: "2026-12-01", EndDate: "2026-12-10",
+	})
 	require.NoError(t, err)
 	require.Len(t, resp.Cohorts, 1)
 

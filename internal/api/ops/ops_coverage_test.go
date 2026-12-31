@@ -15,6 +15,7 @@ import (
 	"github.com/cuihairu/croupier/internal/platform/objstore"
 	"github.com/cuihairu/croupier/internal/platform/registry"
 	"github.com/cuihairu/croupier/internal/svc"
+	"github.com/cuihairu/croupier/internal/testdb"
 	"github.com/gin-gonic/gin"
 	gsqlite "github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
@@ -238,11 +239,13 @@ func TestBackupServiceCreateScoped_Executes(t *testing.T) {
 	// would see an empty database).
 	db, err := gorm.Open(gsqlite.Open(filepath.Join(t.TempDir(), "meta.db")), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, db.AutoMigrate(&model.Backup{}, &model.DBSource{}))
 
 	srcPath := filepath.Join(t.TempDir(), "src.db")
 	srcDB, err := gorm.Open(gsqlite.Open(srcPath), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, srcDB)
 	require.NoError(t, srcDB.Exec("CREATE TABLE t (id integer)").Error)
 	require.NoError(t, srcDB.Exec("INSERT INTO t VALUES (1)").Error)
 
@@ -2023,6 +2026,7 @@ func TestBackupServiceVerify_Matched(t *testing.T) {
 
 	db, err := gorm.Open(gsqlite.Open(filepath.Join(t.TempDir(), "meta.db")), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, db.AutoMigrate(&model.Backup{}))
 
 	ctx := context.Background()
@@ -2051,6 +2055,7 @@ func TestBackupServiceVerify_Mismatch(t *testing.T) {
 
 	db, err := gorm.Open(gsqlite.Open(filepath.Join(t.TempDir(), "meta.db")), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, db.AutoMigrate(&model.Backup{}))
 
 	ctx := context.Background()
@@ -2094,6 +2099,7 @@ func TestBackupServiceVerify_Errors(t *testing.T) {
 	t.Run("missing record", func(t *testing.T) {
 		db, err := gorm.Open(gsqlite.Open(filepath.Join(t.TempDir(), "meta.db")), &gorm.Config{})
 		require.NoError(t, err)
+		testdb.CloseOnCleanup(t, db)
 		require.NoError(t, db.AutoMigrate(&model.Backup{}))
 		store, err := objstore.OpenFile(context.Background(), objstore.Config{BaseDir: t.TempDir()})
 		require.NoError(t, err)
@@ -2104,6 +2110,7 @@ func TestBackupServiceVerify_Errors(t *testing.T) {
 	t.Run("no location", func(t *testing.T) {
 		db, err := gorm.Open(gsqlite.Open(filepath.Join(t.TempDir(), "meta.db")), &gorm.Config{})
 		require.NoError(t, err)
+		testdb.CloseOnCleanup(t, db)
 		require.NoError(t, db.AutoMigrate(&model.Backup{}))
 		require.NoError(t, db.Create(&model.Backup{BackupID: "nloc", Name: "v", Type: "full", Status: "succeeded"}).Error)
 		store, err := objstore.OpenFile(context.Background(), objstore.Config{BaseDir: t.TempDir()})

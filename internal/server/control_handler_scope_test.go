@@ -8,6 +8,7 @@ import (
 
 	cluster2 "github.com/cuihairu/croupier/internal/cluster"
 	"github.com/cuihairu/croupier/internal/platform/registry"
+	"github.com/cuihairu/croupier/internal/testdb"
 	agentv1 "github.com/cuihairu/croupier/pkg/pb/croupier/agent/v1"
 	gosqlite "github.com/glebarez/sqlite"
 	"gorm.io/gorm"
@@ -104,6 +105,7 @@ func TestHandleHeartbeatRequest_SelfHealsMissingSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	testdb.CloseOnCleanup(t, gdb)
 	if err := gdb.AutoMigrate(&cluster2.AgentOwnerRecord{}); err != nil {
 		t.Fatal(err)
 	}
@@ -149,6 +151,7 @@ func TestHandleHeartbeatRequest_ForeignClaimNoSelfHeal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	testdb.CloseOnCleanup(t, gdb)
 	if err := gdb.AutoMigrate(&cluster2.AgentOwnerRecord{}); err != nil {
 		t.Fatal(err)
 	}

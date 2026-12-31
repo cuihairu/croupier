@@ -9,16 +9,13 @@ import (
 	"context"
 	"testing"
 
-	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 
 	reg "github.com/cuihairu/croupier/internal/platform/registry"
 )
 
 func TestAgentMetricsEnrichmentMigration_LegacyTableShape(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m51.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	// Legacy DB shape (table before 0044): cpu/memory/disks/probe_json columns,
 	// with no networks/processes/ports three faces.
 	require.NoError(t, db.Exec(`CREATE TABLE agent_metrics_history (
@@ -52,8 +49,7 @@ func TestAgentMetricsEnrichmentMigration_LegacyTableShape(t *testing.T) {
 }
 
 func TestAgentMetricsEnrichmentMigration_MissingTableSkips(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m51skip.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	require.NoError(t, migrateAgentMetricsHistoryEnrichment(context.Background(), sqlDB))
@@ -64,8 +60,7 @@ func TestAgentMetricsEnrichmentMigration_MissingTableSkips(t *testing.T) {
 // Model-side companion (registry): persistence and DB read-back rebuild are covered by the registry package's own tests
 // (metrics_hourly_test.go + getFromDB rebuild); this test only guards against column-set drift between migration and model.
 func TestAgentMetricsEnrichmentMigration_RoundTripsThroughModelColumns(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m51round.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	// Legacy DB through the migration -> the column set produced by AutoMigrate from the model (including all three faces) is directly readable and writable.

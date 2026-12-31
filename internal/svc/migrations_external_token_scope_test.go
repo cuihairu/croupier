@@ -10,14 +10,11 @@ import (
 	"testing"
 
 	"github.com/cuihairu/croupier/internal/model"
-	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 )
 
 func TestExternalTokenScopeColumnsMigration_LegacyTableShape(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m66.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	require.NoError(t, db.Exec(`CREATE TABLE external_tokens (
 		id integer primary key autoincrement,
 		created_at datetime, updated_at datetime, deleted_at datetime,
@@ -51,8 +48,7 @@ func TestExternalTokenScopeColumnsMigration_LegacyTableShape(t *testing.T) {
 }
 
 func TestExternalTokenScopeColumnsMigration_MissingTableSkips(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m66skip.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	require.NoError(t, migrateExternalTokenScopeColumns(context.Background(), sqlDB))

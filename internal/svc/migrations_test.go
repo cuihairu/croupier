@@ -22,6 +22,11 @@ func openMigrationTestDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
 	return db
 }
 
@@ -251,10 +256,7 @@ func TestAddContractExecutionStateColumnIdempotent(t *testing.T) {
 		t.Fatalf("missing table should skip, got %v", err)
 	}
 
-	db, err := gorm.Open(gsqlite.Open(filepath.Join(t.TempDir(), "idem.db")), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open: %v", err)
-	}
+	db := openMigrationTestDB(t)
 	if err := db.AutoMigrate(&model.FunctionContract{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
@@ -339,10 +341,7 @@ func TestMigrateMenuItemTablesIdempotent(t *testing.T) {
 		t.Fatalf("empty db should not error, got %v", err)
 	}
 
-	db, err := gorm.Open(gsqlite.Open(filepath.Join(t.TempDir(), "m27.db")), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open: %v", err)
-	}
+	db := openMigrationTestDB(t)
 	if err := db.AutoMigrate(&model.PageSpec{}, &model.MenuItem{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
@@ -365,10 +364,7 @@ func TestMigrateSDKVersionHighwatermarkIdempotent(t *testing.T) {
 		t.Fatalf("empty db should not error, got %v", err)
 	}
 
-	db, err := gorm.Open(gsqlite.Open(filepath.Join(t.TempDir(), "m28.db")), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open: %v", err)
-	}
+	db := openMigrationTestDB(t)
 	if err := db.AutoMigrate(&model.SDKVersionHighwatermark{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
@@ -540,10 +536,7 @@ func TestAddContractRemovalPendingColumnIdempotent(t *testing.T) {
 		t.Fatalf("missing table should skip, got %v", err)
 	}
 
-	db, err := gorm.Open(gsqlite.Open(filepath.Join(t.TempDir(), "idem0031.db")), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open: %v", err)
-	}
+	db := openMigrationTestDB(t)
 	if err := db.AutoMigrate(&model.FunctionContract{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}

@@ -10,6 +10,7 @@ import (
 	"github.com/cuihairu/croupier/internal/db/migrate"
 	"github.com/cuihairu/croupier/internal/model"
 	reg "github.com/cuihairu/croupier/internal/platform/registry"
+	"github.com/cuihairu/croupier/internal/testdb"
 	gsqlite "github.com/glebarez/sqlite"
 	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
@@ -72,6 +73,7 @@ func TestGooseMigrationsReadOnlyWriteFailuresV9(t *testing.T) {
 
 	roA, err := gorm.Open(gsqlite.Open(pathA), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, roA)
 	roSQLA, err := roA.DB()
 	require.NoError(t, err)
 	for _, m := range v9ColumnMigrations() {
@@ -92,6 +94,7 @@ func TestGooseMigrationsReadOnlyWriteFailuresV9(t *testing.T) {
 
 	roB, err := gorm.Open(gsqlite.Open(pathB), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, roB)
 	roSQLB, err := roB.DB()
 	require.NoError(t, err)
 	for _, m := range v9TableMigrations() {
@@ -113,6 +116,7 @@ func TestGooseMigrationsReadOnlyWriteFailuresV9(t *testing.T) {
 
 	roB2, err := gorm.Open(gsqlite.Open(pathB2), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, roB2)
 	roSQLB2, err := roB2.DB()
 	require.NoError(t, err)
 	err = runV9GooseUp(t, taskSchedulesMigration(), roSQLB2)
@@ -133,6 +137,7 @@ func TestGooseMigrationsReadOnlyWriteFailuresV9(t *testing.T) {
 
 	roC, err := gorm.Open(gsqlite.Open(pathC), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, roC)
 	roSQLC, err := roC.DB()
 	require.NoError(t, err)
 	err = runV9GooseUp(t, legacyCleanupMigration(), roSQLC)
@@ -152,6 +157,7 @@ func TestGooseMigrationsReadOnlyWriteFailuresV9(t *testing.T) {
 
 	roD, err := gorm.Open(gsqlite.Open(pathD), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, roD)
 	roSQLD, err := roD.DB()
 	require.NoError(t, err)
 	err = runV9GooseUp(t, legacyCleanupMigration(), roSQLD)

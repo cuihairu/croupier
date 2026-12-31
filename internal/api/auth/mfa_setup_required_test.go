@@ -21,6 +21,9 @@ func setMFAPolicy(t *testing.T, required bool) {
 	dsn := "file:" + t.TempDir() + "/authpolicy.db?_pragma=synchronous(OFF)"
 	db, err := gorm.Open(gsqlite.Open(dsn), &gorm.Config{})
 	require.NoError(t, err)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = sqlDB.Close() })
 	require.NoError(t, model.AutoMigrate(db))
 	store := model.NewPlatformSettingModel(db)
 	settings.InitLayered(context.Background(), &settings.ConfigInput{}, store)

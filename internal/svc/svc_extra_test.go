@@ -541,7 +541,8 @@ func TestScopeContextForBackgroundRegistration(t *testing.T) {
 		}}
 		db, err := openGorm("sqlite", cfg.Database.DataSource)
 		require.NoError(t, err)
-		svcCtx := &ServiceContext{Router: newGameRouter(cfg, db, nil)}
+		svcCtx := &ServiceContext{DB: db, Router: newGameRouter(cfg, db, nil)}
+		t.Cleanup(svcCtx.Close)
 
 		out := svcCtx.scopeContextForBackgroundRegistration("demo", "prod")
 		assert.Equal(t, "demo", GameScopeFromContext(out).GameID)

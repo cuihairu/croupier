@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cuihairu/croupier/internal/testdb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -148,7 +149,8 @@ func TestV10NewPGStore_UnreachableDSN(t *testing.T) {
 func TestV10NewSQLiteStore_Success(t *testing.T) {
 	store, err := NewSQLiteStore(t.TempDir() + "/v10.db")
 	require.NoError(t, err)
-	assert.NotNil(t, store)
+	require.IsType(t, &SQLStore{}, store)
+	testdb.CloseOnCleanup(t, store.(*SQLStore).db)
 }
 
 // ---- sql_store.go ----

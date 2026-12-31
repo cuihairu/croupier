@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cuihairu/croupier/internal/testdb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/sqlite"
@@ -20,6 +21,7 @@ import (
 func TestStore_cleanupExpiredSessionsPurgesProviderMetadata(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/meta-cleanup.db"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, db.AutoMigrate(&AgentSessionDB{}, &providerMetadataRow{}))
 
 	store := NewStoreWithDB(db)

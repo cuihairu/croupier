@@ -8,13 +8,14 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 	"gocloud.dev/blob"
-	_ "gocloud.dev/blob/fileblob"
+	"gocloud.dev/blob/fileblob"
 	_ "gocloud.dev/blob/memblob"
 )
 
@@ -62,43 +63,59 @@ func TestOpenS3InvalidBucketNameV9(t *testing.T) {
 func newFileBlobS3StoreV9(t *testing.T) (*s3Store, string) {
 	t.Helper()
 	root := t.TempDir()
-	bk, err := blob.OpenBucket(context.Background(), "file://"+root)
+	bk, err := fileblob.OpenBucket(root, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = bk.Close() })
 	return &s3Store{bk: bk, ttl: 15 * time.Minute}, root
 }
 
 func TestS3StoreDeletePrefixDeleteFailureV9(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("permission-based test requires non-root user")
-	}
 	s, root := newFileBlobS3StoreV9(t)
 	oldDir := filepath.Join(root, "old")
 	require.NoError(t, os.MkdirAll(oldDir, 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(oldDir, "1.txt"), []byte("data"), 0o644))
+	src := filepath.Join(oldDir, "1.txt")
+	require.NoError(t, os.WriteFile(src, []byte("data"), 0o644))
 
-	// List can read but the directory is not writable: bk.Delete fails during
-	// prefix deletion
-	require.NoError(t, os.Chmod(oldDir, 0o555))
-	t.Cleanup(func() { _ = os.Chmod(oldDir, 0o755) })
+	// Listing must succeed but deleting this object must fail.
+	switch {
+	case runtime.GOOS == "windows":
+		// Go opens files without FILE_SHARE_DELETE.
+		f, err := os.Open(src)
+		require.NoError(t, err)
+		t.Cleanup(func() { require.NoError(t, f.Close()) })
+	case os.Geteuid() == 0:
+		// Root bypasses chmod. Block deletion of fileblob's metadata instead.
+		src += ".attrs"
+		require.NoError(t, os.MkdirAll(filepath.Join(src, "child"), 0o755))
+	default:
+		require.NoError(t, os.Chmod(oldDir, 0o555))
+		t.Cleanup(func() { _ = os.Chmod(oldDir, 0o755) })
+	}
 
 	err := s.Delete(context.Background(), "old/")
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "permission denied")
+	var pathErr *os.PathError
+	require.ErrorAs(t, err, &pathErr)
+	require.Equal(t, "remove", pathErr.Op)
+	require.Equal(t, src, pathErr.Path)
+	if runtime.GOOS != "windows" && os.Geteuid() != 0 {
+		require.ErrorIs(t, err, os.ErrPermission)
+	}
 }
 
 func TestS3StoreRenamePrefixReadFailureV9(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("permission-based test requires non-root user")
-	}
 	s, root := newFileBlobS3StoreV9(t)
 	src := filepath.Join(root, "old", "1.txt")
 	require.NoError(t, os.MkdirAll(filepath.Dir(src), 0o755))
 	require.NoError(t, os.WriteFile(src, []byte("data"), 0o644))
 
-	// Source file not readable: List succeeds but NewReader fails
-	require.NoError(t, os.Chmod(src, 0o000))
-	t.Cleanup(func() { _ = os.Chmod(src, 0o644) })
+	// List can enumerate the object, but NewReader cannot open it.
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		// chmod cannot deny reads here. fileblob reads the sidecar on open.
+		require.NoError(t, os.WriteFile(src+".attrs", []byte("{invalid"), 0o644))
+	} else {
+		require.NoError(t, os.Chmod(src, 0o000))
+		t.Cleanup(func() { _ = os.Chmod(src, 0o644) })
+	}
 
 	err := s.RenamePrefix(context.Background(), "old", "new")
 	require.Error(t, err)
@@ -106,17 +123,17 @@ func TestS3StoreRenamePrefixReadFailureV9(t *testing.T) {
 }
 
 func TestS3StoreRenamePrefixWriteFailureV9(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("permission-based test requires non-root user")
-	}
 	s, root := newFileBlobS3StoreV9(t)
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "old"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "old", "1.txt"), []byte("data"), 0o644))
 
-	// Root directory not writable: cannot create the directory for the new prefix,
-	// so NewWriter fails
-	require.NoError(t, os.Chmod(root, 0o555))
-	t.Cleanup(func() { _ = os.Chmod(root, 0o755) })
+	// Block creation of the destination directory so NewWriter fails.
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		require.NoError(t, os.WriteFile(filepath.Join(root, "new"), []byte("block"), 0o644))
+	} else {
+		require.NoError(t, os.Chmod(root, 0o555))
+		t.Cleanup(func() { _ = os.Chmod(root, 0o755) })
+	}
 
 	err := s.RenamePrefix(context.Background(), "old", "new")
 	require.Error(t, err)

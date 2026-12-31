@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/cuihairu/croupier/internal/model"
+	"github.com/cuihairu/croupier/internal/testdb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -49,6 +50,7 @@ func TestContractService_FinalizeExpiredRemovals(t *testing.T) {
 
 	// Grace period expired: the target contract is truly deleted; the resource still
 	// has a surviving contract (player.list), so resource capability and resource page proposals must be kept.
+	testdb.BackdatePendingRemoval(t, db, "demo-game", "development", "player.ban")
 	finalized, err = service.FinalizeExpiredContractRemovals(ctx, 0)
 	require.NoError(t, err)
 	assert.Equal(t, 1, finalized)
@@ -83,6 +85,7 @@ func TestContractService_FinalizeExpiredRemovals_LastContractRemovesResourceStat
 	require.NoError(t, service.RebuildProposalsForResource(ctx, "demo-game", "development", "player"))
 	require.NoError(t, service.MarkContractRemovalPending(ctx, "demo-game", "development", "player.ban"))
 
+	testdb.BackdatePendingRemoval(t, db, "demo-game", "development", "player.ban")
 	finalized, err := service.FinalizeExpiredContractRemovals(ctx, 0)
 	require.NoError(t, err)
 	assert.Equal(t, 1, finalized)

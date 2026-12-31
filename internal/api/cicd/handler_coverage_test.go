@@ -73,7 +73,13 @@ func TestCicdHandler_CRUDRoundTrip(t *testing.T) {
 	ctxSvc, _ := setupCtx(t)
 	r := newCicdRouter(cicd.NewService(ctxSvc))
 
-	id := createIntegration(t, r, "http://ci.internal")
+	// A proxy can turn a nonexistent host into a reachable HTTP 502. Abort
+	// a local connection before sending any response instead.
+	endpoint := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		panic(http.ErrAbortHandler)
+	}))
+	t.Cleanup(endpoint.Close)
+	id := createIntegration(t, r, endpoint.URL)
 	w := doCicd(r, http.MethodGet, "/cicd/integrations?gameId=demo&env=prod", "")
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	assert.Contains(t, w.Body.String(), "****1234", "响应只回掩码，不带明文凭据")

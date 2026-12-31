@@ -1,6 +1,6 @@
 // Coverage targets: the RunBackup success/failure persistence chain (finish),
 // dumpPostgres argument assembly and the real subprocess path (fake PATH
-// scripts), the run branch without an injected double, DSN parsing edges
+// tools), the run branch without an injected double, DSN parsing edges
 // (orDefault/hiddenPassword/URL parse failures/key=value tolerance), and the
 // fileSHA256/dumpSQLite error branches.
 package backupexec
@@ -11,7 +11,9 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -76,6 +78,9 @@ func newBackupTestModel(t *testing.T) (*model.BackupModel, *gorm.DB) {
 	t.Helper()
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/backup.db"), &gorm.Config{})
 	require.NoError(t, err)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = sqlDB.Close() })
 	require.NoError(t, model.AutoMigrate(db))
 	return model.NewBackupModel(db), db
 }
@@ -206,8 +211,7 @@ func TestDumpPostgres_BadDSN(t *testing.T) {
 }
 
 func TestDumpPostgres_RealExec(t *testing.T) {
-	dir := prepareToolScript(t, "pg_dump", "#!/bin/sh\nprintf 'pgdump-body'\n")
-	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	prepareDumpTool(t, "pg_dump")
 
 	e := New("postgres", "host=h user=u password=p dbname=d", nil, nil, "")
 	path, size, sum, err := e.dump(context.Background(), "bk-pg-real")
@@ -227,23 +231,23 @@ func TestDumpMySQL_BadDSN(t *testing.T) {
 	assert.Contains(t, err.Error(), "unsupported mysql DSN form")
 }
 
-// prepareToolScript writes an executable stub script into a temp directory and
-// returns the directory path.
-func prepareToolScript(t *testing.T, name, body string) string {
+// Run the production exec path against a native stub on an isolated PATH.
+func prepareDumpTool(t *testing.T, name string) {
 	t.Helper()
 	dir := t.TempDir()
-	p := filepath.Join(dir, name)
-	require.NoError(t, os.WriteFile(p, []byte(body), 0o755))
-	return dir
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	out, err := exec.Command("go", "build", "-o", filepath.Join(dir, name), "./testdata/dump.go").CombinedOutput()
+	require.NoError(t, err, "%s", out)
+	t.Setenv("PATH", dir)
 }
 
 func TestRunBackup_MySQLRealExecScript(t *testing.T) {
 	m, db := newBackupTestModel(t)
 	createBackupRow(t, m, "bk-mysql-real")
 
-	script := "#!/bin/sh\nfor a in \"$@\"; do\n  case \"$a\" in\n    --result-file=*) printf 'real-dump' > \"${a#--result-file=}\" ;;\n  esac\ndone\n"
-	dir := prepareToolScript(t, "mysqldump", script)
-	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	prepareDumpTool(t, "mysqldump")
 
 	store := newFakeObjStore(nil)
 	e := New("mysql", "u:pw@tcp(127.0.0.1:3306)/gamedb", m, store, "backups")

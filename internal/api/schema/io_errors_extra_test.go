@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -69,19 +70,20 @@ func TestLoadSchema_IDResolvesToDirectory(t *testing.T) {
 	assert.NotContains(t, err.Error(), "不存在", "EISDIR 不应被翻译为 NotFound")
 }
 
-func TestListSchemas_SkipsBrokenSymlink(t *testing.T) {
+func TestListSchemas_SkipsUnreadableEntry(t *testing.T) {
 	_, cfg := newExtraService(t)
 	dir, err := ensureSchemasDir(cfg)
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "good.json"), []byte(`{"id":"good","name":"G"}`), 0o644))
-	// A dangling symlink: ReadFile returns ENOENT -> the entry is skipped.
-	require.NoError(t, os.Symlink(filepath.Join(dir, "missing-target.json"), filepath.Join(dir, "broken.json")))
+	broken := filepath.Join(dir, "broken.json")
+	makeUnreadableSchema(t, broken)
+	_, err = os.ReadFile(broken)
+	require.Error(t, err)
 
 	items, err := listSchemas(cfg)
 	require.NoError(t, err)
-	for _, it := range items {
-		assert.NotEqual(t, "broken", it.ID)
-	}
+	require.Len(t, items, 1)
+	assert.Equal(t, "good", items[0].ID)
 }
 
 func TestService_Validate_CorruptSchemaDefinition(t *testing.T) {
@@ -141,7 +143,9 @@ func makeReadOnly(t *testing.T, dir string) {
 
 func TestValidateSchemaPath_MkdirAllFails(t *testing.T) {
 	parent := t.TempDir()
-	makeReadOnly(t, parent)
+	// Occupying the directory path with a file blocks MkdirAll even as
+	// root and on Windows, where chmod cannot make a directory read-only.
+	require.NoError(t, os.WriteFile(filepath.Join(parent, "schemas"), []byte("x"), 0o600))
 	cfg := config.Config{Schemas: config.SchemasConfig{Dir: filepath.Join(parent, "schemas")}}
 
 	_, err := validateSchemaPath(cfg, filepath.Join(parent, "schemas", "custom", "x.json"))
@@ -149,15 +153,19 @@ func TestValidateSchemaPath_MkdirAllFails(t *testing.T) {
 }
 
 func TestValidateSchemaPath_RelativePathAbsFails(t *testing.T) {
-	// After the cwd is removed, filepath.Abs on a relative path fails (Getwd ENOENT).
-	wd := t.TempDir()
 	base := t.TempDir()
-	t.Chdir(wd)
-	require.NoError(t, os.RemoveAll(wd))
-
+	rel := "relative/x.json"
+	if runtime.GOOS == "windows" {
+		// Windows locks the cwd, but Abs rejects embedded NULs.
+		rel += "\x00"
+	} else {
+		wd := t.TempDir()
+		t.Chdir(wd)
+		require.NoError(t, os.Remove(wd))
+	}
 	cfg := config.Config{Schemas: config.SchemasConfig{Dir: base}}
-	_, err := validateSchemaPath(cfg, "relative/x.json")
-	require.Error(t, err)
+	_, err := validateSchemaPath(cfg, rel)
+	require.ErrorContains(t, err, "invalid path:")
 }
 
 func TestRawValidateHandlerBranches(t *testing.T) {
@@ -189,9 +197,25 @@ func TestDeleteSchemaByID_RemoveFailsOnReadOnlyDir(t *testing.T) {
 
 	dir, err := ensureSchemasDir(cfg)
 	require.NoError(t, err)
-	makeReadOnly(t, dir)
-
-	require.Error(t, deleteSchemaByID(cfg, created.ID))
+	path := filepath.Join(dir, created.ID+".json")
+	switch {
+	case runtime.GOOS == "windows":
+		// An open file blocks deletion, even when the directory is writable.
+		f, err := os.Open(path)
+		require.NoError(t, err)
+		t.Cleanup(func() { require.NoError(t, f.Close()) })
+	case os.Geteuid() == 0:
+		// Root ignores directory mode bits. A nonempty directory at the
+		// same path still makes Remove fail.
+		require.NoError(t, os.Remove(path))
+		require.NoError(t, os.MkdirAll(filepath.Join(path, "child"), 0o755))
+	default:
+		makeReadOnly(t, dir)
+	}
+	var pathErr *os.PathError
+	require.ErrorAs(t, deleteSchemaByID(cfg, created.ID), &pathErr)
+	require.Equal(t, "remove", pathErr.Op)
+	require.Equal(t, path, pathErr.Path)
 }
 
 func TestValidatePayloadAgainstCompileFailure(t *testing.T) {
@@ -199,17 +223,22 @@ func TestValidatePayloadAgainstCompileFailure(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestValidateSchemaAddResourceFailsWhenCwdRemoved(t *testing.T) {
-	// With the cwd removed, jsonschema v6's Compiler.AddResource calls absolute() on the
-	// relative URL "schema.json", which depends on Getwd (ENOENT); the error
-	// propagates as an AddResource failure, covering the AddResource err branches
-	// of validateSchemaDefinition / validatePayloadAgainst.
+func TestValidateSchemaAddResourceFailure(t *testing.T) {
+	// AddResource turns the relative name into a file URL. A removed cwd
+	// breaks Abs on Unix; an invalid percent escape breaks URL parsing on
+	// Windows without deleting a directory the OS keeps open.
 	wd := t.TempDir()
-	t.Chdir(wd)
-	require.NoError(t, os.RemoveAll(wd))
+	if runtime.GOOS == "windows" {
+		wd = filepath.Join(wd, "invalid%zz")
+		require.NoError(t, os.Mkdir(wd, 0o755))
+		t.Chdir(wd)
+	} else {
+		t.Chdir(wd)
+		require.NoError(t, os.Remove(wd))
+	}
 
 	err := validateSchemaDefinition(map[string]interface{}{"type": "object"})
-	require.Error(t, err)
+	require.ErrorContains(t, err, "schema 解析失败")
 
 	_, _, err = validatePayloadAgainst(map[string]interface{}{"type": "object"}, map[string]interface{}{})
 	require.Error(t, err)

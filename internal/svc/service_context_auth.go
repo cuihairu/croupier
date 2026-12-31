@@ -101,7 +101,6 @@ func NewAuthMiddlewareImpl(svcCtx *ServiceContext) *AuthMiddleware {
 		allowPaths: map[string]struct{}{
 			"/healthz":                   {},
 			"/api/v1/auth/login":         {},
-			"/api/v1/auth/logout":        {},
 			"/api/v1/auth/providers":     {}, // login page renders the SSO/LDAP entry (returns only a bool)
 			"/api/v1/monitoring/health":  {},
 			"/api/v1/monitoring/healthz": {},
@@ -208,11 +207,14 @@ func (m *AuthMiddleware) Handle(c *gin.Context) {
 	}
 
 	c.Next()
+	if c.Request.URL.Path == logoutPath && c.Writer.Status() == http.StatusOK {
+		m.tokenVersions.Delete(adminID)
+	}
 }
 
-// mfaBypassPaths lists the prefixes the MFA enforcement gate lets through: the bind/unbind flows themselves,
-// profile and password change (account recovery channel), and player-side public endpoints are not gated. logout is on
-// the auth-exempt whitelist and never reaches here anyway.
+const logoutPath = "/api/v1/auth/logout"
+
+// MFA enrollment must never prevent an authenticated user from signing out.
 var mfaBypassPrefixes = []string{
 	"/api/v1/auth/mfa",
 	"/api/v1/profile",
@@ -231,6 +233,9 @@ func (m *AuthMiddleware) mfaGate(c *gin.Context, adminID uint) bool {
 		return true
 	}
 	path := c.Request.URL.Path
+	if path == logoutPath {
+		return true
+	}
 	for _, prefix := range mfaBypassPrefixes {
 		if strings.HasPrefix(path, prefix) {
 			return true

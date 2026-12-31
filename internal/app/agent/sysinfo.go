@@ -35,14 +35,20 @@ type CronJob struct {
 	Enabled    bool   `json:"enabled"`    // whether the job is active
 }
 
+// Like listCronJobs, keep the platform queries injectable for service API tests.
+var (
+	listServices     = listServicesPlatform
+	getServiceStatus = getServiceStatusPlatform
+)
+
 // ListServices returns system services based on the platform.
 func ListServices(state, namePattern string, limit int) ([]ServiceInfo, error) {
-	return listServicesPlatform(state, namePattern, limit)
+	return listServices(state, namePattern, limit)
 }
 
 // GetServiceStatus returns detailed status of a specific service.
 func GetServiceStatus(name string) (*ServiceStatusDetail, error) {
-	return getServiceStatusPlatform(name)
+	return getServiceStatus(name)
 }
 
 // GetPlatformInfo returns platform-specific system information.

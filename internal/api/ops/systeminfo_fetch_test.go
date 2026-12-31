@@ -22,6 +22,7 @@ import (
 
 	"github.com/cuihairu/croupier/internal/model"
 	"github.com/cuihairu/croupier/internal/platform/settings"
+	"github.com/cuihairu/croupier/internal/testdb"
 	gsqlite "github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -37,6 +38,7 @@ func initSysInfoSettings(t *testing.T) *model.PlatformSettingModel {
 
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/sysinfo_fetch.db"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, db.AutoMigrate(&model.PlatformSetting{}))
 
 	store := model.NewPlatformSettingModel(db)

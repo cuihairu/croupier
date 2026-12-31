@@ -23,6 +23,7 @@ import (
 	"github.com/cuihairu/croupier/internal/platform/dispatch"
 	"github.com/cuihairu/croupier/internal/platform/registry"
 	"github.com/cuihairu/croupier/internal/svc"
+	"github.com/cuihairu/croupier/internal/testdb"
 	sdkv1 "github.com/cuihairu/croupier/pkg/pb/croupier/sdk/v1"
 	"github.com/cuihairu/croupier/pkg/protocol"
 	"github.com/getkin/kin-openapi/openapi3"
@@ -59,6 +60,7 @@ func setupOpenAPITestServiceWithDSN(t *testing.T, dsn string, permissions ...str
 	if err != nil {
 		t.Fatalf("open sqlite failed: %v", err)
 	}
+	testdb.CloseOnCleanup(t, db)
 	if err := model.AutoMigrate(db); err != nil {
 		t.Fatalf("auto migrate failed: %v", err)
 	}

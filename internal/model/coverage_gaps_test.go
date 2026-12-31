@@ -208,9 +208,12 @@ func TestTaskScheduleLastRunStatusAndRunLogs(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "succeeded", status)
 
-	// ListRunLogs pagination
+	// ListRunLogs pagination: each planned occurrence needs a distinct slot,
+	// even when several inserts fit in a single wall-clock tick.
+	firstSlot := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	for i := 0; i < 3; i++ {
-		require.NoError(t, db.Create(&TaskScheduleRunLog{ScheduleID: 7, Slot: time.Now(), Status: "dispatched"}).Error)
+		slot := firstSlot.Add(time.Duration(i) * time.Minute)
+		require.NoError(t, db.Create(&TaskScheduleRunLog{ScheduleID: 7, Slot: slot, Status: "dispatched"}).Error)
 	}
 	logs, total, err := m.ListRunLogs(ctx, 7, 1, 2)
 	require.NoError(t, err)

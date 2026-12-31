@@ -7,6 +7,8 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/cuihairu/croupier/internal/config"
@@ -68,13 +70,15 @@ func newAuthedContext(t *testing.T, assignmentsPath string) (context.Context, *s
 	return context.WithValue(context.Background(), "username", username), svcCtx
 }
 
-// blockingFilePath creates an assignments path whose parent is a file:
-// ReadFile returns ENOTDIR (not ENOENT), used to trigger the read-failure branch.
+// Use directories at both file paths: a non-directory ancestor is reported
+// as NotExist on Windows, which the loaders intentionally treat as empty data.
 func blockingFilePath(t *testing.T) string {
 	t.Helper()
-	blocking := filepath.Join(t.TempDir(), "blocking_file")
-	require.NoError(t, os.WriteFile(blocking, []byte("x"), 0o644))
-	return filepath.Join(blocking, "sub", "assignments.json")
+	dir := t.TempDir()
+	for _, name := range []string{"assignments.json", "assignments_history.json"} {
+		require.NoError(t, os.Mkdir(filepath.Join(dir, name), 0o755))
+	}
+	return filepath.Join(dir, "assignments.json")
 }
 
 // ---- permission failures ----
@@ -93,7 +97,7 @@ func TestAssignmentsList_PermissionDenied(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// ---- read failure (parent path is a file -> ENOTDIR) ----
+// ---- read failure (the expected file is a directory) ----
 
 func TestAssignmentsHistory_ReadFailure(t *testing.T) {
 	ctx, svcCtx := newAuthedContext(t, blockingFilePath(t))
@@ -214,20 +218,27 @@ func TestAssignmentsUpdate_RemoveActionInferred(t *testing.T) {
 }
 
 func TestAssignmentsUpdate_SaveFailure(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root ignores directory read-only permission")
-	}
 	tmp := t.TempDir()
-	roDir := filepath.Join(tmp, "ro")
-	require.NoError(t, os.MkdirAll(roDir, 0o500))
-	t.Cleanup(func() { _ = os.Chmod(roDir, 0o755) })
-	assignmentsPath := filepath.Join(roDir, "assignments.json")
+	assignmentsPath := filepath.Join(tmp, "assignments.json")
+	switch {
+	case runtime.GOOS == "windows":
+		// Keep the file readable, but prevent atomic replacement.
+		f, err := os.Create(assignmentsPath)
+		require.NoError(t, err)
+		t.Cleanup(func() { require.NoError(t, f.Close()) })
+	case os.Geteuid() == 0:
+		// A valid filename leaves no room for WriteFileAtomic's temp suffix.
+		assignmentsPath = filepath.Join(tmp, strings.Repeat("a", 255))
+	default:
+		require.NoError(t, os.Chmod(tmp, 0o500))
+		t.Cleanup(func() { _ = os.Chmod(tmp, 0o755) })
+	}
 
 	ctx, svcCtx := newAuthedContext(t, assignmentsPath)
 	logic := NewAssignmentsUpdateLogic(ctx, svcCtx)
 	resp, err := logic.AssignmentsUpdate(&AssignmentsUpdateRequest{GameId: "demo", Env: "prod", Functions: []string{"fn.a"}})
 	assert.Nil(t, resp)
-	assert.Error(t, err)
+	assert.ErrorContains(t, err, "保存分配数据失败")
 }
 
 // ---- helpers error branches ----

@@ -18,6 +18,11 @@ func (s *OpsServer) Start() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if s.supLog != nil {
+		s.supLog.writerMu.Lock()
+		s.supLog.closed = false
+		s.supLog.writerMu.Unlock()
+	}
 	for name, cfg := range s.config.ManagedProcesses {
 		if !cfg.AutoRestart {
 			continue
@@ -94,6 +99,7 @@ func (s *OpsServer) Stop() {
 		// processes non-empty the Go runtime fatals "sync: RUnlock of unlocked RWMutex", crashing the whole agent.
 		p.mu.Unlock()
 	}
+	s.supLog.close()
 }
 
 // Close stops the Ops server.

@@ -14,6 +14,7 @@ import (
 
 	"github.com/cuihairu/croupier/internal/model"
 	"github.com/cuihairu/croupier/internal/platform/settings"
+	"github.com/cuihairu/croupier/internal/testdb"
 	"github.com/gin-gonic/gin"
 	gsqlite "github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
@@ -30,6 +31,7 @@ func setupProbeRouter(t *testing.T) *gin.Engine {
 	settings.ResetForTest()
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/probe.db"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, model.AutoMigrate(db))
 	seedStore = model.NewPlatformSettingModel(db)
 	settings.InitLayered(context.Background(), &settings.ConfigInput{}, seedStore)

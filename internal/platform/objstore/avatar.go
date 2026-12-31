@@ -72,8 +72,12 @@ func LocalAvatarDir(baseDir string) (string, error) {
 	return LocalBaseDir(filepath.Join(abs, AvatarPrefix))
 }
 
+// Windows keeps the current directory open; use the same failure path even
+// when a deleted working directory cannot be reproduced by the filesystem.
+var getwd = os.Getwd
+
 func mustGetwd() string {
-	wd, err := os.Getwd()
+	wd, err := getwd()
 	if err != nil {
 		return ""
 	}

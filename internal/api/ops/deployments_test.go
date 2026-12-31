@@ -9,6 +9,7 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 	"github.com/cuihairu/croupier/internal/platform/objstore"
 	"github.com/cuihairu/croupier/internal/svc"
+	"github.com/cuihairu/croupier/internal/testdb"
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
@@ -103,6 +104,7 @@ func TestDeployPackageUpload_SameTripleDoesNotOverwrite(t *testing.T) {
 	ctx := context.Background()
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/deploy.db"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, db.AutoMigrate(&model.DeployPackage{}))
 	store, err := objstore.OpenFile(ctx, objstore.Config{BaseDir: t.TempDir()})
 	require.NoError(t, err)

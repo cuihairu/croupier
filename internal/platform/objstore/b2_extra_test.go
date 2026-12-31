@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -13,26 +15,23 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestFileStoreValidateAndCleanPathAbsError makes filepath.Abs fail by
-// running from a deleted working directory, covering both Abs error branches
-// of validateAndCleanPath.
+// Exercise both Abs error branches. Windows locks the cwd, but rejects
+// embedded NULs in both the candidate path and the base directory.
 func TestFileStoreValidateAndCleanPathAbsError(t *testing.T) {
-	orig, err := os.Getwd()
-	require.NoError(t, err)
-	doomed := t.TempDir()
-	require.NoError(t, os.Chdir(doomed))
-	require.NoError(t, os.RemoveAll(doomed))
-	t.Cleanup(func() { _ = os.Chdir(orig) })
+	base := "b2rel"
+	if runtime.GOOS == "windows" {
+		base += "\x00"
+	} else {
+		doomed := t.TempDir()
+		t.Chdir(doomed)
+		require.NoError(t, os.Remove(doomed))
+	}
+	fs := &fileStore{base: base}
+	_, err := fs.validateAndCleanPath(filepath.Join(base, "old", "x.txt"))
+	assert.ErrorContains(t, err, "invalid path")
 
-	fs := &fileStore{base: "b2rel"}
-
-	_, errAbs := fs.validateAndCleanPath("b2rel/old/x.txt")
-	assert.ErrorContains(t, errAbs, "invalid path")
-
-	_, err = fs.validateAndCleanPath("/abs/x.txt")
+	_, err = fs.validateAndCleanPath(filepath.Join(t.TempDir(), "x.txt"))
 	assert.ErrorContains(t, err, "invalid base path")
-
-	require.NoError(t, os.Chdir(orig))
 }
 
 // fakeS3Server is an offline S3 endpoint used to drive the mid-read failure

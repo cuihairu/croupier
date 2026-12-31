@@ -54,6 +54,7 @@ func RunMigrationFanout(ctx context.Context, cfg config.Config, dryRun bool) ([]
 	if err != nil {
 		return nil, fmt.Errorf("fanout: open meta database: %w", err)
 	}
+	defer closeGormDB(metaDB)
 
 	reports := []FanoutReport{}
 
@@ -104,18 +105,13 @@ func RunMigrationFanout(ctx context.Context, cfg config.Config, dryRun bool) ([]
 		if dryRun {
 			report.After = report.Before
 			report.Status = FanoutStatusCurrent
-			sqlDB, _ := gameDB.DB()
-			if sqlDB != nil {
-				_ = sqlDB.Close()
-			}
+			closeGormDB(gameDB)
 			reports = append(reports, report)
 			continue
 		}
 
 		version, err := migrate.EnsureUpToDate(ctx, gameDB, migrate.ScopeGame, model.AutoMigrateGame)
-		if sqlDB, _ := gameDB.DB(); sqlDB != nil {
-			_ = sqlDB.Close()
-		}
+		closeGormDB(gameDB)
 		if err != nil {
 			report.Status = FanoutStatusError
 			report.Err = err.Error()

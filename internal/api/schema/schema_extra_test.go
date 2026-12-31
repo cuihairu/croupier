@@ -185,13 +185,14 @@ func TestHandler_Update_MalformedJSON_BadRequest(t *testing.T) {
 }
 
 func TestHandler_List_ServiceError(t *testing.T) {
-	// Dir points at a file: listSchemas fails
-	dir := filepath.Join(t.TempDir(), "f")
-	require.NoError(t, os.WriteFile(dir, []byte("x"), 0o644))
+	// Occupy the actual directory being listed, not its parent: a file
+	// ancestor looks like a missing directory on Windows.
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "custom"), []byte("x"), 0o644))
 	router := newRouter(NewHandler(NewService(&svc.ServiceContext{Config: config.Config{Schemas: config.SchemasConfig{Dir: dir}}})))
 
 	rec := doReq(t, router, http.MethodGet, "/schemas", "")
-	assert.NotEqual(t, http.StatusOK, rec.Code)
+	assertStatus(t, rec, http.StatusInternalServerError)
 }
 
 func TestHandler_Validate_MissingSchema_NotFound(t *testing.T) {

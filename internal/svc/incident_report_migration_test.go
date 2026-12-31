@@ -2,14 +2,11 @@ package svc
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 
 	"github.com/cuihairu/croupier/internal/db/migrate"
 	"github.com/cuihairu/croupier/internal/model"
-	gsqlite "github.com/glebarez/sqlite"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 )
 
 // TestGoMigrations_ReportDistributionCatchUp regression: an existing database
@@ -105,12 +102,7 @@ func TestMigrateReportDistributionIdempotent(t *testing.T) {
 		t.Fatalf("empty db should not error, got %v", err)
 	}
 
-	db, err := gorm.Open(gsqlite.Open(filepath.Join(t.TempDir(), "m41.db")), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	if err != nil {
-		t.Fatalf("open: %v", err)
-	}
+	db := openMigrationTestDB(t)
 	if err := db.AutoMigrate(&model.Message{}, &model.TaskSchedule{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}

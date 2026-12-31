@@ -549,7 +549,8 @@ func (s *Service) Download(ctx context.Context, req *BackupDownloadRequest) (*Do
 
 func (s *Service) tryRemoteDownload(location string) (*DownloadPayload, bool) {
 	u, err := url.Parse(location)
-	if err != nil || u.Scheme == "" || u.Scheme == "file" {
+	// A drive letter is parsed as a URI scheme, not a remote download.
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" {
 		return nil, false
 	}
 	return &DownloadPayload{

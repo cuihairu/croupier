@@ -10,6 +10,7 @@ import (
 	"github.com/cuihairu/croupier/internal/ops/batchop"
 	"github.com/cuihairu/croupier/internal/platform/registry"
 	"github.com/cuihairu/croupier/internal/svc"
+	"github.com/cuihairu/croupier/internal/testdb"
 	gsqlite "github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -19,6 +20,7 @@ import (
 func TestBatchOpCreate_Validation(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/b.db"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, db.AutoMigrate(&model.BatchOp{}))
 	svcCtx := &svc.ServiceContext{DB: db, RegistryStore: registry.NewStore()}
 	s := NewService(svcCtx)
@@ -40,6 +42,7 @@ func TestBatchOpCreate_Validation(t *testing.T) {
 func TestBatchOpCreate_UnknownKind(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/b.db"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, db.AutoMigrate(&model.BatchOp{}))
 	svcCtx := &svc.ServiceContext{DB: db, RegistryStore: registry.NewStore()}
 	s := NewService(svcCtx)
@@ -57,6 +60,7 @@ func TestBatchOpCreate_UnknownKind(t *testing.T) {
 func TestBatchOpCreate_CrossScopeRejected_403(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/b.db"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, db.AutoMigrate(&model.BatchOp{}))
 	svcCtx := &svc.ServiceContext{DB: db, RegistryStore: registry.NewStore()}
 	h := NewHandler(NewService(svcCtx))

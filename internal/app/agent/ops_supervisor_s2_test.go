@@ -7,6 +7,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -23,13 +24,21 @@ func newS2TestServer(t *testing.T, cfg *OpsConfig) *OpsServer {
 	if cfg.SnapshotDir == "" {
 		cfg.SnapshotDir = t.TempDir() // the S3 snapshot directory does not land in the test working directory
 	}
-	s := NewOpsServer(cfg, "a", "v", nil)
-	t.Cleanup(func() {
-		for _, p := range s.processes {
-			_, _ = s.StopProcess(context.Background(), &opsv1.StopProcessRequest{ProcessName: p.name})
+	if runtime.GOOS == "windows" {
+		for name, p := range cfg.ManagedProcesses {
+			binary := filepath.Join(t.TempDir(), name+".exe")
+			version := "v1"
+			for _, arg := range p.Args {
+				if arg == "exit 3" || arg == "exit 1" {
+					version = "broken"
+				}
+			}
+			buildManagedTestApp(t, binary, version)
+			p.Command, p.Args = binary, nil
+			cfg.ManagedProcesses[name] = p
 		}
-	})
-	return s
+	}
+	return newTestOpsServer(t, cfg, "a", "v", nil)
 }
 
 func waitSupervisorEvent(t *testing.T, s *OpsServer, event string, timeout time.Duration) *opsv1.SupervisorEvent {
@@ -73,6 +82,7 @@ func TestSupervisorEventLogEmitAndRing(t *testing.T) {
 	dir := t.TempDir()
 	log := newSupervisorEventLog(SupervisorLogConfig{Dir: dir, MaxSizeMB: 1, MaxBackups: 1, MaxAgeDays: 1})
 	require.NotNil(t, log)
+	t.Cleanup(log.close)
 
 	a := newSupervisorEvent("app", supervisorEventDetectDown)
 	a.ExitCode = 137
@@ -102,6 +112,7 @@ func TestSupervisorEventLogEmitAndRing(t *testing.T) {
 
 func TestSupervisorEventLogRingCap(t *testing.T) {
 	log := newSupervisorEventLog(SupervisorLogConfig{Dir: t.TempDir()})
+	t.Cleanup(log.close)
 	for i := 0; i < supervisorEventRingSize+10; i++ {
 		log.emit(newSupervisorEvent("app", supervisorEventAutoRestart))
 	}
@@ -288,7 +299,7 @@ func TestSuperviseExitManualStopSuppressesRestart(t *testing.T) {
 // command and the process returns to RUNNING, the manual_start event lands in the ring.
 func TestManualStartResetsBreaker(t *testing.T) {
 	dir := t.TempDir()
-	s := NewOpsServer(&OpsConfig{
+	s := newTestOpsServer(t, &OpsConfig{
 		Enabled:       true,
 		AllowRestart:  true,
 		SupervisorLog: SupervisorLogConfig{Dir: dir},
@@ -317,7 +328,9 @@ func TestManualStartResetsBreaker(t *testing.T) {
 	s.mu.RUnlock()
 	require.NotNil(t, p)
 	p.mu.Lock()
-	p.config.Args = []string{"-c", "sleep 30"}
+	p.config.Command = filepath.Join(t.TempDir(), "rebuilt-running.exe")
+	buildManagedTestApp(t, p.config.Command, "v1")
+	p.config.Args = nil
 	p.mu.Unlock()
 
 	resp, err := s.StartProcess(context.Background(), &opsv1.StartProcessRequest{ProcessName: "rebuilt"})

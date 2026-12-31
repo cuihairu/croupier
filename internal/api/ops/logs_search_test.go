@@ -8,6 +8,7 @@ import (
 
 	reg "github.com/cuihairu/croupier/internal/platform/registry"
 	"github.com/cuihairu/croupier/internal/svc"
+	"github.com/cuihairu/croupier/internal/testdb"
 	opsv1 "github.com/cuihairu/croupier/pkg/pb/croupier/ops/v1"
 	"github.com/gin-gonic/gin"
 	gsqlite "github.com/glebarez/sqlite"
@@ -21,6 +22,7 @@ func setupLogSearchRouter(t *testing.T, scopeGame, scopeEnv string) (*gin.Engine
 	gin.SetMode(gin.TestMode)
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/logs.db"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, db.AutoMigrate(&reg.AgentLogEntryRecord{}))
 	// Need registry + session for scope check. Use minimal: register an agent
 	// session in memory? requireAgentScope consults RegistryStore.

@@ -7,21 +7,14 @@ package svc
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 
 	"github.com/cuihairu/croupier/internal/audit"
-	gsqlite "github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 )
 
 func TestAuditChainVersionMigration_LegacyTableShape(t *testing.T) {
-	db, err := gorm.Open(gsqlite.Open(filepath.Join(t.TempDir(), "m49.db")), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	// Legacy shape: manual CREATE TABLE without a chain_version column, with one existing
 	// hash row.
 	require.NoError(t, db.Exec(`CREATE TABLE audit_records (
@@ -83,10 +76,7 @@ func TestAuditChainVersionMigration_LegacyTableShape(t *testing.T) {
 }
 
 func TestAuditChainVersionMigration_SkipsAbsentTable(t *testing.T) {
-	db, err := gorm.Open(gsqlite.Open(filepath.Join(t.TempDir(), "m49-empty.db")), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	require.NoError(t, err)
+	db := openMigrationTestDB(t)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	// No audit_records table (multiGame fanout to a database without it): skip without

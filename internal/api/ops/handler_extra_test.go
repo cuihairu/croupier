@@ -30,6 +30,7 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 	"github.com/cuihairu/croupier/internal/platform/registry"
 	"github.com/cuihairu/croupier/internal/svc"
+	"github.com/cuihairu/croupier/internal/testdb"
 	opsv1 "github.com/cuihairu/croupier/pkg/pb/croupier/ops/v1"
 	"github.com/cuihairu/croupier/pkg/protocol"
 	"github.com/gin-gonic/gin"
@@ -180,6 +181,7 @@ func TestOpsHandlerAlertHandleRoundTrip(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/ah.db"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, db.AutoMigrate(&model.Alert{}))
 	require.NoError(t, model.NewAlertModel(db).Create(context.Background(), &model.Alert{
 		Level: "warn", Message: "cpu high", GameID: "demo", Env: "prod",
@@ -234,6 +236,7 @@ func TestOpsHandlerBatchOpFamily(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/bo.db"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, db.AutoMigrate(&model.BatchOp{}))
 	store := registry.NewStore()
 	require.NoError(t, store.UpsertAgent(&registry.AgentSession{AgentID: "a1", GameID: "demo", Env: "prod"}))

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cuihairu/croupier/internal/testdb"
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
@@ -30,6 +31,7 @@ func newAuthTestHandler(t *testing.T) *Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
+	testdb.CloseOnCleanup(t, db)
 	if err := db.AutoMigrate(&model.PlatformSetting{}); err != nil {
 		t.Fatal(err)
 	}

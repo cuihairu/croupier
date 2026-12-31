@@ -7,6 +7,7 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 	"github.com/cuihairu/croupier/internal/platform/settings"
 	notifyservice "github.com/cuihairu/croupier/internal/service/notify"
+	"github.com/cuihairu/croupier/internal/testdb"
 
 	gsqlite "github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
@@ -19,6 +20,7 @@ func setupNotify(t *testing.T) (*notifyservice.Service, *gorm.DB) {
 	settings.ResetForTest()
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/notify.db"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, model.AutoMigrate(db))
 	store := model.NewPlatformSettingModel(db)
 	layered := settings.InitLayered(context.Background(), &settings.ConfigInput{}, store)

@@ -210,6 +210,19 @@ func TestApprovalNotifyRecipientsSkipsBlankUsernames(t *testing.T) {
 	require.Equal(t, []string{"bee"}, recipients)
 }
 
+func TestCreateFunctionApprovalDistinctIDs(t *testing.T) {
+	svcCtx, _ := setupGovernSvc(t)
+	req := &Request{ID: "player.cleanup", GameID: "test-game", Env: "test-env"}
+	seen := make(map[string]bool)
+	for range 32 {
+		id, err := CreateFunctionApproval(context.Background(), svcCtx, req, []byte(`{}`), nil, &policy.Policy{})
+		require.NoError(t, err)
+		require.True(t, strings.HasPrefix(id, "func_player.cleanup_"))
+		require.False(t, seen[id])
+		seen[id] = true
+	}
+}
+
 func TestCreateFunctionApprovalNotifiesActor(t *testing.T) {
 	svcCtx, db := setupGovernSvc(t)
 	seedGovernAdmin(t, db, "bee", "admin")

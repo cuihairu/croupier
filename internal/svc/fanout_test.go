@@ -8,6 +8,7 @@ import (
 	"github.com/cuihairu/croupier/internal/config"
 	"github.com/cuihairu/croupier/internal/db/migrate"
 	"github.com/cuihairu/croupier/internal/model"
+	"github.com/cuihairu/croupier/internal/testdb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -38,6 +39,7 @@ func seedEnvBinding(t *testing.T, cfg config.Config, gameID, env string) {
 	driver, metaDSN, _ := resolveDriverAndDSN(cfg, nil)
 	metaDB, err := OpenGormForRouter(driver, metaDSN)
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, metaDB)
 	require.NoError(t, model.AutoMigrateMeta(metaDB))
 	require.NoError(t, model.NewGameModel(metaDB).AddEnvBinding(context.Background(),
 		gameID, env, gameDBNameFor(cfg, gameID, env), "", ""))

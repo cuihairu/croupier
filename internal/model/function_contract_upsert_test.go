@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cuihairu/croupier/internal/testdb"
 	"github.com/glebarez/sqlite"
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
@@ -18,6 +19,7 @@ func newContractTestDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
+	testdb.CloseOnCleanup(t, db)
 	if err := db.AutoMigrate(&FunctionContract{}); err != nil {
 		t.Fatal(err)
 	}

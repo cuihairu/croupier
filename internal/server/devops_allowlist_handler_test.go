@@ -14,6 +14,7 @@ import (
 
 	"github.com/cuihairu/croupier/internal/model"
 	"github.com/cuihairu/croupier/internal/platform/registry"
+	"github.com/cuihairu/croupier/internal/testdb"
 	opsv1 "github.com/cuihairu/croupier/pkg/pb/croupier/ops/v1"
 	"github.com/cuihairu/croupier/pkg/protocol"
 	gosqlite "github.com/glebarez/sqlite"
@@ -38,6 +39,7 @@ func newAllowlistTestService(t *testing.T) (*ControlService, *registry.Store, *g
 		Logger: logger.Default.LogMode(logger.Silent),
 	})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, db.AutoMigrate(&model.ConfigVersion{}))
 	sqlDB, err := db.DB()
 	require.NoError(t, err)

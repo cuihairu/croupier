@@ -16,7 +16,8 @@ tag:
 「运营中心 → 数据备份」页面与 `/api/v1/backups` 提供**数据库逻辑备份**：
 
 - 支持驱动：`mysql`（`mysqldump`）、`postgres`（`pg_dump`）、`sqlite`（文件拷贝）
-- 备份由 Server 执行；Server 容器/宿主机内必须存在对应工具（`mysqldump`/`pg_dump`）
+- 备份由 Server 执行。`docker/Dockerfile.server` 使用 Debian 12 distroless base，复制 PostgreSQL 15 的 `pg_dump` 及动态库。Compose 仅对 Server 使用 `SERVER_RUNTIME_IMAGE`，不复用静态 `RUNTIME_IMAGE`。构建时以 nonroot 身份检查 `pg_dump --version`。
+- **已知边界**：版本检查不能替代数据库连接或恢复演练。该客户端不能导出更高主版本的 PostgreSQL；未内置 `mysqldump`。裸机部署须自行将对应工具加入 `PATH`。
 
 ```bash
 # Trigger a full backup

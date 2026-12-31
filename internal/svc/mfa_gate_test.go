@@ -9,6 +9,7 @@ import (
 
 	"github.com/cuihairu/croupier/internal/model"
 	"github.com/cuihairu/croupier/internal/platform/settings"
+	"github.com/cuihairu/croupier/internal/testdb"
 	"github.com/gin-gonic/gin"
 	gsqlite "github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
@@ -29,6 +30,7 @@ func newMFAGateFixture(t *testing.T, mfaRequired bool) (*AuthMiddleware, *model.
 	dsn := "file:" + t.TempDir() + "/mfagate.db?_pragma=synchronous(OFF)"
 	db, err := gorm.Open(gsqlite.Open(dsn), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, model.AutoMigrate(db))
 
 	adminModel := model.NewAdminModel(db)

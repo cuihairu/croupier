@@ -16,6 +16,7 @@ import {
   fetchCurrentUserPermissions,
   fetchCurrentUserProfile,
   fetchMfaStatus,
+  revokeSession,
   setupMfa,
   updateCurrentUserProfile,
 } from './auth';
@@ -42,6 +43,26 @@ describe('auth session & profile API adapters', () => {
     mockedChangeMyPassword.mockReset();
     mockedGetMyPermissions.mockReset();
     mockedGetMyGames.mockReset();
+  });
+
+  it('sends the current bearer before local logout without waiting for a selected game', async () => {
+    const originalFetch = globalThis.fetch;
+    const send = jest.fn().mockResolvedValue({ ok: true, status: 204 });
+    const read = jest.spyOn(window.localStorage, 'getItem').mockReturnValue('logout-token');
+    globalThis.fetch = send;
+    try {
+      const pending = revokeSession();
+      read.mockReturnValue(null);
+      expect(send).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v1/auth/logout'),
+        expect.objectContaining({ method: 'POST', keepalive: true }),
+      );
+      expect(send.mock.calls[0][1].headers.get('Authorization')).toBe('Bearer logout-token');
+      await pending;
+    } finally {
+      read.mockRestore();
+      globalThis.fetch = originalFetch;
+    }
   });
 
   describe('createSession', () => {

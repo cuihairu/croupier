@@ -151,7 +151,9 @@ func TestDATA006_RetentionCarriesWindowStates(t *testing.T) {
 	}
 	require.NoError(t, svcCtx.RetentionModel.UpsertCohort(ctx, &row))
 
-	resp, err := coreMetrics(ctx, svcCtx, &CoreMetricRequest{Metric: CoreMetricRetention})
+	resp, err := coreMetrics(ctx, svcCtx, &CoreMetricRequest{
+		Metric: CoreMetricRetention, StartDate: "2026-12-01", EndDate: "2026-12-10",
+	})
 	require.NoError(t, err)
 	assert.Equal(t, contract.StateOK, resp.State)
 	assert.Equal(t, contract.SourceRelational, resp.Source.Source)
@@ -192,7 +194,9 @@ func TestDATA006_RetentionLegacyRowFallsBackToComputedRates(t *testing.T) {
 	}
 	require.NoError(t, svcCtx.RetentionModel.UpsertCohort(ctx, &row))
 
-	resp, err := coreMetrics(ctx, svcCtx, &CoreMetricRequest{Metric: CoreMetricRetention})
+	resp, err := coreMetrics(ctx, svcCtx, &CoreMetricRequest{
+		Metric: CoreMetricRetention, StartDate: "2026-12-01", EndDate: "2026-12-10",
+	})
 	require.NoError(t, err)
 	require.Len(t, resp.Points, 2)
 	assert.Equal(t, 1, *resp.Points[0].Window)

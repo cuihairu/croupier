@@ -8,6 +8,7 @@ package agent
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -17,16 +18,25 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func updateTestServer(t *testing.T, scriptPath, oldScript string, window time.Duration) *OpsServer {
+// Build real, distinct binaries so the supervisor can launch, fingerprint and
+// replace them on platforms where a shebang is not an executable format.
+func buildManagedTestApp(t *testing.T, path, version string) {
 	t.Helper()
-	require.NoError(t, os.WriteFile(scriptPath, []byte(oldScript), 0o755))
+	cmd := exec.Command("go", "build", "-ldflags", "-X main.version="+version, "-o", path, "./testdata/managed.go")
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, "%s", out)
+}
+
+func updateTestServer(t *testing.T, target string, window time.Duration) *OpsServer {
+	t.Helper()
+	buildManagedTestApp(t, target, "v1")
 	s := NewOpsServer(&OpsConfig{
 		Enabled:       true,
 		AllowUpdate:   true,
 		AllowRestart:  true,
 		SupervisorLog: desiredTestDir(t),
 		ManagedProcesses: map[string]ManagedProcessConfig{
-			"demo-app": {Command: scriptPath, AutoRestart: true},
+			"demo-app": {Command: target, AutoRestart: true},
 		},
 	}, "agent-a", "test", nil)
 	s.updateStabilityWindow = window
@@ -54,15 +64,17 @@ func TestUpdateProcessRequiresGate(t *testing.T) {
 
 func TestUpdateProcessHashMismatchRefuses(t *testing.T) {
 	dir := t.TempDir()
-	script := filepath.Join(dir, "app.sh")
-	s := updateTestServer(t, script, "#!/bin/sh\n# v1\nsleep 30\n", time.Second)
+	target := filepath.Join(dir, "app.exe")
+	s := updateTestServer(t, target, time.Second)
+	oldFP := sha256HexFile(target)
+	require.NotEmpty(t, oldFP)
 
 	require.Eventually(t, func() bool {
 		return s.SampleSupervisedProcesses()[0].GetState() == opsv1.ProcessState_PROCESS_STATE_RUNNING
 	}, 3*time.Second, 20*time.Millisecond)
 
 	staged := filepath.Join(dir, "staged")
-	require.NoError(t, os.WriteFile(staged, []byte("#!/bin/sh\n# v2\nsleep 30\n"), 0o755))
+	buildManagedTestApp(t, staged, "v2")
 
 	_, err := s.UpdateProcess(context.Background(), &opsv1.UpdateProcessRequest{
 		ProcessName:    "demo-app",
@@ -73,17 +85,16 @@ func TestUpdateProcessHashMismatchRefuses(t *testing.T) {
 	assert.Contains(t, err.Error(), "mismatch")
 
 	// fail-closed: the target file is untouched, and the running process is not interrupted.
-	raw, readErr := os.ReadFile(script)
-	require.NoError(t, readErr)
-	assert.Contains(t, string(raw), "# v1")
+	assert.Equal(t, oldFP, sha256HexFile(target))
 	assert.Equal(t, opsv1.ProcessState_PROCESS_STATE_RUNNING, s.SampleSupervisedProcesses()[0].GetState())
 }
 
 func TestUpdateProcessSwapsBinaryAndRestarts(t *testing.T) {
 	dir := t.TempDir()
-	script := filepath.Join(dir, "app.sh")
-	oldV1 := "#!/bin/sh\n# v1\nsleep 30\n"
-	s := updateTestServer(t, script, oldV1, 300*time.Millisecond)
+	target := filepath.Join(dir, "app.exe")
+	s := updateTestServer(t, target, 300*time.Millisecond)
+	oldV1, err := os.ReadFile(target)
+	require.NoError(t, err)
 
 	require.Eventually(t, func() bool {
 		return s.SampleSupervisedProcesses()[0].GetState() == opsv1.ProcessState_PROCESS_STATE_RUNNING
@@ -93,8 +104,9 @@ func TestUpdateProcessSwapsBinaryAndRestarts(t *testing.T) {
 	require.NotEmpty(t, oldFP, "snapshot carries the running binary fingerprint")
 
 	staged := filepath.Join(dir, "staged")
-	newScript := "#!/bin/sh\n# v2\nsleep 30\n"
-	require.NoError(t, os.WriteFile(staged, []byte(newScript), 0o755))
+	buildManagedTestApp(t, staged, "v2")
+	newBinary, err := os.ReadFile(staged)
+	require.NoError(t, err)
 	newFP := sha256HexFile(staged)
 	require.NotEqual(t, oldFP, newFP)
 
@@ -110,12 +122,12 @@ func TestUpdateProcessSwapsBinaryAndRestarts(t *testing.T) {
 	assert.Equal(t, newFP, resp.GetNewFingerprint())
 
 	// The target file has the new contents; the old contents are kept as a last-known-good backup (manual rollback).
-	raw, readErr := os.ReadFile(script)
+	raw, readErr := os.ReadFile(target)
 	require.NoError(t, readErr)
-	assert.Equal(t, newScript, string(raw))
-	backupRaw, backupErr := os.ReadFile(script + updateBackupSuffix)
+	assert.Equal(t, newBinary, raw)
+	backupRaw, backupErr := os.ReadFile(target + updateBackupSuffix)
 	require.NoError(t, backupErr, "backup must be retained as last-known-good")
-	assert.Equal(t, oldV1, string(backupRaw))
+	assert.Equal(t, oldV1, backupRaw)
 
 	// The new instance is running, and the fingerprint is updated in the snapshot.
 	require.Eventually(t, func() bool {
@@ -139,17 +151,17 @@ func TestUpdateProcessSwapsBinaryAndRestarts(t *testing.T) {
 
 func TestUpdateProcessRollsBackOnFailedStart(t *testing.T) {
 	dir := t.TempDir()
-	script := filepath.Join(dir, "app.sh")
-	oldScript := "#!/bin/sh\n# v1\nsleep 30\n"
-	s := updateTestServer(t, script, oldScript, 250*time.Millisecond)
+	target := filepath.Join(dir, "app.exe")
+	s := updateTestServer(t, target, 3*time.Second)
+	oldBinary, err := os.ReadFile(target)
+	require.NoError(t, err)
 
 	require.Eventually(t, func() bool {
 		return s.SampleSupervisedProcesses()[0].GetState() == opsv1.ProcessState_PROCESS_STATE_RUNNING
 	}, 3*time.Second, 20*time.Millisecond)
 
 	staged := filepath.Join(dir, "staged")
-	brokenScript := "#!/bin/sh\nexit 3\n" // will exit within the stability window
-	require.NoError(t, os.WriteFile(staged, []byte(brokenScript), 0o755))
+	buildManagedTestApp(t, staged, "broken") // will exit within the stability window
 	brokenFP := sha256HexFile(staged)
 
 	resp, err := s.UpdateProcess(context.Background(), &opsv1.UpdateProcessRequest{
@@ -160,13 +172,13 @@ func TestUpdateProcessRollsBackOnFailedStart(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, resp.GetSuccess())
 	assert.True(t, resp.GetRolledBack(), "failed start must roll back")
-	assert.Equal(t, sha256HexFile(script), resp.GetOldFingerprint())
+	assert.Equal(t, sha256HexFile(target), resp.GetOldFingerprint())
 	assert.Equal(t, brokenFP, resp.GetNewFingerprint())
 
 	// The old binary contents are restored, and the process runs with the old fingerprint again.
-	raw, readErr := os.ReadFile(script)
+	raw, readErr := os.ReadFile(target)
 	require.NoError(t, readErr)
-	assert.Equal(t, oldScript, string(raw))
+	assert.Equal(t, oldBinary, raw)
 
 	require.Eventually(t, func() bool {
 		snap := s.SampleSupervisedProcesses()[0]
@@ -185,8 +197,8 @@ func TestUpdateProcessRollsBackOnFailedStart(t *testing.T) {
 
 func TestUpdateProcessStagedFileUnreadable(t *testing.T) {
 	dir := t.TempDir()
-	script := filepath.Join(dir, "app.sh")
-	s := updateTestServer(t, script, "#!/bin/sh\n# v1\nsleep 30\n", time.Second)
+	target := filepath.Join(dir, "app.exe")
+	s := updateTestServer(t, target, time.Second)
 
 	_, err := s.UpdateProcess(context.Background(), &opsv1.UpdateProcessRequest{
 		ProcessName:    "demo-app",
@@ -199,8 +211,8 @@ func TestUpdateProcessStagedFileUnreadable(t *testing.T) {
 
 func TestSnapshotFingerprintOfFreshProcess(t *testing.T) {
 	dir := t.TempDir()
-	script := filepath.Join(dir, "app.sh")
-	s := updateTestServer(t, script, "#!/bin/sh\n# v1\nsleep 30\n", time.Second)
+	target := filepath.Join(dir, "app.exe")
+	s := updateTestServer(t, target, time.Second)
 
 	require.Eventually(t, func() bool {
 		return s.SampleSupervisedProcesses()[0].GetState() == opsv1.ProcessState_PROCESS_STATE_RUNNING
@@ -208,5 +220,5 @@ func TestSnapshotFingerprintOfFreshProcess(t *testing.T) {
 
 	// §10.4 hard fingerprint requirement: running instance fingerprint = sha256 of binary contents, riding with snapshots.
 	snap := s.SampleSupervisedProcesses()[0]
-	assert.Equal(t, sha256HexFile(script), snap.GetFingerprint())
+	assert.Equal(t, sha256HexFile(target), snap.GetFingerprint())
 }

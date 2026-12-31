@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 ARG GO_IMAGE=golang:1.27.5
-ARG RUNTIME_IMAGE=gcr.io/distroless/static:nonroot
+ARG RUNTIME_IMAGE=gcr.io/distroless/base-debian12:nonroot
 ARG GOPROXY_URL=https://goproxy.cn,direct
 ARG BUILD_TAGS="pg ip2location"
 # 版本注入：CI（docker.yml）或本地构建经 --build-arg 传入。cmd/server 是
@@ -51,7 +51,21 @@ RUN if [ -n "${IP2LOCATION_BIN_URL}" ]; then \
         echo "IP2LOCATION_BIN_URL not set; image ships without ip region data"; \
     fi
 
+# OPS-008: copy the real client, not Debian's Perl pg_wrapper. Keep the
+# runtime's glibc and loader together; no package manager or database server.
+FROM postgres:15-bookworm AS pgclient
+RUN set -eu; \
+    bin=/usr/lib/postgresql/15/bin/pg_dump; \
+    install -D -m 0755 "$bin" /out/usr/local/bin/pg_dump; \
+    ldd "$bin" > /tmp/pg-libs; \
+    if grep -q 'not found' /tmp/pg-libs; then cat /tmp/pg-libs; exit 1; fi; \
+    awk '$2 == "=>" && $3 ~ /^\// {print $3}' /tmp/pg-libs | while read -r lib; do \
+      case "${lib##*/}" in libc.so.*|libm.so.*|libpthread.so.*|libdl.so.*|librt.so.*) continue ;; esac; \
+      install -D -m 0644 "$lib" "/out/usr/lib/${lib##*/}"; \
+    done
+
 FROM ${RUNTIME_IMAGE}
+COPY --from=pgclient /out/ /
 WORKDIR /app
 # busybox-static 提供最小 shell/网络工具（sh/cat/netstat/ps），便于容器运维排查；
 # 仍保持 distroless 基底，不引入包管理器。
@@ -62,6 +76,8 @@ COPY --from=busybox:1.37-uclibc /bin/busybox /bin/busybox
 USER root:root
 RUN ["/bin/busybox", "--install", "/bin"]
 USER nonroot:nonroot
+# Fail the build if PATH, permissions, loader, transitive libraries or major drift.
+RUN ["/bin/busybox", "sh", "-ec", "v=$(pg_dump --version); echo \"$v\"; case \"$v\" in 'pg_dump (PostgreSQL) 15.'*) ;; *) exit 1 ;; esac"]
 COPY --from=build /out/croupier-server /app/
 COPY --from=build --chown=nonroot:nonroot /src/configs /app/configs
 COPY --from=ip2location --chown=nonroot:nonroot /ipdb/ /app/configs/

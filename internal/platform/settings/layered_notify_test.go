@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/cuihairu/croupier/internal/model"
+	"github.com/cuihairu/croupier/internal/testdb"
 	gsqlite "github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -18,6 +19,7 @@ func brokenStore(t *testing.T) *model.PlatformSettingModel {
 	t.Helper()
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/broken.db"), &gorm.Config{})
 	require.NoError(t, err)
+	testdb.CloseOnCleanup(t, db)
 	require.NoError(t, model.AutoMigrate(db))
 	require.NoError(t, db.Migrator().DropTable("platform_settings"))
 	return model.NewPlatformSettingModel(db)

@@ -55,10 +55,12 @@ func newTestRouter(t *testing.T, cfg Config) (*Router, *gorm.DB) {
 	if cfg.MigrateGame != nil {
 		base.MigrateGame = cfg.MigrateGame
 	}
+	r := New(base, metaDB)
 	t.Cleanup(func() {
+		_ = r.Close()
 		_ = openSQLiteClose(metaDB)
 	})
-	return New(base, metaDB), metaDB
+	return r, metaDB
 }
 
 func openSQLiteClose(db *gorm.DB) error {
